@@ -7,6 +7,7 @@ Todos los handlers usan namespace="*" para soportar un namespace por proyecto
 El objeto sio se importa desde app.sockets.server para que python-socketio
 registre los handlers en la misma instancia que monta el ASGI app.
 """
+import asyncio
 import logging
 import re
 import uuid
@@ -14,9 +15,24 @@ from typing import Optional
 
 _ROOM_ID_RE = re.compile(r"^[a-zA-Z0-9_:\-]{1,100}$")
 
+# Limite de message:load_more por usuario: evita barrer el historial en bucle.
+HISTORY_LOAD_MORE_RATE_MAX = 30
+HISTORY_LOAD_MORE_RATE_WINDOW = 60
+
 from app.sockets.server import sio
 from app.core.auth import decode_token
 from app.core.project import get_project_by_api_key
+from app.core.chat_commands import parse_delay, resolve_command, simulated_identity
+from app.core.ids import new_message_id
+from app.core.history import HISTORY_PAGE_SIZE, fetch_history as _fetch_history
+from app.core.notifications import emit_message_notify
+from app.core.tickets import (
+    STAFF_STATUS_ORDER,
+    is_room_closed_for_sender,
+    register_room_message,
+    set_ticket_status,
+    ticket_id_from_room,
+)
 from app.core.rate_limit import check_rate_limit
 from app.config import settings
 from app.database import get_db
@@ -93,6 +109,8 @@ async def on_connect(namespace: str, sid: str, environ: dict, auth: Optional[dic
     _connected[namespace][user_id] = sid
 
     await sio.enter_room(sid, "general", namespace=namespace)
+    # Sala personal: recibe ticket:updated de sus chats de Soporte aunque no este en la sala del chat.
+    await sio.enter_room(sid, "user:" + user_id, namespace=namespace)
 
     logger.info(
         "Socket connected: sid=%s user=%s project=%s role=%s",
@@ -186,11 +204,12 @@ async def on_room_join(namespace: str, sid: str, data: dict) -> None:
         session["rooms"] = active_rooms
         await sio.save_session(sid, session, namespace=namespace)
 
-    # Historial: ultimos 50 mensajes, enviados solo al sid que hizo join (R5)
-    messages = await _fetch_history(project_id, room_id, db, limit=50)
+    # Historial: ultima pagina de mensajes, enviada solo al sid que hizo join (R5).
+    # has_more indica si hay mensajes mas viejos pidiendolos con message:load_more.
+    messages, has_more = await _fetch_history(project_id, room_id, db, limit=HISTORY_PAGE_SIZE)
     await sio.emit(
         "message:history",
-        {"room_id": room_id, "messages": messages},
+        {"room_id": room_id, "messages": messages, "has_more": has_more},
         to=sid,
         namespace=namespace,
     )
@@ -198,6 +217,57 @@ async def on_room_join(namespace: str, sid: str, data: dict) -> None:
     logger.info(
         "room:join user=%s project=%s room=%s",
         user_id, project_id, room_id,
+    )
+
+
+# ---------------------------------------------------------------------------
+# message:load_more (paginacion hacia atras del historial)
+# ---------------------------------------------------------------------------
+
+@sio.on("message:load_more", namespace="*")
+async def on_message_load_more(namespace: str, sid: str, data: dict) -> None:
+    session = await sio.get_session(sid, namespace=namespace)
+    if not session:
+        await _emit_error(sid, "AUTH_MISSING_TOKEN", namespace)
+        return
+
+    if not isinstance(data, dict):
+        await _emit_error(sid, "VALIDATION_ERROR", namespace)
+        return
+
+    room_id: Optional[str] = data.get("room_id")
+    before_id: Optional[str] = data.get("before_id")
+    if not room_id or not isinstance(before_id, str) or not before_id:
+        await _emit_error(sid, "VALIDATION_ERROR", namespace)
+        return
+
+    if not _ROOM_ID_RE.match(room_id):
+        await _emit_error(sid, "INVALID_ROOM_ID", namespace)
+        return
+
+    user_id: str = session["user_id"]
+    project_id: str = session["project_id"]
+    role: str = session["role"]
+
+    if not check_rate_limit("more:" + user_id, HISTORY_LOAD_MORE_RATE_MAX, HISTORY_LOAD_MORE_RATE_WINDOW):
+        await _emit_error(sid, "RATE_LIMITED", namespace)
+        return
+
+    db = await get_db()
+
+    has_access = await validate_room_access(project_id, user_id, role, room_id, db)
+    if not has_access:
+        await _emit_error(sid, "FORBIDDEN_ROOM", namespace)
+        return
+
+    messages, has_more = await _fetch_history(
+        project_id, room_id, db, limit=HISTORY_PAGE_SIZE, before_id=before_id,
+    )
+    await sio.emit(
+        "message:history_more",
+        {"room_id": room_id, "messages": messages, "has_more": has_more},
+        to=sid,
+        namespace=namespace,
     )
 
 
@@ -275,14 +345,104 @@ async def on_message_send(namespace: str, sid: str, data: dict) -> None:
         await _emit_error(sid, "FORBIDDEN_ROOM", namespace)
         return
 
-    msg_id = str(uuid.uuid4())
+    # Comandos de chat (/test, /changestatus, ...): solo los resuelve el servidor y solo para
+    # roles autorizados. Si no aplica, el texto se envia literal.
+    simulated_as: Optional[str] = None
+    command = None
+    if content_type == "text":
+        resolved = resolve_command(content, role)
+        if resolved is not None:
+            command, content = resolved
+            simulated_as = command.simulate_as
+
+    # Las acciones (/changestatus) no envian mensaje, asi que tampoco las frena el cierre del chat.
+    if command is not None and command.action:
+        await _run_action_command(sid, namespace, db, project_id, user_id, room_id, command.name, content)
+        return
+
+    # Un chat de Soporte resuelto/cerrado no admite mas mensajes de su dueno.
+    if await is_room_closed_for_sender(db, project_id, room_id, user_id):
+        await _emit_error(sid, "TICKET_CLOSED", namespace)
+        return
+
+    if command is not None and command.delayed:
+        seconds, content = parse_delay(content) or (0, content)
+        if len(_pending_deliveries) >= MAX_PENDING_DELIVERIES:
+            await _emit_error(sid, "RATE_LIMITED", namespace)
+            return
+        task = asyncio.ensure_future(
+            _deliver_later(seconds, namespace, project_id, room_id, user_id, role, content, content_type, simulated_as)
+        )
+        _pending_deliveries.add(task)
+        task.add_done_callback(_pending_deliveries.discard)
+        logger.info(
+            "message:send delayed user=%s project=%s room=%s seconds=%s simulated=%s",
+            user_id, project_id, room_id, seconds, simulated_as or "-",
+        )
+        return
+
+    await _deliver_message(db, namespace, project_id, room_id, user_id, role, content, content_type, simulated_as)
+
+
+async def _emit_command_result(sid: str, namespace: str, command: str, ok: bool, **extra) -> None:
+    """Respuesta de un comando de accion, solo para quien lo ejecuto."""
+    await sio.emit("command:result", {"command": command, "ok": ok, **extra}, to=sid, namespace=namespace)
+
+
+async def _run_action_command(
+    sid: str, namespace: str, db, project_id: str, user_id: str, room_id: str, name: str, argument: str,
+) -> None:
+    """Ejecuta un comando de accion. El rol ya fue validado por resolve_command."""
+    if name != "changestatus":
+        return
+    ticket_id = ticket_id_from_room(room_id)
+    if ticket_id is None:
+        await _emit_command_result(sid, namespace, name, False, code="NOT_A_SUPPORT_CHAT")
+        return
+    status = argument.strip().lower()
+    if status not in STAFF_STATUS_ORDER:
+        await _emit_command_result(sid, namespace, name, False, code="INVALID_STATUS", statuses=list(STAFF_STATUS_ORDER))
+        return
+    ticket = await set_ticket_status(db, project_id, ticket_id, status, user_id)
+    if ticket is None:
+        await _emit_command_result(sid, namespace, name, False, code="TICKET_NOT_FOUND")
+        return
+    await _emit_command_result(sid, namespace, name, True, status=status)
+    logger.info("changestatus project=%s ticket=%s status=%s", project_id, ticket_id, status)
+
+
+# Entregas diferidas (/testnotify): se guarda referencia para que no las recoja el GC.
+_pending_deliveries: set = set()
+MAX_PENDING_DELIVERIES = 20
+
+
+async def _deliver_message(
+    db,
+    namespace: str,
+    project_id: str,
+    room_id: str,
+    user_id: str,
+    role: str,
+    content: str,
+    content_type: str,
+    simulated_as: Optional[str],
+    notify_as: Optional[str] = None,
+) -> None:
+    """
+    Guarda el mensaje, lo emite a la sala y avisa (message:notify) a quien no la tiene abierta.
+    `notify_as` reemplaza al remitente al calcular los destinatarios del aviso: los comandos
+    diferidos pasan una identidad simulada para que el aviso llegue siempre, incluso al propio admin.
+    """
+    msg_id = new_message_id()
 
     await db.execute(
-        "INSERT INTO messages (id, project_id, room_id, sender_id, content, content_type)"
-        " VALUES (?, ?, ?, ?, ?, ?)",
-        (msg_id, project_id, room_id, user_id, content, content_type),
+        "INSERT INTO messages (id, project_id, room_id, sender_id, content, content_type, simulated_as)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (msg_id, project_id, room_id, user_id, content, content_type, simulated_as),
     )
     await db.commit()
+
+    await register_room_message(db, project_id, room_id, user_id, role, simulated_as)
 
     username = await _fetch_username(user_id, project_id, db)
 
@@ -294,14 +454,15 @@ async def on_message_send(namespace: str, sid: str, data: dict) -> None:
         row = await cursor.fetchone()
     created_at: str = row[0] if row else ""
 
+    identity = simulated_identity(simulated_as)
     await sio.emit(
         "message:new",
         {
             "id": msg_id,
             "room_id": room_id,
-            "user_id": user_id,
-            "username": username,
-            "role": role,
+            "user_id": identity.user_id if identity else user_id,
+            "username": identity.username if identity else username,
+            "role": identity.role if identity else role,
             "content": content,
             "content_type": content_type,
             "created_at": created_at,
@@ -309,11 +470,35 @@ async def on_message_send(namespace: str, sid: str, data: dict) -> None:
         room=room_id,
         namespace=namespace,
     )
+    await emit_message_notify(sio, db, namespace, project_id, room_id, notify_as or user_id)
 
     logger.info(
-        "message:send user=%s project=%s room=%s msg=%s type=%s",
-        user_id, project_id, room_id, msg_id, content_type,
+        "message:send user=%s project=%s room=%s msg=%s type=%s simulated=%s",
+        user_id, project_id, room_id, msg_id, content_type, simulated_as or "-",
     )
+
+
+async def _deliver_later(
+    seconds: int,
+    namespace: str,
+    project_id: str,
+    room_id: str,
+    user_id: str,
+    role: str,
+    content: str,
+    content_type: str,
+    simulated_as: Optional[str],
+) -> None:
+    """Espera y entrega un mensaje de comando diferido. Nunca lanza."""
+    try:
+        await asyncio.sleep(seconds)
+        db = await get_db()
+        await _deliver_message(
+            db, namespace, project_id, room_id, user_id, role, content, content_type, simulated_as,
+            notify_as="sim:" + (simulated_as or "user"),
+        )
+    except Exception:
+        logger.exception("Error delivering delayed message room=%s", room_id)
 
 
 # ---------------------------------------------------------------------------
@@ -493,44 +678,3 @@ async def _fetch_username(user_id: str, project_id: str, db: object) -> str:
     except Exception:
         logger.exception("Error fetching username for user %s", user_id)
         return ""
-
-
-async def _fetch_history(
-    project_id: str,
-    room_id: str,
-    db: object,
-    limit: int = 50,
-) -> list:
-    """
-    Retorna los ultimos N mensajes del room en orden cronologico ascendente.
-    La query trae DESC para aplicar LIMIT, luego se invierte.
-    """
-    try:
-        async with db.execute(
-            "SELECT m.id, m.room_id, m.sender_id, u.username AS sender_username,"
-            " u.role AS sender_role, m.content, m.content_type, m.created_at"
-            " FROM messages m"
-            " JOIN users u ON m.sender_id = u.id"
-            " WHERE m.project_id = ? AND m.room_id = ?"
-            " ORDER BY m.created_at DESC"
-            " LIMIT ?",
-            (project_id, room_id, limit),
-        ) as cursor:
-            rows = await cursor.fetchall()
-        # Invertir para orden cronologico ascendente
-        result = []
-        for row in reversed(rows):
-            result.append({
-                "id": row[0],
-                "room_id": row[1],
-                "user_id": row[2],
-                "username": row[3],
-                "role": row[4],
-                "content": row[5],
-                "content_type": row[6],
-                "created_at": row[7],
-            })
-        return result
-    except Exception:
-        logger.exception("Error fetching history for room %s", room_id)
-        return []

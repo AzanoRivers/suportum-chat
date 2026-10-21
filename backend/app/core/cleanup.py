@@ -24,14 +24,19 @@ _24_HOURS = 86400
 
 
 async def purge_old_messages() -> None:
-    """Delete messages and attachment files older than MESSAGE_RETENTION_DAYS."""
+    """
+    Delete messages and attachment files older than MESSAGE_RETENTION_DAYS.
+
+    Los chats de Soporte (salas ticket:*) quedan exentos: conservan todo su historial.
+    """
     db: aiosqlite.Connection = await get_db()
     retention = settings.MESSAGE_RETENTION_DAYS
 
     # Collect attachment file paths BEFORE deleting (CASCADE removes them after)
     async with db.execute(
         "SELECT filename, room_id FROM attachments"
-        " WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
+        " WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)"
+        " AND room_id NOT LIKE 'ticket:%'",
         (f"-{retention} days",),
     ) as cursor:
         old_attachments: List[Tuple[str, str]] = await cursor.fetchall()
@@ -39,7 +44,8 @@ async def purge_old_messages() -> None:
     # Delete old messages; attachments rows cascade automatically
     async with db.execute(
         "DELETE FROM messages"
-        " WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)",
+        " WHERE created_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?)"
+        " AND room_id NOT LIKE 'ticket:%'",
         (f"-{retention} days",),
     ) as cursor:
         deleted_rows = cursor.rowcount

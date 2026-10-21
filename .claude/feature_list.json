@@ -1,6 +1,6 @@
 {
   "project": "suportum-chat",
-  "last_updated": "2026-09-26",
+  "last_updated": "2026-10-20",
   "backend_features": [
     {
       "id": "b00",
@@ -77,6 +77,24 @@
       "completed": "2026-09-26",
       "depends_on": ["b00", "b06"],
       "notes": "Endpoint GET /projects/verify (not_found | ready | domain_mismatch), columna projects.domain (migracion 002), bind de dominio en POST /setup, run_migrations() generalizado para correr todas las migrations/*.sql con manejo de OperationalError acotado (ALTER TABLE no idempotente en SQLite). Fail closed sin Origin/Referer. Sin bypass de localhost. Reviewer: APPROVED."
+    },
+    {
+      "id": "b10",
+      "name": "Experiencia de Chat (backend)",
+      "file": "backend/features/10-feature-chat-experience.md",
+      "status": "implemented",
+      "completed": "2026-10-20",
+      "depends_on": ["b00", "b01", "b05"],
+      "notes": "Imagen con texto en upload, contrato unico de message:new (user_id/username/role) e historial con adjuntos, historial paginado (message:load_more / message:history_more, cursor created_at+id), comandos /test y /testadmin (solo admin, core/chat_commands.py, migracion 003 simulated_as), fix .webp como text/plain en Python 3.9, fix de salas direct:a:b en Windows, config con SettingsConfigDict. venv local en Python 3.9 como el VPS. Tests: pagination, commands, direct_upload. Pendiente de Reviewer."
+    },
+    {
+      "id": "b11",
+      "name": "Chats de Soporte (backend)",
+      "file": "backend/features/11-feature-support-chats.md",
+      "status": "implemented",
+      "completed": "2026-10-20",
+      "depends_on": ["b01", "b02", "b10"],
+      "notes": "Rediseno del chat directo sobre tickets: 8 estados (pending/open automaticos), limite de 3 activos por usuario, POST /tickets con primer mensaje, GET /tickets?mine=true con limits, PATCH solo staff, dueno no reabre. Migracion 004 (staff_replied_at + backfill una sola vez). Sala personal user:{id} y ticket:updated en vivo. Chats de Soporte exentos de la purga por retencion. Tests: test_support_chats (17). Pendiente de Reviewer."
     }
   ],
   "frontend_features": [
@@ -162,6 +180,42 @@
       "completed": "2026-09-26",
       "depends_on": ["f00", "f01", "b09"],
       "notes": "WidgetShell llama a GET /projects/verify antes de decidir setup-vs-login. Estados 'not_found' (ProjectNotFoundPlaceholder, icono PackageSearch, sin auto-reset), 'blocked' (DomainBlockedPlaceholder, mensaje Houston, icono ShieldAlert), y 'error' (ErrorPlaceholder generico para fallo de red, agregado por el Implementer, no listado en la tabla resumen del spec pero exigido por su seccion 6). Reviewer: APPROVED."
+    },
+    {
+      "id": "f10",
+      "name": "Experiencia de Chat (frontend)",
+      "file": "frontend/features/10-feature-chat-experience.md",
+      "status": "implemented",
+      "completed": "2026-10-20",
+      "depends_on": ["f00", "f01", "f02", "b10"],
+      "notes": "Visor de imagen (FLIP, barras, copiar/descargar), imagen con texto, scroll inicial al final y paginacion hacia atras, comandos \"/\" con sugerencias, pantalla Verificando sesion con branding y reintentos, demo (neon y etiqueta TEST), dependencias a @latest (workaround dts de tsup/TS7 sigue vigente). Pendiente de Reviewer y prueba manual."
+    },
+    {
+      "id": "f11",
+      "name": "Chats de Soporte (frontend)",
+      "file": "frontend/features/11-feature-support-chats.md",
+      "status": "implemented",
+      "completed": "2026-10-20",
+      "depends_on": ["f02", "f03", "f10", "b11"],
+      "notes": "App Soporte para todos los roles: vacio, formulario de asunto (100), historial de tarjetas con badge, limite de 3, borrador que se crea al primer mensaje, chat finalizado solo lectura. OsShell.setBackHandler para que atras vuelva a la lista. Se elimino DirectChatList/DirectApp/TicketCreateForm/PriorityBadge; la app Tickets queda como gestion del staff con rutas corregidas. Pendiente de Reviewer y prueba manual."
+    },
+    {
+      "id": "b12",
+      "name": "Avisos de mensaje, comandos de accion y marcas de estado (backend)",
+      "file": "backend/features/12-feature-chat-alerts-and-status.md",
+      "status": "implemented",
+      "completed": "2026-10-21",
+      "depends_on": ["b10", "b11"],
+      "notes": "message:notify a la sala personal del destinatario, comandos /testnotify /testnotifyadmin (diferidos) y /changestatus (accion, command:result), refund como estado final, last_message_at y orden de la lista, marca de cambio de estado como mensaje de sistema (identidad System, sin revelar al actor), ids de mensaje UUID v7. 94 tests. Pendiente de Reviewer completo y prueba manual."
+    },
+    {
+      "id": "f12",
+      "name": "Avisos de mensaje, comandos de accion y marcas de estado (frontend)",
+      "file": "frontend/features/12-feature-chat-alerts-and-status.md",
+      "status": "implemented",
+      "completed": "2026-10-21",
+      "depends_on": ["f10", "f11", "b12"],
+      "notes": "Socket con token vigente, sonido y (Nuevo) con punto con el widget minimizado, puntos de no leidos (icono de Soporte y tarjetas) con notificationStore y atomo NotifyDot, cursor automatico, comandos con ayuda y buscador, Ultimo mensaje en tarjetas, colores de estado (Prioritario magenta, Cerrado rosa), StatusMarker, revision de aislamiento de estilos (0 selectores fuera de .suportum-root). Pendiente de Reviewer completo y prueba manual."
     }
   ]
 }

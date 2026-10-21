@@ -9,18 +9,17 @@ POST /api/v1/upload/{room_id}
   - Guarda el archivo en disco y registra en DB (messages + attachments)
   - Emite message:new via Socket.IO al room usando el namespace del proyecto
 """
-import asyncio
 import logging
-import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
 import aiosqlite
-from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, Request
+from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, File, Request
 
-from app.config import settings
+from app.core.chat_images import ImageProblem, insert_image_message, remove_saved_image, save_chat_image
 from app.core.guards import get_scoped_project
-from app.core.upload import detect_mime, compress_to_webp, safe_upload_path, ALLOWED_MIMES
+from app.core.notifications import emit_message_notify
+from app.core.tickets import is_room_closed_for_sender, register_room_message
 from app.database import get_db
 from app.sockets.rooms import validate_room_access
 from app.sockets.server import sio
@@ -35,6 +34,7 @@ async def upload_image(
     room_id: str,
     request: Request,
     file: UploadFile = File(...),
+    content: str = Form(""),
     scoped: dict = Depends(get_scoped_project),
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict:
@@ -62,112 +62,54 @@ async def upload_image(
             detail={"error": {"code": "FORBIDDEN_ROOM"}},
         )
 
-    # 2. Leer archivo con limite de tamano
-    max_bytes = settings.MAX_IMAGE_SIZE_MB * 1024 * 1024
-    data = await file.read(max_bytes + 1)
-
-    if len(data) > max_bytes:
+    # Un chat de Soporte resuelto/cerrado no admite mas mensajes de su dueno.
+    if await is_room_closed_for_sender(db, project_id, room_id, user_id):
         raise HTTPException(
-            status_code=413,
-            detail={"error": {"code": "UPLOAD_TOO_LARGE"}},
+            status_code=403,
+            detail={"error": {"code": "TICKET_CLOSED"}},
         )
 
-    if not data:
+    # Texto opcional que acompana a la imagen (mismo limite que message:send)
+    caption = content.strip()
+    if len(caption) > 4000:
         raise HTTPException(
             status_code=400,
-            detail={"error": {"code": "IMAGE_EMPTY"}},
+            detail={"error": {"code": "MESSAGE_TOO_LONG"}},
         )
+    content_type = "text+image" if caption else "image"
 
-    # 3. Validar MIME por magic bytes
-    detected_mime = detect_mime(data)
-    if detected_mime not in ALLOWED_MIMES:
+    # 2-5. Leer, validar, comprimir a WebP y guardar en disco (core/chat_images.py)
+    saved = await save_chat_image(file, project_id, room_id)
+    if isinstance(saved, ImageProblem):
         raise HTTPException(
-            status_code=415,
-            detail={"error": {"code": "UPLOAD_TYPE_NOT_SUPPORTED"}},
+            status_code=saved.status,
+            detail={"error": {"code": saved.code}},
         )
-
-    # 4. Comprimir a WebP (sincrono, llamado con asyncio.to_thread)
-    try:
-        webp_bytes, img_width, img_height = await asyncio.to_thread(
-            compress_to_webp,
-            data,
-            settings.MAX_IMAGE_DIMENSION_PX,
-        )
-    except Exception:
-        logger.exception("Error al comprimir imagen para room %s", room_id)
-        raise HTTPException(
-            status_code=422,
-            detail={"error": {"code": "UPLOAD_CORRUPT"}},
-        )
-
-    # 5. Guardar en disco
-    now = datetime.now(timezone.utc)
-    year_str = now.strftime("%Y")
-    month_str = now.strftime("%m")
-
-    try:
-        file_path, filename = safe_upload_path(
-            settings.UPLOAD_DIR,
-            project_id,
-            room_id,
-            year_str,
-            month_str,
-        )
-        file_path.write_bytes(webp_bytes)
-    except Exception:
-        logger.exception("Error al guardar imagen en disco para room %s", room_id)
-        raise HTTPException(
-            status_code=500,
-            detail={"error": {"code": "IMAGE_SAVE_ERROR"}},
-        )
-
-    # URL publica relativa al servidor
-    original_name = file.filename or "upload.webp"
-    url = "/uploads/{}/chat/{}/{}/{}/{}".format(
-        project_id, room_id, year_str, month_str, filename
-    )
-    size_bytes = len(webp_bytes)
 
     # 6. INSERT en messages y attachments
-    msg_id = str(uuid.uuid4())
-    attachment_id = str(uuid.uuid4())
-
+    now = datetime.now(timezone.utc)
     try:
-        await db.execute(
-            "INSERT INTO messages (id, project_id, room_id, sender_id, content, content_type)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (msg_id, project_id, room_id, user_id, "", "image"),
-        )
-        await db.execute(
-            "INSERT INTO attachments"
-            " (id, project_id, message_id, room_id, filename, original_name,"
-            "  size_bytes, width, height, url)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (
-                attachment_id,
-                project_id,
-                msg_id,
-                room_id,
-                filename,
-                original_name,
-                size_bytes,
-                img_width,
-                img_height,
-                url,
-            ),
+        msg_id, attachment_id = await insert_image_message(
+            db, project_id, room_id, user_id, caption, content_type, saved,
         )
         await db.commit()
     except Exception:
         logger.exception("Error al persistir mensaje/attachment para room %s", room_id)
         # Limpiar el archivo guardado si la DB falla
-        try:
-            file_path.unlink(missing_ok=True)
-        except Exception:
-            pass
+        remove_saved_image(saved)
         raise HTTPException(
             status_code=500,
             detail={"error": {"code": "DB_ERROR"}},
         )
+
+    url = saved.url
+    filename = saved.filename
+    original_name = saved.original_name
+    size_bytes = saved.size_bytes
+    img_width = saved.width
+    img_height = saved.height
+
+    await register_room_message(db, project_id, room_id, user_id, role)
 
     # Recuperar created_at real desde la DB
     async with db.execute(
@@ -201,10 +143,11 @@ async def upload_image(
                 {
                     "id": msg_id,
                     "room_id": room_id,
-                    "sender_id": user_id,
-                    "sender_username": sender_username,
-                    "content": "",
-                    "content_type": "image",
+                    "user_id": user_id,
+                    "username": sender_username,
+                    "role": role,
+                    "content": caption,
+                    "content_type": content_type,
                     "created_at": created_at,
                     "attachment": {
                         "id": attachment_id,
@@ -219,6 +162,7 @@ async def upload_image(
                 room=room_id,
                 namespace=namespace,
             )
+            await emit_message_notify(sio, db, namespace, project_id, room_id, user_id)
         except Exception:
             logger.exception(
                 "Error al emitir message:new para room %s namespace %s",

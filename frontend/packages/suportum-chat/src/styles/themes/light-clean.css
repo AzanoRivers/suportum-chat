@@ -17,6 +17,9 @@
   --color-text-muted:     #9a9ab8;
 
   --color-accent:       #0066cc;
+  --color-notify:       #d96c00;
+  --color-status-closed: #d6458f;
+  --color-status-priority: #a21caf;
   --color-accent-dim:   #0066cc22;
   --color-accent-hover: #0055bb;
 }

@@ -52,6 +52,12 @@
   transform: scale(0.95);
   box-shadow: 0 1px 4px rgba(0,0,0,0.12);
 }
+.app-icon-box { position: relative; }
+.app-icon-dot {
+  --notify-dot-size: 12px;
+  position: absolute; top: -3px; right: -3px;
+  border: 2px solid var(--color-bg-base);
+}
 .app-icon-inner {
   color: color-mix(in srgb, var(--app-color) 80%, transparent);
   transition: color 160ms ease-out, filter 160ms ease-out;

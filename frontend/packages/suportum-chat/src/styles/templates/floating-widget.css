@@ -17,6 +17,8 @@
   color: var(--color-text-secondary); letter-spacing: 0.02em;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.mini-bar__alert { color: var(--color-notify); font-weight: 600; margin-left: 4px; }
+.mini-bar__alert-dot { --notify-dot-size: 0.6em; vertical-align: 0.05em; margin-left: 2px; }
 .mini-bar__actions { display: flex; gap: 6px; flex-shrink: 0; }
 .mini-btn {
   display: flex; align-items: center; justify-content: center;

@@ -30,7 +30,11 @@
   --color-status-taken:     #A78BFA;
   --color-status-completed: #00F5B0;
   --color-status-cancelled: #FF5A7A;
+  --color-status-priority:  #D946EF;
+  --color-status-refund:    #38BDF8;
+  --color-status-closed:    #F9A8D4;
   --color-warning:          #FFC857;
+  --color-notify:           #FF9F1C;
 
   --color-text-on-accent: #000814;
   --color-toggle-knob:    #ffffff;

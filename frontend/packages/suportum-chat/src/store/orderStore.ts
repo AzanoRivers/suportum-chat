@@ -20,7 +20,10 @@ interface OrderState {
   orders: Order[]
   selectedOrder: Order | null
   isLoading: boolean
-  fetchOrders: (apiUrl: string) => Promise<void>
+  // hasLoaded: se cargo con exito al menos una vez; failed: el ultimo intento fallo
+  hasLoaded: boolean
+  failed: boolean
+  fetchOrders: (apiUrl: string) => Promise<boolean>
   addOrder: (order: Order) => void
   updateOrder: (order: Order) => void
   selectOrder: (order: Order | null) => void
@@ -30,14 +33,18 @@ export const useOrderStore = create<OrderState>((set) => ({
   orders: [],
   selectedOrder: null,
   isLoading: false,
+  hasLoaded: false,
+  failed: false,
 
   fetchOrders: async (_apiUrl) => {
     set({ isLoading: true })
     try {
       const data = await apiClient.get<{ orders: Order[] }>('/api/v1/orders')
-      set({ orders: data.orders, isLoading: false })
+      set({ orders: data.orders, isLoading: false, hasLoaded: true, failed: false })
+      return true
     } catch {
-      set({ isLoading: false })
+      set({ isLoading: false, failed: true })
+      return false
     }
   },
 

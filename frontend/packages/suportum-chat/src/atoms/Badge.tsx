@@ -5,7 +5,10 @@ type BadgeStatus =
   | 'completed'
   | 'cancelled'
   | 'open'
-  | 'in_progress'
+  | 'processing'
+  | 'priority'
+  | 'error'
+  | 'refund'
   | 'resolved'
   | 'closed'
 
@@ -22,9 +25,12 @@ const statusClasses: Record<BadgeStatus, string> = {
   completed:  'bg-(--color-status-completed)/20 text-(--color-status-completed) border border-(--color-status-completed)/40',
   cancelled:  'bg-(--color-status-cancelled)/20 text-(--color-status-cancelled) border border-(--color-status-cancelled)/40',
   open:       'bg-(--color-accent-dim) text-(--color-accent) border border-(--color-accent)/30',
-  in_progress:'bg-(--color-status-taken)/20 text-(--color-status-taken) border border-(--color-status-taken)/40',
+  processing: 'bg-(--color-status-taken)/20 text-(--color-status-taken) border border-(--color-status-taken)/40',
+  priority:   'bg-(--color-status-priority)/20 text-(--color-status-priority) border border-(--color-status-priority)/40',
+  error:      'bg-(--color-status-cancelled)/20 text-(--color-status-cancelled) border border-(--color-status-cancelled)/40',
+  refund:     'bg-(--color-status-refund)/20 text-(--color-status-refund) border border-(--color-status-refund)/40',
   resolved:   'bg-(--color-status-completed)/20 text-(--color-status-completed) border border-(--color-status-completed)/40',
-  closed:     'bg-(--color-bg-overlay) text-(--color-text-muted) border border-(--color-border-subtle)',
+  closed:     'bg-(--color-status-closed)/20 text-(--color-status-closed) border border-(--color-status-closed)/40',
 }
 
 export function Badge({ status, label, className = '' }: BadgeProps) {

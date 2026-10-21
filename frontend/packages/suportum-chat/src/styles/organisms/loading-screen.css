@@ -1,0 +1,104 @@
+/* ── Pantalla de carga / verificando sesion ───────────────────────
+   Marca del proyecto (logo, nombre o SuportumChat), barra de progreso
+   indeterminada con brillo y la etiqueta de estado. */
+
+.loading-screen {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  height: 100%;
+  padding: 24px;
+  background: var(--color-bg-surface);
+}
+
+/* Reserva el alto de la marca para que nada salte cuando llega el branding */
+.loading-screen__brand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 56px;
+  max-width: 100%;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 260ms ease-out, transform 260ms ease-out;
+}
+.loading-screen__brand--ready {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.loading-screen__wordmark {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-ui);
+  font-size: 1.5rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  color: var(--color-accent);
+  background: linear-gradient(90deg, var(--color-accent), var(--color-accent-hover));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 0 10px var(--color-accent-glow));
+}
+
+/* Barra indeterminada */
+.loading-screen__bar {
+  position: relative;
+  width: 132px;
+  height: 3px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: var(--color-accent-dim);
+}
+.loading-screen__bar-glow {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 45%;
+  height: 100%;
+  border-radius: 3px;
+  background: linear-gradient(90deg, transparent, var(--color-accent), transparent);
+  box-shadow: 0 0 8px var(--color-accent-glow);
+  animation: suportum-loading-sweep 1.3s ease-in-out infinite;
+}
+
+.loading-screen__label {
+  margin: 0;
+  font-size: 0.8125rem;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.loading-screen__hint {
+  margin: -10px 0 0;
+  max-width: 240px;
+  font-size: 0.75rem;
+  line-height: 1.4;
+  text-align: center;
+  color: var(--color-text-muted);
+  animation: suportum-loading-fade-in 300ms ease-out both;
+}
+
+@keyframes suportum-loading-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes suportum-loading-sweep {
+  from { transform: translateX(-100%); }
+  to   { transform: translateX(320%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loading-screen__brand { transition: none; }
+  .loading-screen__bar-glow {
+    animation: none;
+    width: 100%;
+    opacity: 0.5;
+  }
+}

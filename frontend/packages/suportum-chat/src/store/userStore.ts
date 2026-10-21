@@ -15,7 +15,9 @@ interface UserState {
   users: User[]
   selectedUser: User | null
   isLoading: boolean
-  fetchUsers: () => Promise<void>
+  hasLoaded: boolean
+  failed: boolean
+  fetchUsers: () => Promise<boolean>
   addUser: (user: User) => void
   updateUser: (user: User) => void
   selectUser: (user: User | null) => void
@@ -25,14 +27,18 @@ export const useUserStore = create<UserState>((set) => ({
   users: [],
   selectedUser: null,
   isLoading: false,
+  hasLoaded: false,
+  failed: false,
 
   fetchUsers: async () => {
     set({ isLoading: true })
     try {
       const data = await apiClient.get<{ users: User[] }>('/api/v1/users')
-      set({ users: data.users, isLoading: false })
+      set({ users: data.users, isLoading: false, hasLoaded: true, failed: false })
+      return true
     } catch {
-      set({ isLoading: false })
+      set({ isLoading: false, failed: true })
+      return false
     }
   },
 

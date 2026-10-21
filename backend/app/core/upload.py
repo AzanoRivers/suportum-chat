@@ -108,7 +108,8 @@ def safe_upload_path(
     """
     # Sanitizar project_id y room_id para el filesystem
     safe_project = _sanitize_segment(project_id)
-    safe_room = _sanitize_segment(room_id)
+    # ':' (salas direct:a:b) es invalido en nombres de carpeta de Windows (WinError 123).
+    safe_room = _sanitize_segment(room_id).replace(":", "_")
     safe_year = _sanitize_segment(year)
     safe_month = _sanitize_segment(month)
 

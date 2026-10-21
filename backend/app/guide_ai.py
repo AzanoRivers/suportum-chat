@@ -151,7 +151,7 @@ _GUIDE_AI = {
                 "auth": "Bearer",
                 "description": "Fetch message history for a room. Real-time messages arrive via Socket.IO.",
                 "query_params": {
-                    "before": "ISO timestamp — cursor for pagination",
+                    "before_id": "id of the oldest message already loaded, for pagination",
                     "limit": "integer (default 50, max 100)",
                 },
                 "room_id_formats": [
@@ -331,6 +331,11 @@ _GUIDE_AI = {
                 "payload": {"room_id": "string"},
             },
             {
+                "event": "message:load_more",
+                "payload": {"room_id": "string", "before_id": "string (id of the oldest loaded message)"},
+                "description": "Load the previous page of history (50 messages). Answered with message:history_more.",
+            },
+            {
                 "event": "message:send",
                 "payload": {
                     "room_id": "string",
@@ -362,8 +367,13 @@ _GUIDE_AI = {
         "server_to_client": [
             {
                 "event": "message:history",
-                "payload": {"room_id": "string", "messages": "Message[]"},
-                "trigger": "After room:join — last 50 messages",
+                "payload": {"room_id": "string", "messages": "Message[]", "has_more": "boolean"},
+                "trigger": "After room:join - last 50 messages. has_more: older messages exist",
+            },
+            {
+                "event": "message:history_more",
+                "payload": {"room_id": "string", "messages": "Message[]", "has_more": "boolean"},
+                "trigger": "After message:load_more - the 50 messages before before_id",
             },
             {
                 "event": "message:new",

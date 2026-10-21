@@ -1,4 +1,6 @@
 import { Maximize2, Minimize2 } from 'lucide-react'
+import { ConnectionGate } from './ConnectionGate'
+import { useOrderStore } from '../store/orderStore'
 import { useI18n } from '../i18n'
 import { useOrders } from '../hooks/useOrders'
 import { useBoardStore } from '../store/boardStore'
@@ -13,7 +15,7 @@ interface OrdersBoardProps {
   onSelectOrder: (order: Order) => void
 }
 
-export function OrdersBoard({ apiUrl, apiKey, onSelectOrder }: OrdersBoardProps) {
+function OrdersBoardContent({ apiUrl, apiKey, onSelectOrder }: OrdersBoardProps) {
   const { t } = useI18n()
   const { byStatus, isLoading } = useOrders(apiUrl, apiKey)
   const { isExpanded, expand, collapse } = useBoardStore()
@@ -64,5 +66,22 @@ export function OrdersBoard({ apiUrl, apiKey, onSelectOrder }: OrdersBoardProps)
         </div>
       )}
     </div>
+  )
+}
+
+export function OrdersBoard(props: OrdersBoardProps) {
+  const hasLoaded = useOrderStore((s) => s.hasLoaded)
+  const failed = useOrderStore((s) => s.failed)
+  const isLoading = useOrderStore((s) => s.isLoading)
+  const reload = useOrderStore((s) => s.fetchOrders)
+  return (
+    <ConnectionGate
+      hasLoaded={hasLoaded}
+      failed={failed}
+      isLoading={isLoading}
+      onRetry={() => void reload(props.apiUrl)}
+    >
+      <OrdersBoardContent {...props} />
+    </ConnectionGate>
   )
 }

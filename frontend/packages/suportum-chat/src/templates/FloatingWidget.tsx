@@ -2,11 +2,14 @@ import { useEffect, useState, useRef } from 'react'
 import { Maximize2, X } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
 import { useWidgetStore } from '../store/widgetStore'
+import { useNotificationStore } from '../store/notificationStore'
 import { useAutoRefreshOnMount } from '../hooks/useAutoRefreshOnMount'
 import { useSessionVerifier } from '../hooks/useSessionVerifier'
+import { useMessageAlert } from '../hooks/useMessageAlert'
 import { useSwipeDown } from '../hooks/useSwipeDown'
 import { ChatButton } from './ChatButton'
 import { WidgetShell } from './WidgetShell'
+import { NotifyDot } from '../atoms/NotifyDot'
 import { MinimizeContext } from '../atoms/MinimizeContext'
 import { useI18n, I18nProvider } from '../i18n'
 import { ThemeProvider } from '../providers/ThemeProvider'
@@ -60,11 +63,16 @@ function SuportumChatInner({
   useEffect(() => { setBaseUrl(apiUrl) }, [apiUrl])
   useAutoRefreshOnMount(apiUrl, Boolean(apiKey))
   useSessionVerifier(apiUrl)
+  useMessageAlert(apiKey)
+  const hasNewMessages = useWidgetStore((s) => s.hasNewMessages)
 
   // Socket lifecycle: desconectar cuando se pierde el token o el apiKey,
   // y al desmontar el widget del DOM.
   useEffect(() => {
-    if (!token || !apiKey) disconnectSocket()
+    if (!token || !apiKey) {
+      disconnectSocket()
+      useNotificationStore.getState().reset()
+    }
   }, [token, apiKey])
   useEffect(() => () => { disconnectSocket() }, [])
 
@@ -202,6 +210,11 @@ function SuportumChatInner({
 
             <span className="mini-bar__label">
               {label}
+              {hasNewMessages && (
+                <span className="mini-bar__alert">
+                  ({t('widget.newMessages')} <NotifyDot className="mini-bar__alert-dot" />)
+                </span>
+              )}
             </span>
 
             {/* Botones agrupados a la derecha */}

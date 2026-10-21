@@ -114,7 +114,7 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
     return (
       <div className="widget-shell__full">
         <div className="widget-shell__full-body">
-          <LoadingScreen />
+          <LoadingScreen apiUrl={apiUrl} />
         </div>
         <WidgetFooter />
       </div>
@@ -175,7 +175,7 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
 
   let appContent: React.ReactNode
   if (!isVerified) {
-    appContent = <LoadingScreen />
+    appContent = <LoadingScreen apiUrl={apiUrl} />
   } else if (role === 'client') {
     appContent = <ClientView apiUrl={apiUrl} apiKey={currentApiKey} onClose={onClose} />
   } else if (role === 'agent') {
@@ -183,7 +183,7 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
   } else if (role === 'admin') {
     appContent = <AdminView apiUrl={apiUrl} apiKey={currentApiKey} onClose={onClose} />
   } else {
-    appContent = <LoadingScreen />
+    appContent = <LoadingScreen apiUrl={apiUrl} />
   }
 
   return (

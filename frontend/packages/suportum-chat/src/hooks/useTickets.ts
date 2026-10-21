@@ -4,16 +4,18 @@ import { useTicketStore, type Ticket } from '../store/ticketStore'
 import { useSocket } from './useSocket'
 import { apiClient } from '../lib/api'
 
+// Gestion de tickets para el staff (agent/admin). Los chats de Soporte propios del
+// usuario viven en useSupport.
 export function useTickets(apiUrl: string, apiKey: string) {
   const { tickets, selectedTicket, isLoading, fetchTickets, updateTicket, selectTicket } =
     useTicketStore()
-  const { token } = useAuthStore()
+  const userId = useAuthStore((s) => s.userId)
   const socket = useSocket(apiKey)
 
   useEffect(() => {
-    void fetchTickets(apiUrl, token ?? '')
+    void fetchTickets()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [apiUrl])
 
   useEffect(() => {
     if (!socket) return
@@ -28,36 +30,29 @@ export function useTickets(apiUrl: string, apiKey: string) {
     }
   }, [socket, updateTicket])
 
-  const createTicket = async (data: {
-    title: string
-    description?: string
-    priority: string
-  }): Promise<void> => {
-    await apiClient.post('/api/v1/tickets', data)
-    await fetchTickets(apiUrl, token ?? '')
-  }
-
   const updateTicketStatus = async (ticketId: string, status: string): Promise<void> => {
-    const updated = await apiClient.patch<{ ticket: Ticket }>(
-      `/api/v1/tickets/${ticketId}/status`,
-      { status },
-    )
-    updateTicket(updated.ticket)
+    try {
+      const updated = await apiClient.patch<{ ticket: Ticket }>(`/api/v1/tickets/${ticketId}`, { status })
+      updateTicket(updated.ticket)
+    } catch {
+      // El estado no cambio: la UI conserva el valor actual.
+    }
   }
 
   const assignTicket = async (ticketId: string): Promise<void> => {
-    const updated = await apiClient.patch<{ ticket: Ticket }>(
-      `/api/v1/tickets/${ticketId}/assign`,
-      {},
-    )
-    updateTicket(updated.ticket)
+    if (!userId) return
+    try {
+      const updated = await apiClient.patch<{ ticket: Ticket }>(`/api/v1/tickets/${ticketId}`, { agent_id: userId })
+      updateTicket(updated.ticket)
+    } catch {
+      // No se pudo asignar: se mantiene la asignacion actual.
+    }
   }
 
   return {
     tickets,
     isLoading,
     selectedTicket,
-    createTicket,
     updateTicketStatus,
     assignTicket,
     selectTicket,

@@ -1,96 +1,55 @@
 """
-REST endpoints para gestion de tickets.
+REST endpoints de los chats de Soporte (tickets).
 
-POST   /tickets              : crea ticket (client/agent/admin)
-GET    /tickets              : listado filtrado por rol
+POST   /tickets              : crea un chat de Soporte con su primer mensaje (texto y/o imagen), multipart
+GET    /tickets              : listado (?mine=true: solo los creados por el usuario)
 GET    /tickets/{ticket_id}  : get individual con IDOR
-PATCH  /tickets/{ticket_id}  : actualiza status/priority/agent_id
+PATCH  /tickets/{ticket_id}  : staff cambia status / se asigna (agent_id)
 DELETE /tickets/{ticket_id}  : solo admin, retorna 204
 
-Al hacer PATCH exitoso, emite ticket:updated via Socket.IO al room del ticket
-y al board de ordenes.
+Cada chat es un ticket con su sala ticket:{id}. El dueno nunca cambia el estado:
+lo hace el staff (agent/admin). pending/open son automaticos (ver core/tickets.py).
+Al hacer PATCH exitoso, emite ticket:updated via Socket.IO.
 """
 import logging
 from typing import Optional, List
 from uuid import uuid4
 
 import aiosqlite
-from fastapi import APIRouter, Depends, HTTPException, Response
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
+from pydantic import BaseModel
 
+from app.config import settings
+from app.core.chat_images import ImageProblem, insert_image_message, remove_saved_image, save_chat_image
 from app.core.guards import get_scoped_project
-from app.core.project import get_project_by_id
 from app.core.errors import error_response
+from app.core.ids import new_message_id
+from app.core.tickets import (
+    STAFF_SETTABLE_STATUSES,
+    TICKET_SELECT,
+    add_status_marker,
+    count_active_chats,
+    emit_ticket_updated,
+    fetch_ticket,
+    ticket_to_dict,
+)
 from app.database import get_db
-from app.sockets.server import sio
 
 logger = logging.getLogger("suportum")
 
 router = APIRouter()
 
-# ---------------------------------------------------------------------------
-# Maquina de estados
-# Claves: (status_actual, status_nuevo) -> set de roles permitidos
-# ---------------------------------------------------------------------------
-
-_VALID_TRANSITIONS = {
-    ("open",        "in_progress"): {"agent", "admin"},
-    ("open",        "closed"):      {"admin"},
-    ("in_progress", "resolved"):    {"agent", "admin"},
-    ("in_progress", "closed"):      {"admin"},
-    ("resolved",    "closed"):      {"client", "admin"},
-}
-
-VALID_STATUSES   = {"open", "in_progress", "resolved", "closed"}
-VALID_PRIORITIES = {"low", "normal", "high", "urgent"}
-
-
-def validate_transition(current: str, new: str, role: str) -> bool:
-    """
-    Retorna True si la transicion de estado es valida para el rol dado.
-    Retorna False en cualquier otro caso.
-    """
-    allowed_roles = _VALID_TRANSITIONS.get((current, new))
-    if allowed_roles is None:
-        return False
-    return role in allowed_roles
+TITLE_MAX_LENGTH = 100
+FIRST_MESSAGE_MAX_LENGTH = 4000
 
 
 # ---------------------------------------------------------------------------
 # Modelos de request
 # ---------------------------------------------------------------------------
 
-class CreateTicketRequest(BaseModel):
-    title: str = Field(..., min_length=1, max_length=200)
-    description: Optional[str] = Field(None, max_length=2000)
-    priority: Optional[str] = "normal"
-
-
 class PatchTicketRequest(BaseModel):
     status: Optional[str] = None
-    priority: Optional[str] = None
     agent_id: Optional[str] = None
-
-
-# ---------------------------------------------------------------------------
-# Helper: construye dict de ticket desde una row de DB
-# ---------------------------------------------------------------------------
-
-def _row_to_ticket(row: aiosqlite.Row) -> dict:
-    return {
-        "id":           row["id"],
-        "project_id":   row["project_id"],
-        "title":        row["title"],
-        "description":  row["description"],
-        "status":       row["status"],
-        "priority":     row["priority"],
-        "client_id":    row["client_id"],
-        "client_name":  row["client_name"],
-        "agent_id":     row["agent_id"],
-        "agent_name":   row["agent_name"],
-        "created_at":   row["created_at"],
-        "updated_at":   row["updated_at"],
-    }
 
 
 # ---------------------------------------------------------------------------
@@ -99,44 +58,73 @@ def _row_to_ticket(row: aiosqlite.Row) -> dict:
 
 @router.post("", status_code=201)
 async def create_ticket(
-    body: CreateTicketRequest,
+    title: str = Form(...),
+    first_message: str = Form(""),
+    file: Optional[UploadFile] = File(None),
     scoped: dict = Depends(get_scoped_project),
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict:
+    """
+    Crea el chat con su primer mensaje: texto, imagen, o imagen con texto (como en cualquier
+    chat). Todo en un mismo commit: nunca queda un chat vacio.
+    """
     project_id: str = scoped["project"]["id"]
     user_id: str = scoped["user_id"]
 
-    if not body.title or not body.title.strip():
+    title = title.strip()
+    first_message = first_message.strip()
+    has_image = file is not None and bool(file.filename)
+
+    if not title or len(title) > TITLE_MAX_LENGTH:
+        return error_response("VALIDATION_ERROR", 400)
+    if len(first_message) > FIRST_MESSAGE_MAX_LENGTH:
+        return error_response("MESSAGE_TOO_LONG", 400)
+    # El primer mensaje necesita texto o imagen
+    if not first_message and not has_image:
         return error_response("VALIDATION_ERROR", 400)
 
-    priority = body.priority if body.priority in VALID_PRIORITIES else "normal"
+    if await count_active_chats(db, project_id, user_id) >= settings.SUPPORT_MAX_ACTIVE_CHATS:
+        return error_response("SUPPORT_LIMIT_REACHED", 409)
 
     ticket_id = str(uuid4())
+    room_id = "ticket:" + ticket_id
 
-    await db.execute(
-        "INSERT INTO tickets (id, project_id, title, description, status, priority, client_id)"
-        " VALUES (?, ?, ?, ?, 'open', ?, ?)",
-        (ticket_id, project_id, body.title.strip(), body.description, priority, user_id),
-    )
-    await db.commit()
+    saved = None
+    if has_image and file is not None:
+        result = await save_chat_image(file, project_id, room_id)
+        if isinstance(result, ImageProblem):
+            return error_response(result.code, result.status)
+        saved = result
 
-    async with db.execute(
-        "SELECT t.id, t.project_id, t.title, t.description, t.status, t.priority,"
-        "       t.client_id, c.username AS client_name,"
-        "       t.agent_id,  a.username AS agent_name,"
-        "       t.created_at, t.updated_at"
-        " FROM tickets t"
-        " JOIN users c ON t.client_id = c.id"
-        " LEFT JOIN users a ON t.agent_id = a.id"
-        " WHERE t.id = ? AND t.project_id = ?",
-        (ticket_id, project_id),
-    ) as cursor:
-        row = await cursor.fetchone()
+    try:
+        await db.execute(
+            "INSERT INTO tickets (id, project_id, title, status, client_id)"
+            " VALUES (?, ?, ?, 'pending', ?)",
+            (ticket_id, project_id, title, user_id),
+        )
+        if saved is not None:
+            content_type = "text+image" if first_message else "image"
+            await insert_image_message(db, project_id, room_id, user_id, first_message, content_type, saved)
+        else:
+            await db.execute(
+                "INSERT INTO messages (id, project_id, room_id, sender_id, content, content_type)"
+                " VALUES (?, ?, ?, ?, ?, 'text')",
+                (new_message_id(), project_id, room_id, user_id, first_message),
+            )
+        await db.commit()
+    except Exception:
+        logger.exception("Error al crear el chat de Soporte %s", ticket_id)
+        await db.rollback()
+        if saved is not None:
+            remove_saved_image(saved)
+        return error_response("DB_ERROR", 500)
 
-    if row is None:
+    ticket = await fetch_ticket(db, project_id, ticket_id)
+    if ticket is None:
         return error_response("INTERNAL_ERROR", 500)
 
-    return {"ticket": _row_to_ticket(row)}
+    await emit_ticket_updated(db, project_id, ticket)
+    return {"ticket": ticket}
 
 
 # ---------------------------------------------------------------------------
@@ -145,6 +133,7 @@ async def create_ticket(
 
 @router.get("")
 async def list_tickets(
+    mine: bool = False,
     scoped: dict = Depends(get_scoped_project),
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict:
@@ -152,39 +141,31 @@ async def list_tickets(
     user_id: str = scoped["user_id"]
     role: str = scoped["role"]
 
-    base_select = (
-        "SELECT t.id, t.project_id, t.title, t.description, t.status, t.priority,"
-        "       t.client_id, c.username AS client_name,"
-        "       t.agent_id,  a.username AS agent_name,"
-        "       t.created_at, t.updated_at"
-        " FROM tickets t"
-        " JOIN users c ON t.client_id = c.id"
-        " LEFT JOIN users a ON t.agent_id = a.id"
-    )
-
-    if role == "admin":
-        query = base_select + " WHERE t.project_id = ? ORDER BY t.created_at DESC"
-        params: tuple = (project_id,)
-
-    elif role == "agent":
-        # Agente ve los tickets asignados a el y los sin asignar
-        query = (
-            base_select
-            + " WHERE t.project_id = ? AND (t.agent_id = ? OR t.agent_id IS NULL)"
-            + " ORDER BY t.created_at DESC"
-        )
-        params = (project_id, user_id)
-
+    if mine or role not in ("admin", "agent"):
+        # Solo los chats creados por el usuario (app Soporte, y siempre para clientes)
+        query = TICKET_SELECT + " WHERE t.project_id = ? AND t.client_id = ? ORDER BY last_message_at DESC, t.created_at DESC"
+        params: tuple = (project_id, user_id)
+    elif role == "admin":
+        query = TICKET_SELECT + " WHERE t.project_id = ? ORDER BY last_message_at DESC, t.created_at DESC"
+        params = (project_id,)
     else:
-        # client: solo sus propios tickets
-        query = base_select + " WHERE t.project_id = ? AND t.client_id = ? ORDER BY t.created_at DESC"
+        # Agente: los asignados a el y los sin asignar
+        query = (
+            TICKET_SELECT
+            + " WHERE t.project_id = ? AND (t.agent_id = ? OR t.agent_id IS NULL)"
+            + " ORDER BY last_message_at DESC, t.created_at DESC"
+        )
         params = (project_id, user_id)
 
     async with db.execute(query, params) as cursor:
         rows = await cursor.fetchall()
 
-    tickets: List[dict] = [_row_to_ticket(row) for row in rows]
-    return {"tickets": tickets}
+    tickets: List[dict] = [ticket_to_dict(row) for row in rows]
+    active = await count_active_chats(db, project_id, user_id)
+    return {
+        "tickets": tickets,
+        "limits": {"active": active, "max_active": settings.SUPPORT_MAX_ACTIVE_CHATS},
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -201,41 +182,16 @@ async def get_ticket(
     user_id: str = scoped["user_id"]
     role: str = scoped["role"]
 
-    base_select = (
-        "SELECT t.id, t.project_id, t.title, t.description, t.status, t.priority,"
-        "       t.client_id, c.username AS client_name,"
-        "       t.agent_id,  a.username AS agent_name,"
-        "       t.created_at, t.updated_at"
-        " FROM tickets t"
-        " JOIN users c ON t.client_id = c.id"
-        " LEFT JOIN users a ON t.agent_id = a.id"
-    )
+    ticket = await fetch_ticket(db, project_id, ticket_id)
 
-    if role == "admin":
-        query = base_select + " WHERE t.id = ? AND t.project_id = ?"
-        params: tuple = (ticket_id, project_id)
-
-    elif role == "agent":
-        # Agente puede ver tickets asignados a el o sin asignar; aplica IDOR por project
-        query = (
-            base_select
-            + " WHERE t.id = ? AND t.project_id = ?"
-            + " AND (t.agent_id = ? OR t.agent_id IS NULL)"
-        )
-        params = (ticket_id, project_id, user_id)
-
-    else:
-        # Client: solo sus propios tickets; retorna 404 si no es suyo (IDOR)
-        query = base_select + " WHERE t.id = ? AND t.project_id = ? AND t.client_id = ?"
-        params = (ticket_id, project_id, user_id)
-
-    async with db.execute(query, params) as cursor:
-        row = await cursor.fetchone()
-
-    if row is None:
+    # Misma regla de acceso que la sala: el dueno o el staff. 404 (no 403) para no
+    # revelar la existencia de chats ajenos (IDOR).
+    if ticket is None or (role not in ("admin", "agent") and ticket["client_id"] != user_id):
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    if role == "agent" and ticket["client_id"] != user_id and ticket["agent_id"] not in (None, user_id):
         raise HTTPException(status_code=404, detail="NOT_FOUND")
 
-    return {"ticket": _row_to_ticket(row)}
+    return {"ticket": ticket}
 
 
 # ---------------------------------------------------------------------------
@@ -253,145 +209,62 @@ async def patch_ticket(
     user_id: str = scoped["user_id"]
     role: str = scoped["role"]
 
-    # Obtener ticket actual; apply IDOR segun rol
-    if role == "admin":
-        fetch_query = (
-            "SELECT id, status, priority, agent_id, client_id"
-            " FROM tickets WHERE id = ? AND project_id = ?"
-        )
-        fetch_params: tuple = (ticket_id, project_id)
-    elif role == "agent":
-        fetch_query = (
-            "SELECT id, status, priority, agent_id, client_id"
-            " FROM tickets WHERE id = ? AND project_id = ?"
-            " AND (agent_id = ? OR agent_id IS NULL)"
-        )
-        fetch_params = (ticket_id, project_id, user_id)
-    else:
-        # Client: solo sus propios tickets
-        fetch_query = (
-            "SELECT id, status, priority, agent_id, client_id"
-            " FROM tickets WHERE id = ? AND project_id = ? AND client_id = ?"
-        )
-        fetch_params = (ticket_id, project_id, user_id)
+    # El dueno no cambia el estado de su chat: lo gestiona el staff.
+    if role not in ("admin", "agent"):
+        return error_response("FORBIDDEN", 403)
 
-    async with db.execute(fetch_query, fetch_params) as cursor:
-        current_row = await cursor.fetchone()
-
-    if current_row is None:
+    current = await fetch_ticket(db, project_id, ticket_id)
+    if current is None:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    if role == "agent" and current["agent_id"] not in (None, user_id) and current["client_id"] != user_id:
         raise HTTPException(status_code=404, detail="NOT_FOUND")
 
-    current_status: str = current_row["status"]
-    new_status: Optional[str] = body.status
-    new_priority: Optional[str] = body.priority
-    new_agent_id: Optional[str] = body.agent_id
+    new_status = body.status
+    new_agent_id = body.agent_id
 
-    # Validar transicion de estado si se solicita
-    if new_status is not None:
-        if new_status not in VALID_STATUSES:
-            return error_response("VALIDATION_ERROR", 400)
-        if new_status != current_status:
-            if not validate_transition(current_status, new_status, role):
-                return error_response("INVALID_TRANSITION", 400)
-
-    # Validar prioridad si se solicita
-    if new_priority is not None and new_priority not in VALID_PRIORITIES:
+    if new_status is None and new_agent_id is None:
         return error_response("VALIDATION_ERROR", 400)
 
-    # Validar permisos y existencia al cambiar agent_id
+    if new_status is not None and new_status not in STAFF_SETTABLE_STATUSES:
+        return error_response("VALIDATION_ERROR", 400)
+
     if new_agent_id is not None:
-        # Client no puede asignar agente
-        if role == "client":
-            return error_response("FORBIDDEN", 403)
-        # Agent solo puede asignarse a si mismo
+        # Un agente solo puede asignarse a si mismo
         if role == "agent" and new_agent_id != user_id:
             return error_response("FORBIDDEN", 403)
-        # Verificar que el nuevo agent existe en el proyecto con role agent
         async with db.execute(
-            "SELECT id FROM users WHERE id = ? AND project_id = ? AND role = 'agent' AND is_active = 1",
+            "SELECT id FROM users WHERE id = ? AND project_id = ? AND role IN ('agent', 'admin') AND is_active = 1",
             (new_agent_id, project_id),
         ) as cursor:
             agent_row = await cursor.fetchone()
         if agent_row is None:
             return error_response("USER_NOT_FOUND", 404)
 
-    # Si no hay nada que cambiar, retornar error
-    if new_status is None and new_priority is None and new_agent_id is None:
-        return error_response("VALIDATION_ERROR", 400)
-
-    # Construir UPDATE dinamico
     set_clauses: List[str] = []
     update_params: List[object] = []
-
     if new_status is not None:
         set_clauses.append("status = ?")
         update_params.append(new_status)
-
-    if new_priority is not None:
-        set_clauses.append("priority = ?")
-        update_params.append(new_priority)
-
     if new_agent_id is not None:
         set_clauses.append("agent_id = ?")
         update_params.append(new_agent_id)
-
     set_clauses.append("updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')")
 
-    update_params.append(ticket_id)
-    update_params.append(project_id)
-
+    update_params.extend([ticket_id, project_id])
     await db.execute(
         "UPDATE tickets SET " + ", ".join(set_clauses) + " WHERE id = ? AND project_id = ?",
         tuple(update_params),
     )
     await db.commit()
 
-    # Leer ticket actualizado con JOINs
-    async with db.execute(
-        "SELECT t.id, t.project_id, t.title, t.description, t.status, t.priority,"
-        "       t.client_id, c.username AS client_name,"
-        "       t.agent_id,  a.username AS agent_name,"
-        "       t.created_at, t.updated_at"
-        " FROM tickets t"
-        " JOIN users c ON t.client_id = c.id"
-        " LEFT JOIN users a ON t.agent_id = a.id"
-        " WHERE t.id = ? AND t.project_id = ?",
-        (ticket_id, project_id),
-    ) as cursor:
-        updated_row = await cursor.fetchone()
-
-    if updated_row is None:
+    ticket = await fetch_ticket(db, project_id, ticket_id)
+    if ticket is None:
         return error_response("INTERNAL_ERROR", 500)
 
-    ticket_dict = _row_to_ticket(updated_row)
-
-    # Obtener api_key del proyecto para construir el namespace de Socket.IO
-    try:
-        async with db.execute(
-            "SELECT api_key FROM projects WHERE id = ? AND is_active = 1",
-            (project_id,),
-        ) as cursor:
-            project_row = await cursor.fetchone()
-
-        if project_row is not None:
-            api_key: str = project_row["api_key"]
-            namespace: str = "/" + api_key
-            await sio.emit(
-                "ticket:updated",
-                {"ticket": ticket_dict},
-                room="ticket:" + ticket_id,
-                namespace=namespace,
-            )
-            await sio.emit(
-                "ticket:updated",
-                {"ticket": ticket_dict},
-                room="orders:board",
-                namespace=namespace,
-            )
-    except Exception:
-        logger.exception("Error emitting ticket:updated for ticket %s", ticket_id)
-
-    return {"ticket": ticket_dict}
+    if new_status is not None and new_status != current["status"]:
+        await add_status_marker(db, project_id, ticket_id, new_status, user_id)
+    await emit_ticket_updated(db, project_id, ticket)
+    return {"ticket": ticket}
 
 
 # ---------------------------------------------------------------------------

@@ -45,7 +45,7 @@ body {
     drop-shadow(0 -3px 8px rgba(255, 105, 180, 0.7))
     drop-shadow(0 3px 8px rgba(11, 210, 255, 0.8))
     drop-shadow(0 4px 14px rgba(11, 210, 255, 0.6));
-  animation: neonFlicker 7.4s ease-in-out infinite;
+  animation: neonFlicker 16s linear infinite;
 }
 
 .demo-hint {
@@ -66,8 +66,86 @@ body {
   .demo-root { background-size: 40px 40px; }
 }
 
+/* Neon de laboratorio: parpadeos rapidos y bruscos (linear, sin suavizado) y dos
+   apagones atenuados por ciclo de 16s: uno largo (~1s, 49% a 55%) y uno corto
+   (~0.5s, 82% a 86%), ambos precedidos o seguidos de titileos. */
 @keyframes neonFlicker {
-  0%, 55%, 59%, 74%, 78%, 100% { opacity: 1; }
-  56%, 58%                       { opacity: 0.7; }
-  75%, 77%                       { opacity: 0.85; }
+  0%, 8%    { opacity: 1; }
+  8.4%      { opacity: 0.35; }
+  8.8%      { opacity: 1; }
+  9.2%      { opacity: 0.5; }
+  9.6%, 22% { opacity: 1; }
+  22.3%     { opacity: 0.2; }
+  22.7%, 34% { opacity: 1; }
+  34.3%     { opacity: 0.6; }
+  34.8%     { opacity: 0.2; }
+  35.2%     { opacity: 1; }
+  35.6%     { opacity: 0.45; }
+  36%, 46%  { opacity: 1; }
+  47%       { opacity: 0.5; }
+  47.4%     { opacity: 1; }
+  47.8%     { opacity: 0.25; }
+  48.2%     { opacity: 1; }
+  48.6%     { opacity: 0.18; }
+  49%, 55.2% { opacity: 0.18; }
+  55.6%     { opacity: 0.8; }
+  56%       { opacity: 0.18; }
+  56.4%     { opacity: 1; }
+  56.8%     { opacity: 0.3; }
+  57.2%, 70% { opacity: 1; }
+  70.3%     { opacity: 0.4; }
+  70.7%, 82% { opacity: 1; }
+  82.4%, 86% { opacity: 0.18; }
+  86.3%     { opacity: 0.7; }
+  86.6%     { opacity: 0.2; }
+  87%, 92%  { opacity: 1; }
+  92.3%     { opacity: 0.55; }
+  92.7%, 100% { opacity: 1; }
+}
+
+/* Etiqueta TEST: texto con degradado arcoiris animado, recortado al texto y girado.
+   Mismo efecto que PayBadge (support-pay) / CartumTabs (azanolabs-web). */
+@keyframes testBadgeRainbow {
+  0%   { background-position: 0% center; }
+  100% { background-position: 200% center; }
+}
+
+.demo-test-badge {
+  position: absolute;
+  top: 28%;
+  right: 5%;
+  font-family: system-ui, sans-serif;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  transform: rotate(12deg);
+  user-select: none;
+  pointer-events: none;
+  white-space: nowrap;
+  background: linear-gradient(
+    90deg,
+    #0bd2ff,
+    #a855f7,
+    #ff69b4,
+    #39ff88,
+    #ffe14d,
+    #ff4d4d,
+    #0bd2ff
+  );
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  color: transparent;
+  animation: testBadgeRainbow 6s linear infinite;
+  filter: drop-shadow(0 0 6px rgba(11, 210, 255, 0.7));
+}
+
+@media (min-width: 440px) {
+  .demo-test-badge { font-size: 1.2rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .demo-logo,
+  .demo-test-badge { animation: none; }
 }

@@ -1,0 +1,60 @@
+/* ── Marca de cambio de estado en el chat ─────────────────────────
+   "--- Chat Cerrado ---": lineas que se desvanecen hacia los bordes y una
+   etiqueta pequena con el color del estado. Sutil, sin caja ni fondo. */
+
+@keyframes suportum-status-marker-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.status-marker {
+  --marker-color: var(--color-text-muted);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 12px 4px;
+  user-select: none;
+  animation: suportum-status-marker-in 260ms ease-out both;
+}
+.status-marker__line {
+  flex: 1;
+  height: 1px;
+  opacity: 0.55;
+}
+.status-marker__line--start {
+  background: linear-gradient(90deg, transparent, var(--marker-color));
+}
+.status-marker__line--end {
+  background: linear-gradient(270deg, transparent, var(--marker-color));
+}
+.status-marker__label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.6rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--marker-color);
+}
+.status-marker__dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--marker-color);
+  box-shadow: 0 0 6px var(--marker-color);
+}
+
+.status-marker--pending    { --marker-color: var(--color-status-pending); }
+.status-marker--open       { --marker-color: var(--color-accent); }
+.status-marker--processing { --marker-color: var(--color-status-taken); }
+.status-marker--priority   { --marker-color: var(--color-status-priority); }
+.status-marker--error      { --marker-color: var(--color-status-cancelled); }
+.status-marker--refund     { --marker-color: var(--color-status-refund); }
+.status-marker--resolved   { --marker-color: var(--color-status-completed); }
+.status-marker--closed     { --marker-color: var(--color-status-closed); }
+
+@media (prefers-reduced-motion: reduce) {
+  .status-marker { animation: none; }
+}

@@ -24,6 +24,11 @@ async function tryRefreshToken(): Promise<boolean> {
   }
 }
 
+// Sin limite, un servidor que no responde deja la pantalla cargando para siempre.
+// Las subidas (FormData) tienen mas margen.
+const REQUEST_TIMEOUT_MS = 10000
+const UPLOAD_TIMEOUT_MS = 60000
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const { token } = useAuthStore.getState()
 
@@ -31,15 +36,27 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   // con el boundary correcto. Forzar 'application/json' rompe el parseo del body.
   const isFormData = options.body instanceof FormData
 
-  const response = await fetch(`${getBaseUrl()}${path}`, {
-    ...options,
-    credentials: 'include',
-    headers: {
-      ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...options.headers,
-    },
-  })
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), isFormData ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS)
+
+  let response: Response
+  try {
+    response = await fetch(`${getBaseUrl()}${path}`, {
+      ...options,
+      credentials: 'include',
+      signal: controller.signal,
+      headers: {
+        ...(isFormData ? {} : { 'Content-Type': 'application/json' }),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        ...options.headers,
+      },
+    })
+  } catch {
+    // Sin red, servidor caido o timeout: un solo error conocido para toda la UI.
+    throw new ApiError('NETWORK_ERROR', 0)
+  } finally {
+    clearTimeout(timer)
+  }
 
   if (response.status === 401) {
     const body = await response.json().catch(() => ({}))

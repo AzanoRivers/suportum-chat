@@ -1,4 +1,6 @@
 import { useState } from 'react'
+import { ConnectionGate } from './ConnectionGate'
+import { useOrderStore } from '../store/orderStore'
 import { Plus } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { Avatar } from '../atoms/Avatar'
@@ -19,7 +21,7 @@ function relativeTime(dateStr: string, t: (key: string) => string): string {
   return t('common.timeAgo.days').replace('{n}', String(Math.floor(diff / 86400)))
 }
 
-export function ClientOrders({ apiUrl, apiKey }: ClientOrdersProps) {
+function ClientOrdersContent({ apiUrl, apiKey }: ClientOrdersProps) {
   const { t } = useI18n()
   const { orders, isLoading, fetchOrders } = useOrders(apiUrl, apiKey)
   const [showForm, setShowForm] = useState(false)
@@ -100,5 +102,22 @@ export function ClientOrders({ apiUrl, apiKey }: ClientOrdersProps) {
         />
       )}
     </div>
+  )
+}
+
+export function ClientOrders(props: ClientOrdersProps) {
+  const hasLoaded = useOrderStore((s) => s.hasLoaded)
+  const failed = useOrderStore((s) => s.failed)
+  const isLoading = useOrderStore((s) => s.isLoading)
+  const reload = useOrderStore((s) => s.fetchOrders)
+  return (
+    <ConnectionGate
+      hasLoaded={hasLoaded}
+      failed={failed}
+      isLoading={isLoading}
+      onRetry={() => void reload(props.apiUrl)}
+    >
+      <ClientOrdersContent {...props} />
+    </ConnectionGate>
   )
 }

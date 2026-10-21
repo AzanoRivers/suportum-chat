@@ -34,6 +34,7 @@ export default function App() {
             alt="AzanoLabs"
             className="demo-logo"
           />
+          <span aria-hidden="true" className="demo-test-badge">TEST</span>
         </div>
         <p className="demo-hint">Widget de prueba activo</p>
       </div>

@@ -1,0 +1,39 @@
+/* Atom: Collapse. Anima el alto con grid-template-rows (0fr a 1fr) y el contenido se
+   desliza y se funde mientras tanto (no se revela recortado como una persiana).
+   Abrir: curva suave que frena al final. Cerrar: mas corto y sin rebote. */
+.suportum-collapse {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.suportum-collapse--open {
+  grid-template-rows: 1fr;
+  transition-duration: 340ms;
+  transition-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+.suportum-collapse__inner {
+  min-height: 0;
+  overflow: hidden;
+  /* Respiro horizontal para el halo de foco. Sin padding vertical: impediria colapsar a 0 */
+  padding: 0 4px;
+  margin: 0 -4px;
+}
+.suportum-collapse__content {
+  opacity: 0;
+  transform: translateY(-8px);
+  transition:
+    opacity 160ms ease-in,
+    transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.suportum-collapse--open .suportum-collapse__content {
+  opacity: 1;
+  transform: translateY(0);
+  transition:
+    opacity 260ms ease-out 70ms,
+    transform 340ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .suportum-collapse,
+  .suportum-collapse__content { transition: none; }
+}

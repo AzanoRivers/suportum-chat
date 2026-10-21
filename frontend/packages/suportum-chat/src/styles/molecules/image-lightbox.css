@@ -1,0 +1,153 @@
+/* ── Visor de imagen del chat ────────────────────────────────────
+   Se expande desde la miniatura (FLIP: --lb-x/--lb-y/--lb-s los calcula JS) y
+   se recoge de vuelta al cerrar. Las barras viven sobre la propia imagen. */
+
+.image-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+  background: var(--color-overlay-heavy);
+  cursor: zoom-out;
+  /* Permite dimensionar la imagen contra el overlay (no contra el viewport):
+     el widget puede estar confinado a un panel con transform. */
+  container-type: size;
+}
+
+.image-lightbox--loading { opacity: 0; }
+.image-lightbox--opening,
+.image-lightbox--open    { animation: suportum-lightbox-fade-in 220ms ease-out both; }
+.image-lightbox--closing { animation: suportum-lightbox-fade-out 260ms ease-in forwards; }
+
+/* ── Frame (imagen + barras) ─────────────────────────────────── */
+.image-lightbox__frame {
+  position: relative;
+  display: flex;
+  overflow: hidden;
+  border-radius: 12px;
+  /* Marco oscuro: la imagen queda inset 3px con esquinas concentricas (12 - 3 = 9),
+     asi nunca toca el borde recortado del frame y no sangra color claro por el
+     antialiasing de la curva, aunque la imagen sea blanca. */
+  padding: 3px;
+  background: rgb(3, 11, 58);
+  cursor: default;
+  transform-origin: center;
+  will-change: transform;
+}
+
+.image-lightbox__frame--opening { animation: suportum-lightbox-grow 340ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.image-lightbox__frame--closing { animation: suportum-lightbox-shrink 280ms cubic-bezier(0.4, 0, 0.8, 0.2) forwards; }
+
+.image-lightbox__img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: calc(100vw - 30px);
+  max-height: calc(100dvh - 30px);
+  border-radius: 9px;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@supports (width: 1cqw) {
+  .image-lightbox__img {
+    max-width: calc(100cqw - 30px);
+    max-height: calc(100cqh - 30px);
+  }
+}
+
+/* ── Barras translucidas ─────────────────────────────────────── */
+.image-lightbox__bar {
+  position: absolute;
+  /* Cubren el frame completo (incluido el marco). Sin backdrop-filter: el blur
+     mezcla con transparente en el borde y deja un halo claro. */
+  left: 0;
+  right: 0;
+  display: flex;
+  background: rgba(3, 11, 58, 0.96);
+  color: #fff;
+  /* Aparecen cuando termina la expansion y salen primero al cerrar. */
+  opacity: 0;
+  transition: opacity 180ms ease-out;
+}
+
+.image-lightbox__frame--open .image-lightbox__bar { opacity: 1; }
+.image-lightbox__frame--closing .image-lightbox__bar { transition-duration: 90ms; }
+
+.image-lightbox__bar--top {
+  top: 0;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 2px;
+  padding: 9px 9px 6px;
+}
+
+.image-lightbox__bar--bottom {
+  bottom: 0;
+  padding: 13px 15px 15px;
+}
+
+.image-lightbox__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 140ms ease-out;
+}
+.image-lightbox__btn:hover { background: rgba(255, 255, 255, 0.16); }
+.image-lightbox__btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+
+/* Texto del mensaje: maximo 2 lineas, termina en "..." si es mas largo. */
+.image-lightbox__caption {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  text-align: left;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+/* Textarea temporal para el fallback de copiar (fuera de pantalla). */
+.image-lightbox__copy-buffer {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+
+/* ── Animaciones ─────────────────────────────────────────────── */
+@keyframes suportum-lightbox-fade-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes suportum-lightbox-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
+@keyframes suportum-lightbox-grow {
+  from { transform: translate(var(--lb-x), var(--lb-y)) scale(var(--lb-s)); border-radius: 4px; }
+  to   { transform: translate(0, 0) scale(1); border-radius: 12px; }
+}
+@keyframes suportum-lightbox-shrink {
+  from { transform: translate(0, 0) scale(1); border-radius: 12px; }
+  to   { transform: translate(var(--lb-x), var(--lb-y)) scale(var(--lb-s)); border-radius: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .image-lightbox,
+  .image-lightbox__frame { animation: none; }
+  .image-lightbox__bar { transition: none; }
+}

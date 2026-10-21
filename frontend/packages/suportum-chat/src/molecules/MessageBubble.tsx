@@ -88,6 +88,7 @@ export const MessageBubble = memo(function MessageBubble({
             url={message.attachment.url}
             width={message.attachment.width}
             height={message.attachment.height}
+            caption={message.content}
           />
         )}
 

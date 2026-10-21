@@ -1,4 +1,5 @@
 import asyncio
+import mimetypes
 from datetime import datetime, timezone
 from pathlib import Path
 from contextlib import asynccontextmanager
@@ -7,6 +8,10 @@ from app.config import settings
 from app.database import run_migrations, close_db
 from app.core.rate_limit import evict_stale_buckets
 from app.core.cleanup import purge_old_messages, _24_HOURS
+
+# Python < 3.11 y algunos sistemas no conocen .webp. StaticFiles lo serviria como
+# text/plain y, con nosniff, el navegador no renderizaria la imagen.
+mimetypes.add_type("image/webp", ".webp")
 
 
 async def _rate_limit_eviction_loop() -> None:

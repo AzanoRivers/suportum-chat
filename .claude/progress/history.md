@@ -454,3 +454,63 @@ propio `verify` usa `ErrorPlaceholder` generico (`errors.NETWORK_ERROR`, reusada
   de f08 lo mencionaba como uno de los 3 lugares, pero el contrato detallado y los
   criterios de aprobacion solo pedian el uploader del paso 1).
 
+---
+
+## 2026-10-20 - b10/f10 Experiencia de chat y b11/f11 Chats de Soporte - IMPLEMENTADO (sin Reviewer)
+
+**Aviso:** estas dos parejas de features se trabajaron en una sola sesion de iteracion directa con el
+usuario (sin pasar por Implementer/Reviewer). Estan implementadas y verificadas con tests de backend
+y build de frontend, pero NO tienen revision del Reviewer ni prueba manual completa en navegador.
+
+**b10 / f10 - Experiencia de chat** (specs: `backend/features/10-feature-chat-experience.md`,
+`frontend/features/10-feature-chat-experience.md`)
+- Imagen con texto, visor animado con copiar/descargar, historial paginado con scroll al final,
+  comandos `/test` y `/testadmin` (solo admin) con popup de sugerencias, pantalla de carga con
+  branding y reintentos del verificador de sesion, neon y etiqueta TEST en el demo.
+- Fixes: `.webp` como `text/plain` en Python 3.9, subida a salas `direct:a:b` en Windows,
+  mensaje de imagen emitido con campos distintos al contrato.
+- Dependencias a `@latest`, venv local en Python 3.9 (igual al VPS 3.9.25).
+
+**b11 / f11 - Chats de Soporte** (specs: `backend/features/11-feature-support-chats.md`,
+`frontend/features/11-feature-support-chats.md`)
+- Rediseno del chat directo sobre tickets: app Soporte para todos los roles, historial de tarjetas,
+  8 estados, limite de 3 chats activos, creacion al enviar el primer mensaje, chat finalizado en
+  solo lectura, `OsShell.setBackHandler` para atras interno.
+- Migraciones nuevas: `003_add_message_simulated_as.sql`, `004_support_chats.sql`.
+- Codigo eliminado: `DirectChatList`, `useChatRooms`, `TicketCreateForm`, `PriorityBadge`, `DirectApp`.
+- Chats de Soporte exentos de la purga por retencion (decision del usuario).
+
+**Decisiones del usuario:** un chat finalizado se puede leer pero no reabrir desde el usuario; la
+funcion Directo se mantiene a nivel backend; la gestion de chats por el staff queda para un panel
+posterior (la app Tickets cubre el hueco mientras tanto).
+
+**Deuda detectada (no resuelta):**
+- `app/core/cleanup.py` busca adjuntos en `uploads/chat/<sala>` y se guardan en
+  `uploads/<proyecto>/chat/<sala>`: la purga deja archivos huerfanos en disco.
+- Vista previa del logo en `AdminSettings` con URL relativa (posible imagen rota, sin verificar).
+- Sin pruebas automaticas de frontend.
+
+**Ajustes posteriores (2026-10-20):**
+- Primer mensaje de un chat de Soporte con imagen (texto, imagen o ambos), `POST /tickets` ahora multipart;
+  logica de imagen compartida en `core/chat_images.py`.
+- Historial REST `GET /messages/{room_id}` unificado con el del socket (`core/history.py`): ya no
+  revela el admin real tras mensajes simulados, incluye adjuntos y pagina con `before_id`.
+- Tests nuevos: subida a chat cerrado (owner 403, staff 200), imagen del staff abre el chat,
+  historial REST.
+
+## Sesion 2026-10-21: avisos, comandos de accion y marcas de estado (b12 / f12)
+
+Specs: `backend/features/12-feature-chat-alerts-and-status.md` y `frontend/features/12-feature-chat-alerts-and-status.md`.
+
+- Aviso `message:notify` a la sala personal del destinatario; sonido y `(Nuevo)` con punto en la barra
+  minimizada; puntos de no leidos en el icono de Soporte y en las tarjetas (`NotifyDot`, `notificationStore`).
+- Comandos `/testnotify`, `/testnotifyadmin` (diferidos) y `/changestatus` (accion, con ayuda de estados,
+  buscador en el popup y respuesta `command:result`).
+- `refund` pasa a estado final (bloquea al dueno y libera cupo). Ultimo mensaje en las tarjetas y orden por
+  `last_message_at`. Marca `Chat <estado>` como mensaje de sistema sin revelar al actor.
+- Ids de mensaje UUID v7 para que el desempate del historial respete el orden de insercion.
+- Fix del socket: reconectaba con el token vencido tras la inactividad (`auth` ahora es un callback).
+- Cursor automatico al abrir el chat. Colores: Prioritario magenta, Cerrado rosa.
+- Revision de aislamiento de estilos: 0 selectores fuera de `.suportum-root`, keyframes con prefijo.
+- Las secciones equivalentes que se habian anotado en b10, f10, b11 y f11 se movieron a b12 y f12.
+- Verificacion: backend 94 tests pasan, el paquete compila. Sin commits todavia. Sin prueba manual.

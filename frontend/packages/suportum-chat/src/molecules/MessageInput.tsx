@@ -1,25 +1,41 @@
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, useMemo } from 'react'
 import { Paperclip, Send, X, Smile } from 'lucide-react'
 import { Spinner } from '../atoms/Spinner'
 import { useI18n } from '../i18n'
 import { EmojiPicker } from './EmojiPicker'
+import { CommandSuggestions, type SuggestionItem } from './CommandSuggestions'
+import {
+  filterCommands, getArgQuery, getCommandQuery, isBareCommand, type ChatCommandDef,
+} from '../lib/chatCommands'
 
 interface MessageInputProps {
-  onSend: (content: string) => void
-  onSendImage: (file: File) => Promise<void>
+  /** Devolver false (o una promesa que resuelva false) conserva el texto escrito. */
+  onSend: (content: string) => void | boolean | Promise<void | boolean>
+  /** Devolver false conserva la imagen pendiente y el texto escrito. */
+  onSendImage: (file: File, caption?: string) => Promise<void | boolean>
   onTyping: () => void
   disabled?: boolean
+  /** Comandos "/" disponibles para quien escribe. Vacio: sin sugerencias ni comandos. */
+  commands?: ChatCommandDef[]
 }
+
+const NO_COMMANDS: ChatCommandDef[] = []
+
+const normalizeSearch = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
 const isMobile = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0
 
-export function MessageInput({ onSend, onSendImage, onTyping, disabled }: MessageInputProps) {
+export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands = NO_COMMANDS }: MessageInputProps) {
   const { t } = useI18n()
+  const focusedRef = useRef(false)
   const [value, setValue] = useState('')
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
   const [showEmoji, setShowEmoji] = useState(false)
+  const [activeCommand, setActiveCommand] = useState(0)
+  const [suggestionsDismissed, setSuggestionsDismissed] = useState(false)
+  const [search, setSearch] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
 
@@ -28,6 +44,75 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled }: Messag
       textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`
     }
   }, [])
+
+  // Cursor listo para escribir al abrir el chat, una sola vez. Se espera a que termine la
+  // animacion de entrada (si no, el navegador desplaza el panel para mostrar el campo), no se
+  // roba el foco si el usuario ya esta en otro campo y se omite en tactiles (abriria el teclado).
+  useEffect(() => {
+    if (disabled || focusedRef.current) return
+    if (typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches) return
+    const timer = setTimeout(() => {
+      const ta = textareaRef.current
+      if (!ta || focusedRef.current) return
+      const active = document.activeElement
+      const typingElsewhere = active instanceof HTMLElement && active !== ta
+        && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)
+      if (typingElsewhere) return
+      focusedRef.current = true
+      ta.focus({ preventScroll: true })
+    }, 350)
+    return () => clearTimeout(timer)
+  }, [disabled])
+
+  // Sugerencias: primero el nombre ("/nombre", antes del primer espacio) y, si el comando tiene
+  // valores validos (p. ej. los estados de /changestatus), esos valores al escribir el argumento.
+  const suggestionsEnabled = commands.length > 0 && !pendingFile && !showEmoji
+  const commandQuery = suggestionsEnabled ? getCommandQuery(value) : null
+  const argContext = suggestionsEnabled ? getArgQuery(value) : null
+  const argCommand = argContext ? commands.find((c) => c.name === argContext.name && c.argChoices) : undefined
+
+  const { items: suggestions, title: suggestionsTitle } = useMemo(() => {
+    if (commandQuery !== null) {
+      const items: SuggestionItem[] = filterCommands(commands, commandQuery).map((c) => ({
+        key: c.name,
+        name: `/${c.name}`,
+        arg: t(c.argHintKey),
+        description: t(c.descriptionKey),
+        value: `/${c.name} `,
+      }))
+      return { items, title: t('chat.commandsTitle') }
+    }
+    if (argContext && argCommand?.argChoices) {
+      const matches = argCommand.argChoices.filter((s) => s.startsWith(argContext.query))
+      // Con el valor ya completo no se sugiere nada: Enter envia el comando.
+      const exact = matches.length === 1 && matches[0] === argContext.query
+      const items: SuggestionItem[] = exact ? [] : matches.map((s) => ({
+        key: s,
+        name: s,
+        description: t(`tickets.status.${s}`),
+        value: `/${argCommand.name} ${s}`,
+      }))
+      return { items, title: t('chat.statusesTitle') }
+    }
+    return { items: [] as SuggestionItem[], title: '' }
+  }, [commands, commandQuery, argContext, argCommand, t])
+  const showSuggestions = suggestions.length > 0 && !suggestionsDismissed
+
+  // Busqueda por coincidencias (sin acentos ni mayusculas) en nombre, pista y descripcion.
+  const visibleSuggestions = useMemo(() => {
+    const needle = normalizeSearch(search.trim())
+    if (!needle) return suggestions
+    return suggestions.filter((s) => normalizeSearch(`${s.name} ${s.arg ?? ''} ${s.description}`).includes(needle))
+  }, [suggestions, search])
+  const activeIndex = Math.min(activeCommand, Math.max(visibleSuggestions.length - 1, 0))
+
+  const selectSuggestion = (item: SuggestionItem) => {
+    setValue(item.value)
+    setSearch('')
+    setActiveCommand(0)
+    setSuggestionsDismissed(false)
+    textareaRef.current?.focus()
+  }
 
   const collapseTextarea = () => {
     requestAnimationFrame(() => {
@@ -41,37 +126,77 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled }: Messag
     })
   }
 
-  const handleSendText = () => {
+  const handleSendText = async () => {
     const trimmed = value.trim()
     if (!trimmed || disabled) return
-    onSend(trimmed)
+    // Comando conocido sin texto: no hay nada que enviar, se deja escribir el resto.
+    if (isBareCommand(commands, trimmed)) return
+    const accepted = await onSend(trimmed)
+    if (accepted === false) return
     setValue('')
     collapseTextarea()
   }
 
   const handleSendImage = async () => {
     if (!pendingFile || disabled) return
+    const caption = value.trim()
     setIsUploading(true)
-    try {
-      await onSendImage(pendingFile)
-    } finally {
-      setIsUploading(false)
-      setPendingFile(null)
-      if (previewUrl) { URL.revokeObjectURL(previewUrl); setPreviewUrl(null) }
-      collapseTextarea()
+    const accepted = await onSendImage(pendingFile, caption || undefined)
+    setIsUploading(false)
+    // El envio fallo (p. ej. no se pudo crear el chat): la imagen y el texto se conservan.
+    if (accepted === false) return
+    setValue('')
+    setPendingFile(null)
+    if (previewUrl) { URL.revokeObjectURL(previewUrl); setPreviewUrl(null) }
+    collapseTextarea()
+  }
+
+  // Navegacion del popup (flechas, Enter/Tab, Escape), valida desde el textarea y desde el campo de
+  // busqueda. Devuelve true si la tecla se consumio.
+  const handleSuggestionKey = (
+    e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>,
+    fromSearch: boolean,
+  ): boolean => {
+    const count = visibleSuggestions.length
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault()
+      if (count > 0) setActiveCommand((activeIndex + (e.key === 'ArrowDown' ? 1 : count - 1)) % count)
+      return true
     }
+    if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
+      e.preventDefault()
+      if (count > 0) selectSuggestion(visibleSuggestions[activeIndex])
+      return true
+    }
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      // En la busqueda, Escape primero borra el texto; despues cierra y devuelve el cursor al mensaje.
+      if (fromSearch && search) {
+        setSearch('')
+        return true
+      }
+      setSuggestionsDismissed(true)
+      setSearch('')
+      textareaRef.current?.focus()
+      return true
+    }
+    return false
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (showSuggestions && handleSuggestionKey(e, false)) return
     if (e.key === 'Enter' && !e.shiftKey && !isMobile) {
       e.preventDefault()
       if (pendingFile) void handleSendImage()
-      else handleSendText()
+      else void handleSendText()
     }
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     setValue(e.target.value)
+    setSearch('')
+    setActiveCommand(0)
+    setSuggestionsDismissed(false)
     onTyping()
     const ta = e.target
     const prev = ta.offsetHeight        // altura actual antes de medir
@@ -109,6 +234,19 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled }: Messag
         <EmojiPicker
           onSelect={handleEmojiSelect}
           onClose={() => setShowEmoji(false)}
+        />
+      )}
+
+      {showSuggestions && (
+        <CommandSuggestions
+          items={visibleSuggestions}
+          title={suggestionsTitle}
+          activeIndex={activeIndex}
+          onSelect={selectSuggestion}
+          onHover={setActiveCommand}
+          search={search}
+          onSearchChange={(v) => { setSearch(v); setActiveCommand(0) }}
+          onSearchKeyDown={(e) => { handleSuggestionKey(e, true) }}
         />
       )}
 
@@ -178,7 +316,7 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled }: Messag
 
         <button
           type="button"
-          onClick={() => { if (pendingFile) void handleSendImage(); else handleSendText() }}
+          onClick={() => { if (pendingFile) void handleSendImage(); else void handleSendText() }}
           aria-label={t('chat.send')}
           disabled={disabled || isUploading || (!value.trim() && !pendingFile)}
           className="msg-send-btn"

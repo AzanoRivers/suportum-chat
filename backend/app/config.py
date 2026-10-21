@@ -2,7 +2,7 @@
 from typing import Any, Dict, Optional
 
 from pydantic import model_validator
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Directorio base dentro del proyecto backend (no en el temp del sistema operativo).
 # El temp del SO puede limpiarse en cualquier reboot (por ejemplo /tmp en Linux),
@@ -14,6 +14,8 @@ _DEFAULT_UPLOADS = str(_BACKEND_ROOT / "uploads")
 
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env")
+
     PROJECT_NAME: str = "suportum-api"
     API_VERSION: str = "1.0.0"
     SECRET_KEY: str
@@ -36,6 +38,8 @@ class Settings(BaseSettings):
     LOGIN_IP_RATE_LIMIT_WINDOW: int = 300
     LOG_LEVEL: str = "INFO"
     MESSAGE_RETENTION_DAYS: int = 60
+    # Chats de Soporte activos (no resueltos ni cerrados) permitidos por usuario
+    SUPPORT_MAX_ACTIVE_CHATS: int = 3
 
     # AWS SES: todos opcionales, el servicio de email se deshabilita si no están presentes
     AWS_SES_ACCESS_KEY_ID: Optional[str] = None
@@ -57,9 +61,6 @@ class Settings(BaseSettings):
             if not values.get(key):
                 values[key] = None
         return values
-
-    class Config:
-        env_file = ".env"
 
 
 settings = Settings()

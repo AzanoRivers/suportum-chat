@@ -1,17 +1,10 @@
 import { useI18n } from '../i18n'
-import { Badge } from '../atoms/Badge'
+import { TicketStatusBadge } from './TicketStatusBadge'
 import type { Ticket } from '../store/ticketStore'
 
 interface TicketRowProps {
   ticket: Ticket
   onClick: () => void
-}
-
-const priorityClasses: Record<Ticket['priority'], string> = {
-  low: 'text-(--color-text-muted)',
-  normal: 'text-(--color-text-secondary)',
-  high: 'text-(--color-status-pending)',
-  urgent: 'text-(--color-status-cancelled)',
 }
 
 function relativeTime(dateStr: string, t: (key: string) => string): string {
@@ -39,19 +32,16 @@ export function TicketRow({ ticket, onClick }: TicketRowProps) {
     >
       {/* Row 1: status badge + title */}
       <div className="flex items-center gap-2 w-full min-w-0">
-        <Badge status={ticket.status} label={t(`tickets.status.${ticket.status}`)} />
+        <TicketStatusBadge status={ticket.status} />
         <span className="flex-1 text-sm font-medium text-(--color-text-primary) truncate">
           {ticket.title}
         </span>
       </div>
 
-      {/* Row 2: client, agent, priority */}
+      {/* Row 2: client, agent */}
       <div className="flex items-center gap-3 text-xs text-(--color-text-muted)">
-        <span className="truncate max-w-20">{ticket.client_username}</span>
-        <span className="truncate max-w-20">{ticket.agent_username ?? '-'}</span>
-        <span className={['ml-auto flex-none text-xs font-medium', priorityClasses[ticket.priority]].join(' ')}>
-          {t(`tickets.priority.${ticket.priority}`)}
-        </span>
+        <span className="truncate max-w-24">{ticket.client_name}</span>
+        <span className="truncate max-w-24">{ticket.agent_name ?? '-'}</span>
       </div>
 
       {/* Row 3: relative time */}

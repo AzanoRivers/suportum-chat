@@ -43,9 +43,13 @@ function fetchBranding(apiUrl: string): Promise<BrandingData> {
 
 export function useProjectBrandingPublic(apiUrl: string): ProjectBranding {
   const [data, setData] = useState<BrandingData>(() => _cache.get(apiUrl) ?? { logoUrl: null, projectName: null })
-  const [isLoading, setIsLoading] = useState(!_cache.has(apiUrl))
+  const [isLoading, setIsLoading] = useState(!!apiUrl && !_cache.has(apiUrl))
 
   useEffect(() => {
+    if (!apiUrl) {
+      setIsLoading(false)
+      return
+    }
     if (_cache.has(apiUrl)) {
       setData(_cache.get(apiUrl)!)
       setIsLoading(false)

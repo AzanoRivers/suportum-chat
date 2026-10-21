@@ -1,7 +1,7 @@
 # Update Context: pnpm y dependencias del Frontend
 
 > Leer antes de tocar versiones de `pnpm`, `typescript` o `tsup` en `frontend/`.
-> Última actualización: 2026-07-14.
+> Última actualización: 2026-10-20.
 
 ## Resumen para un futuro agente
 
@@ -59,9 +59,13 @@ Esto sí funciona con TypeScript 7 porque `tsc --emitDeclarationOnly` no depende
 
 **Detalle verificado, preexistente, no introducido por este cambio**: `dist/index.d.ts` incluye textualmente `import './styles/tailwind.css';` porque `src/index.ts` tiene ese import de efecto (para que `tsup` con `injectStyle: true` inyecte el CSS en el JS). Ese archivo `.css` no existe en `dist/`. Se confirmó comparando: el `.d.ts` bundleado viejo (`rollup-plugin-dts` + TS 6.0.3) tenía exactamente la misma línea. Solo sería un error real para un consumidor con `skipLibCheck: false` en su `tsconfig` (no es el default en Vite/CRA/Next). No se tocó porque no es parte de este cambio y no es una regresión.
 
+### Reintento 2026-10-20 (tsup 9.0.0, rollup-plugin-dts 6.5.1): sigue sin funcionar
+
+`tsup@9` ya no inlinea un dts roto: exige el paquete `@typescript/typescript6` como compat. Se probó `pnpm add -D @typescript/typescript6@latest` con `dts: true` y falla igual: `TypeError: _typescript2.default.parseJsonConfigFileContent is not a function` (tsup sigue importando `typescript` 7 en `parseCompilerOptions`). Se revirtió todo, el workaround con `tsc --emitDeclarationOnly` sigue activo.
+
 ### Qué revisar en el futuro para eliminar este workaround
 
-Antes de tocar esto, correr en `frontend/`:
+Antes de tocar esto, correr en `frontend/` (y reprobar `dts: true` + `@typescript/typescript6`):
 
 ```powershell
 npm view tsup versions --json          # buscar release > 8.5.1

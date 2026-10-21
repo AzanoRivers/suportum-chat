@@ -1,7 +1,7 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
-import path from 'path'
+import { fileURLToPath } from 'node:url'
 
 export default defineConfig({
   plugins: [tailwindcss(), react()],
@@ -11,7 +11,7 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      'suportum-chat': path.resolve(__dirname, '../../packages/suportum-chat/src/index.ts'),
+      'suportum-chat': fileURLToPath(new URL('../../packages/suportum-chat/src/index.ts', import.meta.url)),
     },
   },
 })

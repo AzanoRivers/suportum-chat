@@ -9,9 +9,34 @@
   scrollbar-width: thin;
   scrollbar-color: var(--sb-thumb) var(--sb-track);
   background: transparent;
+  /* El ajuste de scroll al anteponer historial lo hace MessageList a mano. */
+  overflow-anchor: none;
 }
 .msg-list::-webkit-scrollbar { width: 4px; }
 .msg-list::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 4px; }
+
+/* Indicador "cargando mensajes anteriores": flota arriba sin empujar el contenido. */
+.msg-list__loading {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  overflow: visible;
+  pointer-events: none;
+}
+.msg-list__loading-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 28px;
+  padding: 0 8px;
+  border-radius: 14px;
+  background: var(--color-overlay);
+  transform: translateY(-8px);
+}
 
 /* ── Message Row ─────────────────────────────────────────────── */
 .msg-row {
@@ -137,6 +162,14 @@
   align-items: flex-end;
   column-gap: 6px;
   row-gap: 2px;
+}
+
+/* Imagen + texto: separacion entre el adjunto y el caption (el lightbox puede
+   interponerse como hermano, por eso ~ y no +). */
+.msg-attachment-img--hidden { visibility: hidden; }
+
+.msg-attachment-img ~ .msg-body {
+  margin-top: 6px;
 }
 
 .msg-content {

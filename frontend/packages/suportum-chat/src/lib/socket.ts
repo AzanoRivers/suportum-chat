@@ -7,10 +7,14 @@ let globalSocket: Socket | null = null
 export function getSocket(token: string, apiKey: string): Socket {
   if (!globalSocket) {
     globalSocket = io(`${getBaseUrl()}/${apiKey}`, {
-      auth: { token },
+      // Callback: cada reconexion lee el token vigente. Un objeto fijo reenviaba el token
+      // vencido tras un rato de inactividad y el servidor cerraba el socket en bucle.
+      auth: (cb) => cb({ token: useAuthStore.getState().token ?? token }),
       transports: ['websocket'],
-      reconnectionAttempts: 10,
+      // Sin tope de intentos: tras 10 el socket se rendia y la app quedaba muerta hasta recargar.
+      reconnectionAttempts: Infinity,
       reconnectionDelay: 1000,
+      reconnectionDelayMax: 5000,
     })
 
     globalSocket.on('connect_error', (err) => {

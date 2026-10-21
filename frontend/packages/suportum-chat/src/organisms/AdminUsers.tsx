@@ -1,4 +1,6 @@
 import { useState, useMemo } from 'react'
+import { ConnectionGate } from './ConnectionGate'
+import { useUserStore as useUserGateStore } from '../store/userStore'
 import { useI18n } from '../i18n'
 import { useAuthStore } from '../store/authStore'
 import { UserRow } from '../molecules/UserRow'
@@ -19,7 +21,7 @@ interface AdminUsersProps {
 const ROLE_FILTERS: RoleFilter[] = ['all', 'client', 'agent', 'admin']
 const STATUS_FILTERS: StatusFilter[] = ['all', 'active', 'inactive']
 
-export function AdminUsers({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
+function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
   const { t } = useI18n()
   const { userId } = useAuthStore()
   const { selectUser } = useUserStore()
@@ -155,5 +157,22 @@ export function AdminUsers({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
         </div>
       )}
     </div>
+  )
+}
+
+export function AdminUsers(props: AdminUsersProps) {
+  const hasLoaded = useUserGateStore((s) => s.hasLoaded)
+  const failed = useUserGateStore((s) => s.failed)
+  const isLoading = useUserGateStore((s) => s.isLoading)
+  const reload = useUserGateStore((s) => s.fetchUsers)
+  return (
+    <ConnectionGate
+      hasLoaded={hasLoaded}
+      failed={failed}
+      isLoading={isLoading}
+      onRetry={() => void reload()}
+    >
+      <AdminUsersContent {...props} />
+    </ConnectionGate>
   )
 }

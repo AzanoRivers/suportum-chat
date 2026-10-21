@@ -7,6 +7,8 @@
 @import './atoms/inputs.css';
 @import './atoms/window-controls.css';
 @import './atoms/fade-transition.css';
+@import './atoms/collapse.css';
+@import './atoms/notify-dot.css';
 @import './molecules/forms.css';
 @import './molecules/badges.css';
 @import './molecules/step-indicator.css';
@@ -14,10 +16,16 @@
 @import './molecules/project-logo.css';
 @import './molecules/message-input.css';
 @import './molecules/message-bubble.css';
+@import './molecules/status-marker.css';
+@import './molecules/image-lightbox.css';
 @import './molecules/emoji-picker.css';
+@import './molecules/command-suggest.css';
+@import './molecules/connection.css';
 @import './organisms/auth-views.css';
 @import './organisms/app-launcher.css';
 @import './organisms/chat-header.css';
+@import './organisms/loading-screen.css';
+@import './organisms/support.css';
 @import './organisms/chat-panel.css';
 @import './organisms/setup.css';
 @import './templates/widget-shell.css';

@@ -1,0 +1,19 @@
+/* Punto de aviso (atomo NotifyDot): naranja, gordito y titilante */
+.notify-dot {
+  --notify-dot-size: 9px;
+  display: inline-block;
+  flex: none;
+  width: var(--notify-dot-size);
+  height: var(--notify-dot-size);
+  border-radius: 50%;
+  background: var(--color-notify);
+  box-shadow: 0 0 6px color-mix(in srgb, var(--color-notify) 70%, transparent);
+  animation: suportum-notify-blink 1s ease-in-out infinite;
+}
+@keyframes suportum-notify-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.15; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .notify-dot { animation: none; }
+}

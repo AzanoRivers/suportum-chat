@@ -354,7 +354,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <span class="path">/api/v1/messages/{room_id}</span>
           <span class="auth-badge required">Bearer</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Fetch message history for a room. Query params: <code>before</code> (ISO timestamp, for pagination), <code>limit</code> (default 50, max 100). Room IDs follow the pattern: <code>general</code>, <code>direct:{uid_a}:{uid_b}</code>, <code>ticket:{ticket_id}</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Fetch message history for a room, same contract as the socket history (<code>user_id</code>, <code>username</code>, <code>role</code>, <code>attachment</code>). Query params: <code>before_id</code> (id of the oldest message you already have, for pagination), <code>limit</code> (default 50, max 100). Returns <code>{ room_id, messages[], has_more }</code>. Room IDs follow the pattern: <code>general</code>, <code>direct:{uid_a}:{uid_b}</code>, <code>ticket:{ticket_id}</code>.</p>
       </div>
       <div class="note">Real-time messages are delivered via Socket.IO <code>message:new</code> events, not by polling this endpoint.</div>
     </section>
@@ -533,6 +533,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>room:join</code></td><td><code>{ room_id }</code></td><td>Join a chat room and receive its history</td></tr>
           <tr><td><code>room:leave</code></td><td><code>{ room_id }</code></td><td>Leave a chat room</td></tr>
           <tr><td><code>message:send</code></td><td><code>{ room_id, content, content_type }</code></td><td>Send a message. <code>content_type</code>: <code>text</code> | <code>image</code> | <code>text+image</code></td></tr>
+          <tr><td><code>message:load_more</code></td><td><code>{ room_id, before_id }</code></td><td>Load the previous page of history (50 messages before <code>before_id</code>, the oldest one loaded). Answered with <code>message:history_more</code></td></tr>
           <tr><td><code>typing:start</code></td><td><code>{ room_id }</code></td><td>Notify others you are typing</td></tr>
           <tr><td><code>typing:stop</code></td><td><code>{ room_id }</code></td><td>Notify others you stopped typing</td></tr>
           <tr><td><code>direct:open</code></td><td><code>{ target_user_id }</code></td><td>Open a direct channel to a user (agent/admin only)</td></tr>
@@ -543,7 +544,10 @@ _GUIDE_HTML = """<!DOCTYPE html>
       <div class="table-wrap"><table>
         <thead><tr><th>Event</th><th>Payload</th><th>Description</th></tr></thead>
         <tbody>
-          <tr><td><code>message:history</code></td><td><code>{ room_id, messages[] }</code></td><td>Last 50 messages after <code>room:join</code></td></tr>
+          <tr><td><code>message:history</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>Last 50 messages after <code>room:join</code>. <code>has_more</code>: older messages exist</td></tr>
+          <tr><td><code>message:history_more</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>Page of older messages requested with <code>message:load_more</code></td></tr>
+          <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Sent to the recipient's personal room when someone else writes in a direct or Support chat they may not have open. No content</td></tr>
+          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Reply to an action command such as <code>/changestatus</code> (admin only). Sent only to the sender</td></tr>
           <tr><td><code>message:new</code></td><td><code>{ id, room_id, user_id, username, role, content, content_type, created_at }</code></td><td>New message broadcast to the room</td></tr>
           <tr><td><code>message:deleted</code></td><td><code>{ message_id, room_id }</code></td><td>Message removed by admin</td></tr>
           <tr><td><code>typing</code></td><td><code>{ room_id, username, active }</code></td><td>Typing indicator update</td></tr>
@@ -738,7 +742,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <span class="path">/api/v1/messages/{room_id}</span>
           <span class="auth-badge required">Bearer</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Historial de mensajes de una sala. Query params: <code>before</code> (timestamp ISO, para paginaci&oacute;n), <code>limit</code> (default 50, max 100). IDs de sala: <code>general</code>, <code>direct:{uid_a}:{uid_b}</code>, <code>ticket:{ticket_id}</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Historial de mensajes de una sala, con el mismo contrato que el historial por socket (<code>user_id</code>, <code>username</code>, <code>role</code>, <code>attachment</code>). Query params: <code>before_id</code> (id del mensaje m&aacute;s viejo que ya ten&eacute;s, para paginaci&oacute;n), <code>limit</code> (default 50, max 100). Responde <code>{ room_id, messages[], has_more }</code>. IDs de sala: <code>general</code>, <code>direct:{uid_a}:{uid_b}</code>, <code>ticket:{ticket_id}</code>.</p>
       </div>
       <div class="note">Los mensajes en tiempo real se entregan por el evento Socket.IO <code>message:new</code>, no por polling de este endpoint.</div>
     </section>
@@ -909,6 +913,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>room:join</code></td><td><code>{ room_id }</code></td><td>Unirse a una sala y recibir historial</td></tr>
           <tr><td><code>room:leave</code></td><td><code>{ room_id }</code></td><td>Salir de una sala</td></tr>
           <tr><td><code>message:send</code></td><td><code>{ room_id, content, content_type }</code></td><td>Enviar mensaje. <code>content_type</code>: <code>text</code> | <code>image</code> | <code>text+image</code></td></tr>
+          <tr><td><code>message:load_more</code></td><td><code>{ room_id, before_id }</code></td><td>Cargar la p&aacute;gina anterior del historial (50 mensajes previos a <code>before_id</code>, el m&aacute;s viejo cargado). Se responde con <code>message:history_more</code></td></tr>
           <tr><td><code>typing:start</code></td><td><code>{ room_id }</code></td><td>Notificar que est&aacute;s escribiendo</td></tr>
           <tr><td><code>typing:stop</code></td><td><code>{ room_id }</code></td><td>Notificar que dejaste de escribir</td></tr>
           <tr><td><code>direct:open</code></td><td><code>{ target_user_id }</code></td><td>Abrir canal directo con un usuario (solo agent/admin)</td></tr>
@@ -919,7 +924,10 @@ _GUIDE_HTML = """<!DOCTYPE html>
       <div class="table-wrap"><table>
         <thead><tr><th>Evento</th><th>Payload</th><th>Descripci&oacute;n</th></tr></thead>
         <tbody>
-          <tr><td><code>message:history</code></td><td><code>{ room_id, messages[] }</code></td><td>&Uacute;ltimos 50 mensajes al hacer <code>room:join</code></td></tr>
+          <tr><td><code>message:history</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>&Uacute;ltimos 50 mensajes al hacer <code>room:join</code>. <code>has_more</code>: hay mensajes m&aacute;s viejos</td></tr>
+          <tr><td><code>message:history_more</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>P&aacute;gina de mensajes m&aacute;s viejos pedida con <code>message:load_more</code></td></tr>
+          <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Se env&iacute;a a la sala personal del destinatario cuando otra persona escribe en un chat directo o de Soporte que quiz&aacute; no tiene abierto. Sin contenido</td></tr>
+          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Respuesta a un comando de acci&oacute;n como <code>/changestatus</code> (solo admin). Se env&iacute;a solo a quien lo ejecut&oacute;</td></tr>
           <tr><td><code>message:new</code></td><td><code>{ id, room_id, user_id, username, role, content, content_type, created_at }</code></td><td>Nuevo mensaje broadcast a la sala</td></tr>
           <tr><td><code>message:deleted</code></td><td><code>{ message_id, room_id }</code></td><td>Mensaje eliminado por admin</td></tr>
           <tr><td><code>typing</code></td><td><code>{ room_id, username, active }</code></td><td>Indicador de escritura</td></tr>

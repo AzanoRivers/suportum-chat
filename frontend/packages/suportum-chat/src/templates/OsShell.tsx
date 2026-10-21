@@ -30,6 +30,9 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
   const [renderedInitialState, setRenderedInitialState] = useState<unknown>(null)
 
   const closeTimerRef    = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Manejador de "atras" de la app abierta (navegacion interna); null = volver al launcher
+  const backHandlerRef   = useRef<(() => void) | null>(null)
+  const setBackHandler   = useCallback((handler: (() => void) | null) => { backHandlerRef.current = handler }, [])
   // true mientras tenemos una entrada en el historial del navegador (se limpia al volver al launcher)
   const hasHistoryEntry  = useRef(false)
 
@@ -39,6 +42,7 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
 
   // UI-only go-home (no toca el historial)
   const goHomeUI = useCallback(() => {
+    backHandlerRef.current = null
     setActiveApp(null)
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
     closeTimerRef.current = setTimeout(() => {
@@ -62,6 +66,13 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
   useEffect(() => {
     const onPopState = () => {
       if (!hasHistoryEntry.current) return
+      // La app tiene un nivel interno abierto: el atras fisico/gesto lo cierra y se
+      // restituye la entrada del historial que acaba de consumirse.
+      if (backHandlerRef.current) {
+        backHandlerRef.current()
+        history.pushState({ suportumWidget: true }, '')
+        return
+      }
       hasHistoryEntry.current = false
       goHomeUI()
     }
@@ -86,6 +97,12 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
     // Un frame de delay para que el panel comience en translateX(100%) antes de la transición
     requestAnimationFrame(() => setActiveApp(app))
   }, [apps])
+
+  // Atras del header: primero la navegacion interna de la app, luego el launcher
+  const handleBack = useCallback(() => {
+    if (backHandlerRef.current) backHandlerRef.current()
+    else goHome()
+  }, [goHome])
 
   // Cerrar sesión
   const handleDisconnect = useCallback(() => {
@@ -113,7 +130,7 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
         {/* Home / Back */}
         <button
           type="button"
-          onClick={activeApp ? goHome : undefined}
+          onClick={activeApp ? handleBack : undefined}
           aria-label={activeApp ? t('common.back') : 'Home'}
           className={['os-header-btn os-header-btn--lg', activeApp ? 'os-header-btn--back' : 'os-header-btn--home'].join(' ')}
         >
@@ -165,6 +182,7 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
             onClose,
             onNavigateTo: openApp,
             initialState: renderedInitialState,
+            setBackHandler,
           })}
         </div>
       </div>

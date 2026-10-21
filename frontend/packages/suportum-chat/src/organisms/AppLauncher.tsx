@@ -3,6 +3,8 @@ import { Power, Globe } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useI18n, type Locale } from '../i18n'
 import { useWidgetStore } from '../store/widgetStore'
+import { useNotificationStore } from '../store/notificationStore'
+import { NotifyDot } from '../atoms/NotifyDot'
 
 export interface AppRenderProps {
   apiUrl: string
@@ -10,6 +12,8 @@ export interface AppRenderProps {
   onClose: () => void
   onNavigateTo?: (appId: string, initialState?: unknown) => void
   initialState?: unknown
+  /** La app registra aqui un manejador para que "atras" del escritorio navegue dentro de ella; null lo quita. */
+  setBackHandler?: (handler: (() => void) | null) => void
 }
 
 export interface AppDef {
@@ -36,9 +40,12 @@ interface IconBtnProps {
   settling: boolean
   onClick: () => void
   danger?: boolean
+  /** Punto de aviso de hay algo nuevo sobre el icono. */
+  badge?: boolean
+  badgeLabel?: string
 }
 
-function IconBtn({ icon: Icon, label, color, index, settling, onClick, danger }: IconBtnProps) {
+function IconBtn({ icon: Icon, label, color, index, settling, onClick, danger, badge, badgeLabel }: IconBtnProps) {
   return (
     <button
       type="button"
@@ -48,6 +55,7 @@ function IconBtn({ icon: Icon, label, color, index, settling, onClick, danger }:
     >
       <div className="app-icon-box">
         <Icon size={26} strokeWidth={1.6} className="app-icon-inner" />
+        {badge && <NotifyDot className="app-icon-dot" label={badgeLabel} />}
       </div>
 
       <span className="app-icon-label">
@@ -65,6 +73,7 @@ const LOCALES: { id: Locale; label: string }[] = [
 export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppLauncherProps) {
   const { t, locale, setLocale } = useI18n()
   const { isExpanded } = useWidgetStore()
+  const supportIconDot = useNotificationStore((s) => s.supportIconDot)
   const [settling, setSettling] = useState(false)
   const hasMountedRef = useRef(false)
   const isExpandedRef = useRef(isExpanded)
@@ -128,6 +137,8 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
             index={index}
             settling={settling}
             onClick={() => onOpen(app.id)}
+            badge={app.id === 'support' && supportIconDot}
+            badgeLabel={t('widget.newMessages')}
           />
         ))}
 
