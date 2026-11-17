@@ -6,6 +6,9 @@ GET    /users/{user_id}    : perfil individual con IDOR por rol
 POST   /users              : crea usuario (solo admin); hashea password
 PATCH  /users/{user_id}    : actualiza usuario; admin puede todo; usuario solo username/password
 DELETE /users/{user_id}    : soft delete (is_active=0); solo admin; admin no puede borrarse a si mismo
+POST   /users/{user_id}/ban    : bloquea para enviar mensajes (days opcional, sin days es permanente); solo admin
+GET    /users/{user_id}/bans   : historial de bloqueos y desbloqueos de la persona; solo admin
+DELETE /users/{user_id}/ban    : quita el bloqueo; solo admin
 """
 import asyncio
 import logging
@@ -17,12 +20,15 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlite3 import IntegrityError
 
+from app.core.bans import BAN_SELECT_SQL, MAX_BAN_DAYS, MAX_REASON_LENGTH, ban_history, ban_user, clean_reason, unban_user
 from app.core.guards import get_scoped_project
 from app.core.auth import hash_password
 from app.core.errors import error_response
+from app.core.notifications import emit_ban_state
 from app.core.utils import now_iso
 from app.database import get_db
 from app.services.email import send_user_welcome
+from app.sockets.server import sio
 
 logger = logging.getLogger("suportum")
 
@@ -32,7 +38,7 @@ VALID_ROLES = {"client", "agent", "admin"}
 
 # Campos publicos de usuario (nunca incluir password)
 _USER_FIELDS = (
-    "id, project_id, email, username, role, is_active, created_at, updated_at"
+    "id, project_id, email, username, role, is_active, created_at, updated_at, " + BAN_SELECT_SQL
 )
 
 
@@ -46,6 +52,14 @@ def _row_to_user(row: aiosqlite.Row) -> dict:
         "is_active":  bool(row["is_active"]),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
+        # Bloqueo (/ban): solo se informa el detalle mientras esta vigente
+        "banned":     bool(row["is_banned"]),
+        "banned_until":       row["banned_until"] if row["is_banned"] else None,
+        "banned_at":          row["banned_at"] if row["is_banned"] else None,
+        "banned_by_username": row["banned_by_username"] if row["is_banned"] else None,
+        "banned_reason":      row["banned_reason"] if row["is_banned"] else None,
+        # Veces que se la ha bloqueado (aunque ya no lo este): la interfaz ofrece el historial si es mayor a 0
+        "ban_count":  row["ban_count"],
     }
 
 
@@ -339,3 +353,108 @@ async def delete_user(
     await db.commit()
 
     return Response(status_code=204)
+
+
+# ---------------------------------------------------------------------------
+# POST /users/{user_id}/ban  y  DELETE /users/{user_id}/ban
+# ---------------------------------------------------------------------------
+
+class BanRequest(BaseModel):
+    # Dias de bloqueo (1 a MAX_BAN_DAYS). Sin dias el bloqueo es permanente.
+    days: Optional[int] = None
+    # Motivo OBLIGATORIO (max MAX_REASON_LENGTH caracteres): queda en el historial de bloqueos.
+    reason: Optional[str] = None
+
+
+async def _fetch_public_user(db: aiosqlite.Connection, project_id: str, user_id: str) -> Optional[aiosqlite.Row]:
+    async with db.execute(
+        "SELECT " + _USER_FIELDS + " FROM users WHERE id = ? AND project_id = ?",
+        (user_id, project_id),
+    ) as cursor:
+        return await cursor.fetchone()
+
+
+async def _project_namespace(db: aiosqlite.Connection, project_id: str) -> Optional[str]:
+    """Namespace de Socket.IO del proyecto ("/" + api_key), o None si no se puede resolver."""
+    async with db.execute("SELECT api_key FROM projects WHERE id = ?", (project_id,)) as cursor:
+        row = await cursor.fetchone()
+    return "/" + row[0] if row and row[0] else None
+
+
+@router.post("/{user_id}/ban")
+async def ban_user_endpoint(
+    user_id: str,
+    body: BanRequest,
+    scoped: dict = Depends(get_scoped_project),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict:
+    if scoped["role"] != "admin":
+        return error_response("FORBIDDEN", 403)
+    if body.days is not None and not 1 <= body.days <= MAX_BAN_DAYS:
+        return error_response("VALIDATION_ERROR", 400)
+    reason = clean_reason(body.reason)
+    if reason is None:
+        return error_response("REASON_REQUIRED", 400)
+    if len(reason) > MAX_REASON_LENGTH:
+        return error_response("REASON_TOO_LONG", 400)
+
+    project_id: str = scoped["project"]["id"]
+    target = await _fetch_public_user(db, project_id, user_id)
+    if target is None:
+        return error_response("USER_NOT_FOUND", 404)
+
+    # Misma logica que /ban: un admin no puede bloquear a otro admin.
+    outcome = await ban_user(db, project_id, scoped["user_id"], target["username"], body.days, "users_screen", reason)
+    if not outcome.ok:
+        return error_response(outcome.code, 403 if outcome.code == "CANNOT_BAN_ADMIN" else 404)
+
+    namespace = await _project_namespace(db, project_id)
+    if namespace:
+        await emit_ban_state(sio, namespace, True, outcome.until, room="user:" + user_id)
+    logger.info("ban admin=%s project=%s user=%s until=%s", scoped["user_id"], project_id, user_id, outcome.until or "permanent")
+
+    updated = await _fetch_public_user(db, project_id, user_id)
+    return {"user": _row_to_user(updated)} if updated else error_response("USER_NOT_FOUND", 404)
+
+
+@router.delete("/{user_id}/ban")
+async def unban_user_endpoint(
+    user_id: str,
+    scoped: dict = Depends(get_scoped_project),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict:
+    if scoped["role"] != "admin":
+        return error_response("FORBIDDEN", 403)
+
+    project_id: str = scoped["project"]["id"]
+    target = await _fetch_public_user(db, project_id, user_id)
+    if target is None:
+        return error_response("USER_NOT_FOUND", 404)
+
+    outcome = await unban_user(db, project_id, scoped["user_id"], target["username"], "users_screen")
+    if not outcome.ok:
+        return error_response(outcome.code, 409 if outcome.code == "NOT_BANNED" else 404)
+
+    namespace = await _project_namespace(db, project_id)
+    if namespace:
+        await emit_ban_state(sio, namespace, False, None, room="user:" + user_id)
+    logger.info("unban admin=%s project=%s user=%s", scoped["user_id"], project_id, user_id)
+
+    updated = await _fetch_public_user(db, project_id, user_id)
+    return {"user": _row_to_user(updated)} if updated else error_response("USER_NOT_FOUND", 404)
+
+
+@router.get("/{user_id}/bans")
+async def user_ban_history(
+    user_id: str,
+    scoped: dict = Depends(get_scoped_project),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict:
+    """Historial de bloqueos de una persona (del mas reciente al mas antiguo), solo admin."""
+    if scoped["role"] != "admin":
+        return error_response("FORBIDDEN", 403)
+
+    project_id: str = scoped["project"]["id"]
+    if await _fetch_public_user(db, project_id, user_id) is None:
+        return error_response("USER_NOT_FOUND", 404)
+    return {"bans": await ban_history(db, project_id, user_id)}

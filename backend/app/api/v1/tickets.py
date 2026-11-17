@@ -20,6 +20,7 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from pydantic import BaseModel
 
 from app.config import settings
+from app.core.bans import active_ban
 from app.core.chat_images import ImageProblem, insert_image_message, remove_saved_image, save_chat_image
 from app.core.guards import get_scoped_project
 from app.core.errors import error_response
@@ -70,6 +71,10 @@ async def create_ticket(
     """
     project_id: str = scoped["project"]["id"]
     user_id: str = scoped["user_id"]
+
+    # Crear un chat es enviar su primer mensaje: un usuario bloqueado (/ban) tampoco puede.
+    if await active_ban(db, project_id, user_id) is not None:
+        return error_response("USER_BANNED", 403)
 
     title = title.strip()
     first_message = first_message.strip()

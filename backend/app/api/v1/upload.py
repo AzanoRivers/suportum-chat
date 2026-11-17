@@ -16,6 +16,7 @@ from typing import Optional
 import aiosqlite
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, File, Request
 
+from app.core.bans import active_ban
 from app.core.chat_images import ImageProblem, insert_image_message, remove_saved_image, save_chat_image
 from app.core.guards import get_scoped_project
 from app.core.notifications import emit_message_notify
@@ -63,6 +64,12 @@ async def upload_image(
         )
 
     # Un chat de Soporte resuelto/cerrado no admite mas mensajes de su dueno.
+    if await active_ban(db, project_id, user_id) is not None:
+        raise HTTPException(
+            status_code=403,
+            detail={"error": {"code": "USER_BANNED"}},
+        )
+
     if await is_room_closed_for_sender(db, project_id, room_id, user_id):
         raise HTTPException(
             status_code=403,

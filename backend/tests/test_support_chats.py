@@ -23,6 +23,7 @@ from httpx import ASGITransport, AsyncClient
 
 import app.api.v1.tickets as tickets_module
 import app.api.v1.upload as upload_module
+import app.api.v1.users as users_module
 import app.core.cleanup as cleanup_module
 import app.core.tickets as core_tickets
 import app.sockets.events as events
@@ -55,7 +56,14 @@ async def db():
         """
         CREATE TABLE projects (id TEXT PRIMARY KEY, api_key TEXT, is_active INTEGER DEFAULT 1);
         CREATE TABLE users (
-            id TEXT PRIMARY KEY, project_id TEXT, username TEXT, role TEXT, is_active INTEGER DEFAULT 1
+            id TEXT PRIMARY KEY, project_id TEXT, username TEXT, email TEXT, role TEXT, is_active INTEGER DEFAULT 1,
+            banned INTEGER NOT NULL DEFAULT 0, banned_until TEXT DEFAULT NULL,
+            banned_at TEXT DEFAULT NULL, banned_by TEXT DEFAULT NULL, updated_at TEXT, created_at TEXT
+        );
+        CREATE TABLE user_bans_log (
+            id TEXT PRIMARY KEY, project_id TEXT, user_id TEXT, email TEXT, username TEXT, action TEXT,
+            until TEXT DEFAULT NULL, actor_id TEXT, actor_username TEXT, source TEXT, reason TEXT DEFAULT NULL,
+            created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%SZ', 'now'))
         );
         CREATE TABLE tickets (
             id TEXT PRIMARY KEY, project_id TEXT, title TEXT, description TEXT,
@@ -77,10 +85,11 @@ async def db():
             width INTEGER, height INTEGER, url TEXT, created_at TEXT
         );
         INSERT INTO projects VALUES ('p1', 'key123', 1);
-        INSERT INTO users VALUES ('c1', 'p1', 'ana', 'client', 1);
-        INSERT INTO users VALUES ('c2', 'p1', 'bob', 'client', 1);
-        INSERT INTO users VALUES ('a1', 'p1', 'boss', 'admin', 1);
-        INSERT INTO users VALUES ('g1', 'p1', 'agent', 'agent', 1);
+        INSERT INTO users (id, project_id, username, email, role) VALUES ('c1', 'p1', 'ana', 'ana@x.com', 'client');
+        INSERT INTO users (id, project_id, username, email, role) VALUES ('c2', 'p1', 'bob', 'bob@x.com', 'client');
+        INSERT INTO users (id, project_id, username, email, role) VALUES ('a1', 'p1', 'boss', 'boss@x.com', 'admin');
+        INSERT INTO users (id, project_id, username, email, role) VALUES ('a2', 'p1', 'chief', 'chief@x.com', 'admin');
+        INSERT INTO users (id, project_id, username, email, role) VALUES ('g1', 'p1', 'agent', 'agent@x.com', 'agent');
         """
     )
     yield conn
@@ -92,6 +101,7 @@ async def api(db, monkeypatch, tmp_path):
     fake_sio = FakeSio()
     monkeypatch.setattr(core_tickets, "sio", fake_sio)
     monkeypatch.setattr(upload_module, "sio", fake_sio)
+    monkeypatch.setattr(users_module, "sio", fake_sio)
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
 
     state = {"user_id": "c1", "role": "client"}
@@ -105,6 +115,7 @@ async def api(db, monkeypatch, tmp_path):
     app = FastAPI()
     app.include_router(tickets_module.router, prefix="/tickets")
     app.include_router(upload_module.router, prefix="/upload")
+    app.include_router(users_module.router, prefix="/users")
     app.add_exception_handler(RequestValidationError, validation_exception_handler)
     app.dependency_overrides[get_scoped_project] = override_scoped
     app.dependency_overrides[get_db] = override_db
@@ -486,10 +497,38 @@ async def test_notification_targets(db):
     # Soporte: solo el dueno, y solo si escribe otra persona
     assert await notification_targets(db, "p1", "ticket:t9", "a1") == ["c1"]
     assert await notification_targets(db, "p1", "ticket:t9", "c1") == []
-    # Otro proyecto, sala desconocida, directo mal formado y general: nadie
+    # Otro proyecto y directo mal formado: nadie
     assert await notification_targets(db, "otro", "ticket:t9", "a1") == []
-    assert await notification_targets(db, "p1", "general", "c1") == []
     assert await notification_targets(db, "p1", "direct:c1", "c1") == []
+    # General sin nadie conectado: nadie
+    assert await notification_targets(db, "p1", "general", "c1", "ns-vacio") == []
+
+
+async def test_notification_targets_general_notifies_connected_users_except_sender(db):
+    from app.core.notifications import emit_message_notify, notification_targets
+    from app.sockets.connections import connected
+
+    connected["ns-general"] = {"c1": "s1", "c2": "s2", "a1": "s3"}
+    try:
+        # Todos los conectados menos el remitente (tambien el admin que simula con /testnotify)
+        assert sorted(await notification_targets(db, "p1", "general", "c1", "ns-general")) == ["a1", "c2"]
+        assert sorted(await notification_targets(db, "p1", "general", "sim:user", "ns-general")) == ["a1", "c1", "c2"]
+        # Otro namespace (otro proyecto): ninguno
+        assert await notification_targets(db, "p1", "general", "c1", "otro-ns") == []
+
+        class FakeSio:
+            def __init__(self):
+                self.emitted = []
+
+            async def emit(self, event, data, room=None, namespace=None):
+                self.emitted.append((event, data, room, namespace))
+
+        sio = FakeSio()
+        await emit_message_notify(sio, db, "ns-general", "p1", "general", "c1")
+        assert sorted(r for _e, _d, r, _n in sio.emitted) == ["user:a1", "user:c2"]
+        assert all(e == "message:notify" and d == {"room_id": "general"} for e, d, _r, _n in sio.emitted)
+    finally:
+        connected.pop("ns-general", None)
 
 
 # ---------------------------------------------------------------------------
@@ -659,3 +698,508 @@ async def test_changestatus_command_also_leaves_a_marker(api, db, monkeypatch):
     # Repetir el mismo estado no suma otra marca
     await _command(api, db, monkeypatch, "a1", "admin", "ticket:" + ticket_id, "/changestatus refund")
     assert await _markers(db, ticket_id) == [("refund", "a1")]
+
+
+# ---------------------------------------------------------------------------
+# /ban <usuario> [dias] y /unban <usuario>
+# ---------------------------------------------------------------------------
+
+def _ban_events(sio):
+    """user:ban emitidos: (datos, sala o sid destino)."""
+    return [(d, k.get("room") or k.get("to")) for e, d, k in sio.emitted if e == "user:ban"]
+
+
+def _errors(sio):
+    return [d["code"] for e, d, _k in sio.emitted if e == "error"]
+
+
+async def _message_count(db, like):
+    async with db.execute("SELECT COUNT(*) FROM messages WHERE content LIKE ?", (like,)) as cur:
+        return (await cur.fetchone())[0]
+
+
+async def test_ban_blocks_sending_in_every_room(api, db, monkeypatch):
+    ticket_id = (await create(api)).json()["ticket"]["id"]
+
+    admin = await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana motivo")
+    assert _results(admin) == [{"command": "ban", "ok": True, "user": "ana", "until": None}]
+    # Se avisa a su sala personal para que su cliente bloquee el campo de texto al instante
+    assert _ban_events(admin) == [({"banned": True, "until": None}, "user:c1")]
+    # El comando no se publica como mensaje
+    assert await _message_count(db, "/ban%") == 0
+
+    for room in ("general", "direct:c1:c2", "ticket:" + ticket_id):
+        sio = await _command(api, db, monkeypatch, "c1", "client", room, "hola")
+        assert _errors(sio) == ["USER_BANNED"], room
+    assert await _message_count(db, "hola") == 0
+
+    # Otra persona sigue escribiendo con normalidad
+    sio = await _command(api, db, monkeypatch, "c2", "client", "general", "hola desde bob")
+    assert _errors(sio) == []
+    assert await _message_count(db, "hola desde bob") == 1
+
+
+async def test_ban_blocks_images_and_new_chats_over_rest(api, db, monkeypatch):
+    ticket_id = (await create(api)).json()["ticket"]["id"]
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana motivo")
+
+    as_user(api, "c1", "client")
+    response = await _upload(api, ticket_id)
+    assert response.status_code == 403
+    # La subida levanta HTTPException: el detalle va dentro de "detail" (igual que TICKET_CLOSED)
+    assert response.json()["detail"]["error"]["code"] == "USER_BANNED"
+
+    response = await create(api, title="Otro chat")
+    assert response.status_code == 403
+    assert response.json()["error"]["code"] == "USER_BANNED"
+
+    # Al levantar el bloqueo vuelve a poder crear chats
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/unban ana")
+    as_user(api, "c1", "client")
+    assert (await create(api, title="Otro chat")).status_code == 201
+
+
+async def test_ban_with_days_expires_by_itself(api, db, monkeypatch):
+    from datetime import datetime, timezone
+
+    admin = await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 7 motivo")
+    result = _results(admin)[0]
+    assert result["ok"] is True and result["until"]
+    until = datetime.strptime(result["until"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    days = (until - datetime.now(tz=timezone.utc)).total_seconds() / 86400
+    assert 6.99 < days <= 7.0
+    assert _ban_events(admin) == [({"banned": True, "until": result["until"]}, "user:c1")]
+
+    sio = await _command(api, db, monkeypatch, "c1", "client", "general", "hola")
+    assert _errors(sio) == ["USER_BANNED"]
+
+    # Vencido el plazo, el bloqueo deja de aplicar sin necesidad de /unban
+    await db.execute("UPDATE users SET banned_until = '2020-01-01T00:00:00Z' WHERE id = 'c1'")
+    await db.commit()
+    sio = await _command(api, db, monkeypatch, "c1", "client", "general", "ya puedo")
+    assert _errors(sio) == []
+    assert await _message_count(db, "ya puedo") == 1
+
+
+async def test_rebanning_replaces_the_term(api, db, monkeypatch):
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 7 motivo")
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana motivo")
+    async with db.execute("SELECT banned, banned_until, banned_by FROM users WHERE id = 'c1'") as cur:
+        row = await cur.fetchone()
+    assert (row[0], row[1], row[2]) == (1, None, "a1")
+
+
+async def test_unban_restores_sending_and_notifies(api, db, monkeypatch):
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana motivo")
+    admin = await _command(api, db, monkeypatch, "a1", "admin", "general", "/unban ANA")
+    assert _results(admin) == [{"command": "unban", "ok": True, "user": "ana"}]
+    assert _ban_events(admin) == [({"banned": False, "until": None}, "user:c1")]
+
+    sio = await _command(api, db, monkeypatch, "c1", "client", "general", "estoy de vuelta")
+    assert _errors(sio) == []
+    assert await _message_count(db, "estoy de vuelta") == 1
+
+
+async def test_unban_of_a_free_user_reports_not_banned(api, db, monkeypatch):
+    admin = await _command(api, db, monkeypatch, "a1", "admin", "general", "/unban ana")
+    assert _results(admin) == [{"command": "unban", "ok": False, "code": "NOT_BANNED", "user": "ana"}]
+    assert _ban_events(admin) == []
+
+
+async def test_ban_accepts_the_email_of_the_user(api, db, monkeypatch):
+    admin = await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban BOB@x.com 3 motivo")
+    assert _results(admin)[0]["ok"] is True and _results(admin)[0]["user"] == "bob"
+    sio = await _command(api, db, monkeypatch, "c2", "client", "general", "hola")
+    assert _errors(sio) == ["USER_BANNED"]
+
+
+async def test_admin_cannot_ban_another_admin_or_themselves(api, db, monkeypatch):
+    other = await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban chief motivo")
+    assert _results(other) == [{"command": "ban", "ok": False, "code": "CANNOT_BAN_ADMIN", "user": "chief"}]
+    myself = await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban boss 5 motivo")
+    assert _results(myself) == [{"command": "ban", "ok": False, "code": "CANNOT_BAN_ADMIN", "user": "boss"}]
+    assert _ban_events(other) == [] and _ban_events(myself) == []
+    async with db.execute("SELECT COUNT(*) FROM users WHERE banned = 1") as cur:
+        assert (await cur.fetchone())[0] == 0
+
+
+async def test_agents_can_be_banned(api, db, monkeypatch):
+    admin = await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban agent motivo")
+    assert _results(admin)[0]["ok"] is True
+    sio = await _command(api, db, monkeypatch, "g1", "agent", "general", "hola")
+    assert _errors(sio) == ["USER_BANNED"]
+
+
+async def test_ban_unknown_user_and_bad_usage_never_publish_the_command(api, db, monkeypatch):
+    cases = {
+        "/ban nadie motivo": ("USER_NOT_FOUND", "nadie"),
+        "/unban nadie": ("USER_NOT_FOUND", "nadie"),
+        "/ban ana 0 motivo": ("INVALID_ARGS", None),
+        "/ban ana 99999 motivo": ("INVALID_ARGS", None),
+        "/ban ana 99999": ("INVALID_ARGS", None),
+        # El motivo es obligatorio: sin el no se bloquea a nadie
+        "/ban ana": ("REASON_REQUIRED", None),
+        "/ban ana 7": ("REASON_REQUIRED", None),
+        "/ban nadie": ("REASON_REQUIRED", None),
+        "/ban": ("INVALID_ARGS", None),
+        "/unban": ("INVALID_ARGS", None),
+        "/unban ana bob": ("INVALID_ARGS", None),
+    }
+    for content, (code, user) in cases.items():
+        sio = await _command(api, db, monkeypatch, "a1", "admin", "general", content)
+        result = _results(sio)
+        assert len(result) == 1 and result[0]["ok"] is False and result[0]["code"] == code, content
+        if user:
+            assert result[0]["user"] == user
+    assert await _message_count(db, "/ban%") == 0
+    assert await _message_count(db, "/unban%") == 0
+    async with db.execute("SELECT COUNT(*) FROM users WHERE banned = 1") as cur:
+        assert (await cur.fetchone())[0] == 0
+
+
+async def test_ban_commands_are_plain_text_for_non_admins(api, db, monkeypatch):
+    sio = await _command(api, db, monkeypatch, "c1", "client", "general", "/ban bob")
+    assert _results(sio) == []
+    assert await _message_count(db, "/ban bob") == 1
+    async with db.execute("SELECT banned FROM users WHERE id = 'c2'") as cur:
+        assert (await cur.fetchone())[0] == 0
+
+
+async def test_ban_state_event_reports_the_current_state(db, monkeypatch):
+    from app.core.bans import ban_user
+
+    async def fake_get_db():
+        return db
+
+    sio = FakeSio({"user_id": "c1", "project_id": PROJECT, "role": "client"})
+    monkeypatch.setattr(events, "sio", sio)
+    monkeypatch.setattr(events, "get_db", fake_get_db)
+
+    await events.on_ban_state("/ns", "sid-1", {})
+    assert _ban_events(sio) == [({"banned": False, "until": None}, "sid-1")]
+
+    await ban_user(db, PROJECT, "a1", "ana", None, reason="motivo")
+    sio.emitted.clear()
+    await events.on_ban_state("/ns", "sid-1", {})
+    assert _ban_events(sio) == [({"banned": True, "until": None}, "sid-1")]
+
+
+# ---------------------------------------------------------------------------
+# Bloqueo desde la pantalla Usuarios (REST) y lista de bloqueados
+# ---------------------------------------------------------------------------
+
+async def _users(api):
+    return {u["id"]: u for u in (await api.get("/users")).json()["users"]}
+
+
+async def test_users_list_shows_the_ban_state_and_who_applied_it(api, db, monkeypatch):
+    as_user(api, "a1", "admin")
+    assert (await _users(api))["c1"]["banned"] is False
+
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 5 motivo")
+    ana = (await _users(api))["c1"]
+    assert ana["banned"] is True
+    assert ana["banned_by_username"] == "boss"
+    assert ana["banned_at"] and ana["banned_until"]
+    assert (await _users(api))["c2"]["banned"] is False
+
+    # Vencido el plazo deja de figurar como bloqueado y no expone datos del bloqueo
+    await db.execute("UPDATE users SET banned_until = '2020-01-01T00:00:00Z' WHERE id = 'c1'")
+    await db.commit()
+    ana = (await _users(api))["c1"]
+    assert ana["banned"] is False and ana["banned_until"] is None and ana["banned_by_username"] is None
+
+
+async def test_ban_and_unban_endpoints_notify_the_user_in_real_time(api, db):
+    as_user(api, "a1", "admin")
+
+    res = await api.post("/users/c1/ban", json={"days": 3, "reason": "motivo"})
+    assert res.status_code == 200
+    user = res.json()["user"]
+    assert user["banned"] is True and user["banned_until"] and user["banned_by_username"] == "boss"
+    # Se avisa a su sala personal en el namespace del proyecto ("/" + api_key)
+    emitted = [(d, k) for e, d, k in api.sio.emitted if e == "user:ban"]
+    assert emitted == [({"banned": True, "until": user["banned_until"]}, {"namespace": "/key123", "room": "user:c1"})]
+
+    assert (await _users(api))["c1"]["banned"] is True
+
+    api.sio.emitted.clear()
+    res = await api.delete("/users/c1/ban")
+    assert res.status_code == 200 and res.json()["user"]["banned"] is False
+    assert [(d, k["room"]) for e, d, k in api.sio.emitted if e == "user:ban"] == [({"banned": False, "until": None}, "user:c1")]
+
+
+async def test_ban_endpoint_without_days_is_permanent(api):
+    as_user(api, "a1", "admin")
+    res = await api.post("/users/c2/ban", json={"reason": "motivo"})
+    assert res.status_code == 200
+    assert res.json()["user"]["banned"] is True and res.json()["user"]["banned_until"] is None
+
+
+async def test_ban_endpoints_are_admin_only(api):
+    for role, user_id in (("client", "c2"), ("agent", "g1")):
+        as_user(api, user_id, role)
+        assert (await api.post("/users/c1/ban", json={"reason": "motivo"})).status_code == 403
+        assert (await api.delete("/users/c1/ban")).status_code == 403
+    as_user(api, "a1", "admin")
+    assert (await _users(api))["c1"]["banned"] is False
+
+
+async def test_ban_endpoint_rejects_admins_unknown_users_and_bad_days(api):
+    as_user(api, "a1", "admin")
+    res = await api.post("/users/a2/ban", json={"reason": "motivo"})
+    assert (res.status_code, res.json()["error"]["code"]) == (403, "CANNOT_BAN_ADMIN")
+    res = await api.post("/users/a1/ban", json={"days": 2, "reason": "motivo"})
+    assert (res.status_code, res.json()["error"]["code"]) == (403, "CANNOT_BAN_ADMIN")
+    res = await api.post("/users/nadie/ban", json={"reason": "motivo"})
+    assert (res.status_code, res.json()["error"]["code"]) == (404, "USER_NOT_FOUND")
+    for days in (0, -1, 99999):
+        res = await api.post("/users/c1/ban", json={"days": days, "reason": "motivo"})
+        assert (res.status_code, res.json()["error"]["code"]) == (400, "VALIDATION_ERROR"), days
+    assert (await _users(api))["c1"]["banned"] is False
+
+
+async def test_unban_endpoint_of_a_free_user_is_a_conflict(api):
+    as_user(api, "a1", "admin")
+    res = await api.delete("/users/c1/ban")
+    assert (res.status_code, res.json()["error"]["code"]) == (409, "NOT_BANNED")
+    res = await api.delete("/users/nadie/ban")
+    assert (res.status_code, res.json()["error"]["code"]) == (404, "USER_NOT_FOUND")
+
+
+async def test_banned_user_does_not_show_as_typing(api, db, monkeypatch):
+    async def fake_get_db():
+        return db
+
+    sio = FakeSio({"user_id": "c1", "project_id": PROJECT, "role": "client"})
+    monkeypatch.setattr(events, "sio", sio)
+    monkeypatch.setattr(events, "get_db", fake_get_db)
+
+    def typing_events():
+        return [d for e, d, _k in sio.emitted if e == "typing"]
+
+    await events.on_typing_start("/ns", "sid", {"room_id": "general"})
+    assert len(typing_events()) == 1 and typing_events()[0]["active"] is True
+
+    sio.emitted.clear()
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana motivo")
+    monkeypatch.setattr(events, "sio", sio)
+    sio.emitted.clear()
+    await events.on_typing_start("/ns", "sid", {"room_id": "general"})
+    assert typing_events() == []
+
+    # Avisar que dejo de escribir si sigue permitido (el cliente lo envia al perder el foco)
+    await events.on_typing_stop("/ns", "sid", {"room_id": "general"})
+    assert len(typing_events()) == 1 and typing_events()[0]["active"] is False
+
+
+# ---------------------------------------------------------------------------
+# Historial de bloqueos (user_bans_log)
+# ---------------------------------------------------------------------------
+
+async def _log_rows(db):
+    async with db.execute(
+        "SELECT user_id, email, username, action, until, actor_id, actor_username, source"
+        " FROM user_bans_log ORDER BY rowid"
+    ) as cur:
+        return [tuple(r) for r in await cur.fetchall()]
+
+
+async def test_ban_and_unban_are_logged_with_who_and_from_where(api, db, monkeypatch):
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 7 motivo")
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/unban ana")
+    as_user(api, "a1", "admin")
+    assert (await api.post("/users/c2/ban", json={"reason": "motivo"})).status_code == 200
+
+    rows = await _log_rows(db)
+    assert len(rows) == 3
+    ban, unban, rest = rows
+    assert ban[:4] == ("c1", "ana@x.com", "ana", "ban") and ban[4] and ban[5:] == ("a1", "boss", "command")
+    assert unban == ("c1", "ana@x.com", "ana", "unban", None, "a1", "boss", "command")
+    assert rest == ("c2", "bob@x.com", "bob", "ban", None, "a1", "boss", "users_screen")
+
+
+async def test_rejected_bans_and_noop_unbans_leave_no_trace(api, db, monkeypatch):
+    for content in ("/ban chief motivo", "/ban nadie motivo", "/ban ana 0 motivo", "/ban ana", "/ban ana 7",
+                    "/unban ana", "/unban nadie", "/ban"):
+        await _command(api, db, monkeypatch, "a1", "admin", "general", content)
+    as_user(api, "a1", "admin")
+    await api.post("/users/a2/ban", json={"reason": "motivo"})
+    await api.delete("/users/c1/ban")
+    assert await _log_rows(db) == []
+
+
+async def test_rebanning_adds_another_event(api, db, monkeypatch):
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 7 motivo")
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana motivo")
+    assert [r[3] for r in await _log_rows(db)] == ["ban", "ban"]
+    as_user(api, "a1", "admin")
+    history = (await api.get("/users/c1/bans")).json()["bans"]
+    # El mas reciente primero: permanente, y debajo el de 7 dias
+    assert [h["until"] is None for h in history] == [True, False]
+
+
+async def test_history_survives_the_user_and_an_email_change(api, db, monkeypatch):
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 7 motivo")
+    as_user(api, "a1", "admin")
+
+    # 1) El admin cambia el correo: se sigue encontrando por el id de usuario
+    await db.execute("UPDATE users SET email = 'nuevo@x.com' WHERE id = 'c1'")
+    await db.commit()
+    assert [h["action"] for h in (await api.get("/users/c1/bans")).json()["bans"]] == ["ban"]
+
+    # 2) El mismo correo original reaparece en OTRA cuenta (id distinto): el historial por correo la alcanza
+    await db.execute(
+        "INSERT INTO users (id, project_id, username, email, role) VALUES ('c9', 'p1', 'ana2', 'ANA@x.com', 'client')"
+    )
+    await db.commit()
+    assert [h["action"] for h in (await api.get("/users/c9/bans")).json()["bans"]] == ["ban"]
+
+    # 3) Aunque la fila de la cuenta desaparezca, el historial queda (no hay clave foranea a users)
+    await db.execute("DELETE FROM users WHERE id = 'c1'")
+    await db.commit()
+    assert len(await _log_rows(db)) == 1
+
+
+async def test_history_is_scoped_to_the_project(api, db, monkeypatch):
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana motivo")
+    as_user(api, "a1", "admin")
+    # Mismo correo en otro proyecto: no ve los eventos de este
+    await db.execute("INSERT INTO projects VALUES ('p2', 'otra', 1)")
+    await db.execute("INSERT INTO users (id, project_id, username, email, role) VALUES ('x1', 'p2', 'ana', 'ana@x.com', 'client')")
+    await db.commit()
+    from app.core.bans import ban_history
+    assert await ban_history(db, "p2", "x1") == []
+    assert len(await ban_history(db, "p1", "c1")) == 1
+
+
+async def test_history_endpoint_is_admin_only_and_reports_events(api, db, monkeypatch):
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 3 motivo")
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/unban ana")
+
+    for role, user_id in (("client", "c2"), ("agent", "g1")):
+        as_user(api, user_id, role)
+        assert (await api.get("/users/c1/bans")).status_code == 403
+
+    as_user(api, "a1", "admin")
+    res = await api.get("/users/c1/bans")
+    assert res.status_code == 200
+    history = res.json()["bans"]
+    assert [(h["action"], h["actor_username"], h["source"]) for h in history] == [
+        ("unban", "boss", "command"),
+        ("ban", "boss", "command"),
+    ]
+    assert history[0]["until"] is None and history[1]["until"]
+    assert all(h["created_at"] for h in history)
+
+    res = await api.get("/users/nadie/bans")
+    assert (res.status_code, res.json()["error"]["code"]) == (404, "USER_NOT_FOUND")
+
+
+async def test_users_list_reports_how_many_times_each_person_was_banned(api, db, monkeypatch):
+    as_user(api, "a1", "admin")
+    assert (await _users(api))["c1"]["ban_count"] == 0
+
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 1 motivo")
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/unban ana")
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana motivo")
+    users = await _users(api)
+    # Cuenta bloqueos, no desbloqueos; sigue contando aunque hoy este libre
+    assert users["c1"]["ban_count"] == 2 and users["c1"]["banned"] is True
+    assert users["c2"]["ban_count"] == 0
+
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/unban ana")
+    ana = (await _users(api))["c1"]
+    assert ana["banned"] is False and ana["ban_count"] == 2
+
+
+# ---------------------------------------------------------------------------
+# Motivo del bloqueo
+# ---------------------------------------------------------------------------
+
+async def _log_reasons(db):
+    async with db.execute("SELECT action, reason FROM user_bans_log ORDER BY rowid") as cur:
+        return [tuple(r) for r in await cur.fetchall()]
+
+
+async def test_ban_command_stores_the_reason_in_the_log(api, db, monkeypatch):
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 7 spam   repetido en general")
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban bob acoso")
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban agent 3 sin pruebas")
+    assert await _log_reasons(db) == [
+        ("ban", "spam repetido en general"),
+        ("ban", "acoso"),
+        ("ban", "sin pruebas"),
+    ]
+    # Un bloqueo con motivo se aplica igual que cualquiera (el motivo no cambia el plazo)
+    async with db.execute("SELECT banned, banned_until IS NULL FROM users WHERE id IN ('c1', 'c2') ORDER BY id") as cur:
+        assert [tuple(r) for r in await cur.fetchall()] == [(1, 0), (1, 1)]
+
+
+async def test_reason_is_not_published_in_the_chat(api, db, monkeypatch):
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 7 secreto")
+    assert await _message_count(db, "%secreto%") == 0
+    assert await _message_count(db, "/ban%") == 0
+
+
+async def test_reason_is_shown_in_the_list_and_in_the_history(api, db, monkeypatch):
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 7 primer motivo")
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana segundo motivo")
+    as_user(api, "a1", "admin")
+    assert (await _users(api))["c1"]["banned_reason"] == "segundo motivo"
+    history = (await api.get("/users/c1/bans")).json()["bans"]
+    assert [h["reason"] for h in history] == ["segundo motivo", "primer motivo"]
+
+    # Al desbloquear, el motivo del bloqueo deja de mostrarse en la lista pero queda en el historial
+    await _command(api, db, monkeypatch, "a1", "admin", "general", "/unban ana")
+    ana = (await _users(api))["c1"]
+    assert ana["banned"] is False and ana["banned_reason"] is None
+    history = (await api.get("/users/c1/bans")).json()["bans"]
+    assert [(h["action"], h["reason"]) for h in history] == [
+        ("unban", None), ("ban", "segundo motivo"), ("ban", "primer motivo"),
+    ]
+
+
+async def test_reason_too_long_is_rejected_by_command_and_endpoint(api, db, monkeypatch):
+    from app.core.bans import MAX_REASON_LENGTH
+
+    admin = await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 7 " + "x" * (MAX_REASON_LENGTH + 1))
+    assert _results(admin) == [
+        {"command": "ban", "ok": False, "code": "REASON_TOO_LONG", "max_length": MAX_REASON_LENGTH}
+    ]
+    as_user(api, "a1", "admin")
+    res = await api.post("/users/c1/ban", json={"reason": "x" * (MAX_REASON_LENGTH + 1)})
+    assert (res.status_code, res.json()["error"]["code"]) == (400, "REASON_TOO_LONG")
+    assert (await _users(api))["c1"]["banned"] is False and await _log_rows(db) == []
+
+    # Justo en el limite si se acepta
+    admin = await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana 7 " + "x" * MAX_REASON_LENGTH)
+    assert _results(admin)[0]["ok"] is True
+
+
+async def test_endpoint_accepts_and_cleans_the_reason(api, db):
+    as_user(api, "a1", "admin")
+    res = await api.post("/users/c1/ban", json={"days": 2, "reason": "  linea uno\n\n  linea dos  "})
+    assert res.status_code == 200 and res.json()["user"]["banned_reason"] == "linea uno linea dos"
+    assert [r[1] for r in await _log_reasons(db)] == ["linea uno linea dos"]
+
+
+async def test_reason_is_required_by_command_and_endpoint(api, db, monkeypatch):
+    # Por comando: sin motivo, o con dias pero sin motivo, no se bloquea y no queda rastro
+    for content in ("/ban ana", "/ban ana 7", "/ban ana 7   "):
+        admin = await _command(api, db, monkeypatch, "a1", "admin", "general", content)
+        assert _results(admin) == [{"command": "ban", "ok": False, "code": "REASON_REQUIRED"}], content
+        assert _ban_events(admin) == []
+    # Por el endpoint: sin motivo, vacio o solo espacios
+    as_user(api, "a1", "admin")
+    for body in ({}, {"days": 3}, {"reason": ""}, {"reason": "   \n  "}, {"reason": None}):
+        res = await api.post("/users/c1/ban", json=body)
+        assert (res.status_code, res.json()["error"]["code"]) == (400, "REASON_REQUIRED"), body
+    assert (await _users(api))["c1"]["banned"] is False and await _log_rows(db) == []
+
+
+async def test_text_after_the_user_is_the_reason_of_a_permanent_ban(api, db, monkeypatch):
+    # Sin dias: todo lo que sigue al usuario es el motivo y el bloqueo es permanente
+    admin = await _command(api, db, monkeypatch, "a1", "admin", "general", "/ban ana siete dias por spam")
+    assert _results(admin) == [{"command": "ban", "ok": True, "user": "ana", "until": None}]
+    assert await _log_reasons(db) == [("ban", "siete dias por spam")]

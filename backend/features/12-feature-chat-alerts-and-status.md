@@ -19,6 +19,7 @@
 | 6 | Marca de cambio de estado (mensaje de sistema) | `app/core/tickets.py`, `app/core/history.py`, `app/api/v1/tickets.py` |
 | 7 | Ids de mensaje ordenables en el tiempo (UUID v7) | `app/core/ids.py` |
 | 8 | Guia de la API con los eventos nuevos | `app/guide.py` |
+| 9 | Moderacion: `/ban <usuario> [dias] <motivo>`, `/unban <usuario>` e historial de bloqueos | `app/core/bans.py`, `app/core/chat_commands.py`, `app/sockets/events.py`, `app/api/v1/users.py`, `migrations/005_user_bans.sql`, `006_user_bans_log.sql`, `007_user_bans_reason.sql` |
 
 ## 2. Aviso `message:notify`
 
@@ -28,6 +29,10 @@ personal `user:{id}` (el socket se une a ella al conectar). El payload no lleva 
 
 - `direct:a:b`: el otro participante.
 - `ticket:{id}`: el dueno, solo si escribe otra persona (staff). Nunca el remitente.
+- `general`: todos los usuarios conectados del proyecto (`app/sockets/connections.py`) salvo el remitente. No basta con
+  `message:new`: el cliente hace `room:leave` de `general` al cerrar el chat y solo conserva su sala personal, asi que con el
+  widget minimizado o en otra app no recibiria nada. Con `/testnotify` el remitente es `sim:user`, por eso el admin que lo
+  ejecuta tambien recibe el aviso.
 - Se dispara desde `message:send` y desde la subida de imagen, despues de emitir `message:new`.
 - `emit_message_notify` nunca lanza: un fallo de emision no rompe el envio.
 - Las marcas de estado (seccion 6) no generan aviso.
@@ -117,9 +122,81 @@ Suite completa: 94 pasan.
 - `tests/test_direct_upload.py`: aviso al otro participante de una sala directa.
 - `tests/test_message_ids.py`: ids UUID v7 validos y estrictamente crecientes.
 
-## 9. Deuda detectada (no resuelta aqui)
+## 9. Moderacion: `/ban` y `/unban`
+
+Un usuario bloqueado **no puede enviar mensajes en ningun chat** (general, directo ni Soporte). Puede seguir leyendo.
+Esa es toda la restriccion.
+
+| Comando | Efecto | Quien |
+|---|---|---|
+| `/ban <usuario> [dias] <motivo>` | Bloquea. Sin dias es permanente; con dias vence solo (1 a 3650). **El motivo es obligatorio** | admin |
+| `/unban <usuario>` | Quita el bloqueo | admin |
+
+- **Sintaxis de `/ban`:** `/ban ana spam repetido` es permanente con motivo "spam repetido". `/ban ana 7 spam repetido` es por 7 dias.
+  Si lo que sigue al usuario es un entero, son los dias; todo lo demas es el motivo (`parse_ban_args`). Consecuencias a tener en cuenta:
+  - `/ban ana siete` es un bloqueo **permanente** con motivo "siete" (un error de tecleo no se rechaza, queda en el historial y se
+    deshace con `/unban`).
+  - Un motivo no puede empezar con un numero (`/ban ana 2 cuentas falsas` son 2 dias con motivo "cuentas falsas").
+  - Dias fuera de 1 a 3650 (`/ban ana 0 x`, `/ban ana 99999 x`) se rechazan con `INVALID_ARGS`.
+- **Motivo obligatorio y limitado:** sin motivo (`/ban ana`, `/ban ana 7`) responde `REASON_REQUIRED`; mas de `MAX_REASON_LENGTH` (200)
+  caracteres, `REASON_TOO_LONG` (con `max_length`). El motivo se limpia (espacios y saltos de linea colapsados). `ban_user` tambien
+  lo exige, asi que ningun camino bloquea sin motivo. El motivo no se publica en el chat ni se le muestra al bloqueado.
+- **Usuario:** nombre de usuario o correo, sin distinguir mayusculas. Los nombres de usuario no llevan espacios.
+- **Un admin no puede bloquear a otro admin**, ni a si mismo (`CANNOT_BAN_ADMIN`). Si se puede bloquear a un agente.
+- **Estado actual:** `migrations/005_user_bans.sql` agrega a `users` las columnas `banned`, `banned_until` (NULL con `banned = 1` es
+  permanente), `banned_at` y `banned_by`. Un bloqueo vencido se trata como inexistente sin limpiarlo. Volver a banear reemplaza el plazo.
+- **Una sola funcion decide:** `active_ban(db, project_id, user_id)` en `app/core/bans.py`. La usan:
+  - `message:send` (despues de validar el acceso a la sala, antes de resolver comandos): responde `error { code: "USER_BANNED" }`.
+  - `POST /upload/{room}`: 403 `USER_BANNED`.
+  - `POST /tickets`: 403 `USER_BANNED` (crear un chat es enviar su primer mensaje).
+  - `typing:start`: se ignora (un bloqueado tampoco aparece "escribiendo"); `typing:stop` sigue permitido.
+  Si no se puede leer el estado (error de BD) no se bloquea a nadie por error; el envio fallaria igual.
+- **Comandos de accion:** como `/changestatus`, no publican mensaje y responden por `command:result` solo a quien los ejecuto:
+  `{ command, ok: true, user, until? }` o `{ ok: false, code, user? }` con `USER_NOT_FOUND`, `CANNOT_BAN_ADMIN`, `NOT_BANNED` (solo
+  `/unban`), `REASON_REQUIRED`, `REASON_TOO_LONG` e `INVALID_ARGS` (falta el usuario, o los dias no son un entero de 1 a `MAX_BAN_DAYS`).
+- **`/ban` y `/unban` sin argumento** se resuelven igual (`ChatCommand.argument_optional`) para responder el error de uso en vez de
+  publicar un "/ban" a medias en el chat. Un no admin que escriba `/ban x` envia ese texto literal.
+- **En vivo:** al bloquear o desbloquear se emite `user:ban { banned, until }` a la sala personal `user:{id}` del afectado, para que su
+  cliente bloquee o libere el campo de texto al instante. El cliente tambien puede pedirlo con `ban:state` (al conectar y tras un
+  `USER_BANNED`); el servidor responde `user:ban` solo a ese socket (`emit_ban_state` en `app/core/notifications.py`).
+- **Desde la pantalla Usuarios (REST, solo admin):**
+  - `POST /users/{id}/ban` con `{ "days"?: 1..3650, "reason": "..." }` (sin `days` es permanente; `reason` obligatorio) y
+    `DELETE /users/{id}/ban`. Reutilizan `ban_user` y `unban_user`, asi que aplican las mismas reglas: 403 `CANNOT_BAN_ADMIN`, 404
+    `USER_NOT_FOUND`, 409 `NOT_BANNED` al desbloquear a quien no esta bloqueado, 400 `VALIDATION_ERROR` con dias fuera de rango,
+    400 `REASON_REQUIRED` y 400 `REASON_TOO_LONG`. Emiten `user:ban` igual que el comando.
+  - Responden `{ user }`. `GET /users` y los demas endpoints de usuarios incluyen `banned`, `banned_until`, `banned_at`,
+    `banned_by_username`, `banned_reason` (el del bloqueo vigente) y `ban_count` (veces que se la ha bloqueado, aunque hoy este libre).
+    `banned` ya aplica el vencimiento (`BAN_SELECT_SQL`): un bloqueo vencido sale como libre y sin detalle.
+  - `GET /users/{id}/bans`: historial de la persona, del mas reciente al mas antiguo (maximo 200 eventos):
+    `{ bans: [{ action, until, username, actor_username, source, created_at, reason }] }`.
+- **Historial de bloqueos (`user_bans_log`, `migrations/006_user_bans_log.sql`; la columna `reason` la agrega `007_user_bans_reason.sql`,
+  aparte porque la 006 ya estaba aplicada en bases de desarrollo sin ella y `CREATE TABLE IF NOT EXISTS` no agrega columnas):**
+  - Tabla de **solo agregar filas**: un evento por cada `/ban` y `/unban` y por cada boton de la pantalla Usuarios (`source`:
+    `command` o `users_screen`). Guarda quien (`actor_id` y `actor_username`), cuando, el `until` y el `reason`. Los intentos
+    rechazados (admin contra admin, usuario inexistente, sin motivo, dias invalidos, desbloquear a quien no estaba bloqueado) no dejan rastro.
+  - **Sin clave foranea a `users`**: si una cuenta se borra o anonimiza algun dia, su historial no se va con ella. Por eso guarda copias
+    del correo (en minusculas) y del nombre de usuario del momento. La persona se busca por `user_id` **o** por correo (`ban_history`),
+    asi se sigue encontrando aunque un admin edite el correo, o aunque el mismo correo reaparezca como otra cuenta. Cae junto con el
+    proyecto (`ON DELETE CASCADE`), como el resto de las tablas.
+  - El estado actual sigue en `users` (la ruta de envio de mensajes no consulta el historial). `ban_user` y `unban_user` escriben ambas
+    cosas en la misma transaccion.
+  - Un bloqueo que vence solo no genera evento: se deduce de `until` al leer.
+  - Es distinto del rate limit del login, que es un diccionario en memoria (`app/core/rate_limit.py`) y se pierde al reiniciar.
+- **Tests:** `tests/test_support_chats.py` (bloqueo en general, directo y Soporte, imagenes y chats nuevos por REST, plazo con vencimiento,
+  reemplazo de plazo, unban, por correo, admin contra admin y contra si mismo, agente, usuario inexistente y usos invalidos sin publicar
+  el comando, motivo obligatorio y limite de largo, texto literal para no admin, `ban:state`, endpoints REST y sus permisos, lista de
+  usuarios con y sin vencimiento, que un bloqueado no aparezca escribiendo, historial: eventos, intentos rechazados sin rastro,
+  sobrevive a cambio de correo y a la desaparicion de la cuenta, aislamiento por proyecto, `ban_count`) y `tests/test_chat_commands.py`
+  (`resolve_command`, `parse_ban_args`, `parse_unban_args`). Ademas se verifico contra el esquema real: las siete migraciones corren dos
+  veces seguidas sin error, tambien partiendo de una base con la 006 aplicada sin `reason` y la consulta de usuarios con los campos de bloqueo funciona. Suite completa: 135 pasan.
+- **Despliegue:** las migraciones corren solas al arrancar el servicio (`run_migrations`).
+
+## 10. Deuda detectada (no resuelta aqui)
 
 - Los avisos y entregas diferidas viven en memoria: no sobreviven a un reinicio del servidor.
 - El staff no recibe `message:notify` de los chats de clientes (los ve en el tablero de Tickets).
+- Moderacion: el historial no se purga nunca (solo cae con el proyecto) ni se puede borrar un evento. Si hiciera falta una retencion
+  con limite de tiempo, habria que agregarla (hoy guarda correos mas alla de la vida de la cuenta).
+- Moderacion: el motivo es solo para el admin; al bloqueado no se le muestra.
 - Pendiente de b10: `app/core/cleanup.py` busca adjuntos en `uploads/chat/<sala>` pero se guardan en
   `uploads/<proyecto>/chat/<sala>`.

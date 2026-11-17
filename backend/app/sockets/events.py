@@ -22,10 +22,13 @@ HISTORY_LOAD_MORE_RATE_WINDOW = 60
 from app.sockets.server import sio
 from app.core.auth import decode_token
 from app.core.project import get_project_by_api_key
-from app.core.chat_commands import parse_delay, resolve_command, simulated_identity
+from app.core.bans import MAX_REASON_LENGTH, active_ban, ban_user, clean_reason, unban_user
+from app.core.chat_commands import (
+    parse_ban_args, parse_delay, parse_unban_args, resolve_command, simulated_identity,
+)
 from app.core.ids import new_message_id
 from app.core.history import HISTORY_PAGE_SIZE, fetch_history as _fetch_history
-from app.core.notifications import emit_message_notify
+from app.core.notifications import emit_ban_state, emit_message_notify
 from app.core.tickets import (
     STAFF_STATUS_ORDER,
     is_room_closed_for_sender,
@@ -41,9 +44,9 @@ from app.sockets.rooms import validate_room_access
 logger = logging.getLogger("suportum")
 
 # Mapping namespace -> {user_id: sid} para poder buscar el sid de un usuario
-# activo al abrir una sala directa. Se actualiza en connect y disconnect.
-from typing import Dict
-_connected: Dict[str, Dict[str, str]] = {}
+# activo al abrir una sala directa. Se actualiza en connect y disconnect. Vive en
+# sockets/connections.py para compartirlo con core/notifications.py (aviso del chat general).
+from app.sockets.connections import connected as _connected
 
 
 # ---------------------------------------------------------------------------
@@ -345,6 +348,11 @@ async def on_message_send(namespace: str, sid: str, data: dict) -> None:
         await _emit_error(sid, "FORBIDDEN_ROOM", namespace)
         return
 
+    # Bloqueado (/ban): no puede enviar en ninguna sala, general, directa ni de Soporte.
+    if await active_ban(db, project_id, user_id) is not None:
+        await _emit_error(sid, "USER_BANNED", namespace)
+        return
+
     # Comandos de chat (/test, /changestatus, ...): solo los resuelve el servidor y solo para
     # roles autorizados. Si no aplica, el texto se envia literal.
     simulated_as: Optional[str] = None
@@ -393,6 +401,9 @@ async def _run_action_command(
     sid: str, namespace: str, db, project_id: str, user_id: str, room_id: str, name: str, argument: str,
 ) -> None:
     """Ejecuta un comando de accion. El rol ya fue validado por resolve_command."""
+    if name in ("ban", "unban"):
+        await _run_moderation_command(sid, namespace, db, project_id, user_id, name, argument)
+        return
     if name != "changestatus":
         return
     ticket_id = ticket_id_from_room(room_id)
@@ -409,6 +420,63 @@ async def _run_action_command(
         return
     await _emit_command_result(sid, namespace, name, True, status=status)
     logger.info("changestatus project=%s ticket=%s status=%s", project_id, ticket_id, status)
+
+
+async def _run_moderation_command(
+    sid: str, namespace: str, db, project_id: str, actor_id: str, name: str, argument: str,
+) -> None:
+    """/ban <usuario> [dias] y /unban <usuario>. El rol admin ya fue validado por resolve_command."""
+    if name == "ban":
+        parsed = parse_ban_args(argument)
+        if parsed is None:
+            await _emit_command_result(sid, namespace, name, False, code="INVALID_ARGS")
+            return
+        ref, days, reason = parsed
+        cleaned = clean_reason(reason)
+        if cleaned is None:
+            await _emit_command_result(sid, namespace, name, False, code="REASON_REQUIRED")
+            return
+        if len(cleaned) > MAX_REASON_LENGTH:
+            await _emit_command_result(sid, namespace, name, False, code="REASON_TOO_LONG", max_length=MAX_REASON_LENGTH)
+            return
+        outcome = await ban_user(db, project_id, actor_id, ref, days, "command", reason)
+        if not outcome.ok:
+            await _emit_command_result(sid, namespace, name, False, code=outcome.code, user=outcome.username or ref)
+            return
+        # Si esta conectado, su cliente bloquea el campo de texto al instante.
+        await emit_ban_state(sio, namespace, True, outcome.until, room="user:" + outcome.user_id)
+        await _emit_command_result(sid, namespace, name, True, user=outcome.username, until=outcome.until)
+        logger.info(
+            "ban admin=%s project=%s user=%s until=%s", actor_id, project_id, outcome.user_id, outcome.until or "permanent",
+        )
+        return
+
+    ref_only = parse_unban_args(argument)
+    if ref_only is None:
+        await _emit_command_result(sid, namespace, name, False, code="INVALID_ARGS")
+        return
+    outcome = await unban_user(db, project_id, actor_id, ref_only)
+    if not outcome.ok:
+        await _emit_command_result(sid, namespace, name, False, code=outcome.code, user=outcome.username or ref_only)
+        return
+    await emit_ban_state(sio, namespace, False, None, room="user:" + outcome.user_id)
+    await _emit_command_result(sid, namespace, name, True, user=outcome.username)
+    logger.info("unban admin=%s project=%s user=%s", actor_id, project_id, outcome.user_id)
+
+
+# ---------------------------------------------------------------------------
+# ban:state
+# ---------------------------------------------------------------------------
+
+@sio.on("ban:state", namespace="*")
+async def on_ban_state(namespace: str, sid: str, data: Optional[dict] = None) -> None:
+    """El cliente pide su estado de bloqueo (al conectar y tras un USER_BANNED). Responde user:ban."""
+    session = await sio.get_session(sid, namespace=namespace)
+    if not session:
+        return
+    db = await get_db()
+    state = await active_ban(db, session["project_id"], session["user_id"])
+    await emit_ban_state(sio, namespace, state is not None, state.until if state else None, sid=sid)
 
 
 # Entregas diferidas (/testnotify): se guarda referencia para que no las recoja el GC.
@@ -527,6 +595,9 @@ async def _handle_typing(sid: str, data: dict, namespace: str, active: bool) -> 
     user_id: str = session["user_id"]
     project_id: str = session["project_id"]
     db = await get_db()
+    # Un bloqueado (/ban) tampoco aparece "escribiendo". Avisar que dejo de escribir si se permite.
+    if active and await active_ban(db, project_id, user_id) is not None:
+        return
     username = await _fetch_username(user_id, project_id, db)
 
     await sio.emit(

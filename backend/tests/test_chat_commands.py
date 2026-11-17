@@ -224,3 +224,83 @@ async def test_testnotify_invalid_is_sent_literally(monkeypatch, db):
     sio, sleeps, _ = await _send_delayed(monkeypatch, db, "/testnotify abc hola")
     (msg,) = [d for e, d in sio.emitted if e == "message:new"]
     assert msg["content"] == "/testnotify abc hola" and msg["user_id"] == "admin-1" and sleeps == []
+
+
+# ---------------------------------------------------------------------------
+# /ban y /unban
+# ---------------------------------------------------------------------------
+
+def test_ban_commands_resolve_for_admin_and_are_literal_for_others():
+    from app.core.chat_commands import resolve_command
+
+    command, argument = resolve_command("/ban ana 7", "admin")
+    assert (command.name, command.action, argument) == ("ban", True, "ana 7")
+    assert resolve_command("/UNBAN ana", "admin")[0].name == "unban"
+    for role in ("client", "agent"):
+        assert resolve_command("/ban ana", role) is None
+        assert resolve_command("/unban ana", role) is None
+
+
+def test_ban_commands_without_argument_still_resolve_for_admin():
+    from app.core.chat_commands import resolve_command
+
+    # Un "/ban" a medias no se publica en el chat: el servidor responde con el error de uso
+    assert resolve_command("/ban", "admin")[1] == ""
+    assert resolve_command("/unban   ", "admin")[1] == ""
+    # Los demas comandos sin texto siguen tratandose como texto normal
+    assert resolve_command("/test", "admin") is None
+    assert resolve_command("/changestatus", "admin") is None
+    # Y un no admin escribiendo "/ban" a secas envia texto literal
+    assert resolve_command("/ban", "client") is None
+
+
+def test_parse_ban_args():
+    from app.core.bans import MAX_BAN_DAYS
+    from app.core.chat_commands import parse_ban_args
+
+    # Sin dias es permanente; todo lo que sigue al usuario es el motivo
+    assert parse_ban_args("ana spam") == ("ana", None, "spam")
+    assert parse_ban_args("ana spam repetido") == ("ana", None, "spam repetido")
+    assert parse_ban_args("  ana   insulta   a otros  ") == ("ana", None, "insulta   a otros")
+    # Si lo que sigue al usuario es un entero, son los dias, y el resto es el motivo
+    assert parse_ban_args("ana 7 spam") == ("ana", 7, "spam")
+    assert parse_ban_args("ana 2 cuentas falsas") == ("ana", 2, "cuentas falsas")
+    assert parse_ban_args("ana 3 3 veces") == ("ana", 3, "3 veces")
+    assert parse_ban_args(f"ana {MAX_BAN_DAYS} abuso") == ("ana", MAX_BAN_DAYS, "abuso")
+    assert parse_ban_args("  ana   30   abuso  ") == ("ana", 30, "abuso")
+
+
+def test_parse_ban_args_without_reason_is_returned_for_the_server_to_reject():
+    from app.core.chat_commands import parse_ban_args
+
+    # El motivo es obligatorio, pero lo rechaza el servidor con REASON_REQUIRED (el parser solo separa)
+    assert parse_ban_args("ana") == ("ana", None, None)
+    assert parse_ban_args("ana 7") == ("ana", 7, None)
+    assert parse_ban_args("ana 7   ") == ("ana", 7, None)
+
+
+def test_parse_ban_args_treats_non_integers_as_the_reason():
+    from app.core.chat_commands import parse_ban_args
+
+    # Lo que no es un entero va al motivo: es un bloqueo permanente con ese motivo
+    assert parse_ban_args("ana siete") == ("ana", None, "siete")
+    assert parse_ban_args("ana -1") == ("ana", None, "-1")
+    assert parse_ban_args("ana 1.5 veces") == ("ana", None, "1.5 veces")
+    assert parse_ban_args("ana \u0663") == ("ana", None, "\u0663")
+
+
+def test_parse_ban_args_rejects_missing_user_and_days_out_of_range():
+    from app.core.bans import MAX_BAN_DAYS
+    from app.core.chat_commands import parse_ban_args
+
+    for bad in ("", "   ", "ana 0", "ana 0 spam", f"ana {MAX_BAN_DAYS + 1} spam", "ana 99999"):
+        assert parse_ban_args(bad) is None, bad
+
+
+def test_parse_unban_args():
+    from app.core.chat_commands import parse_unban_args
+
+    assert parse_unban_args("ana") == "ana"
+    assert parse_unban_args("  ana ") == "ana"
+    assert parse_unban_args("") is None
+    assert parse_unban_args("ana bob") is None

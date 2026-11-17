@@ -462,6 +462,30 @@ _GUIDE_HTML = """<!DOCTYPE html>
         </div>
         <p style="margin-top:0.5rem;font-size:0.85rem">Deactivate a user (soft delete).</p>
       </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/users/{user_id}/ban</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Ban a user from sending messages in any chat (general, direct, Support, images and new chats). Body: <code>{ "days"?: 1-3650, "reason": string }</code>. The <code>reason</code> is required (max 200 characters: <code>REASON_REQUIRED</code> / <code>REASON_TOO_LONG</code>); without <code>days</code> the ban is permanent. An admin cannot ban another admin (<code>CANNOT_BAN_ADMIN</code>). The user receives <code>user:ban</code> in real time. Returns <code>{ user }</code> with <code>banned</code>, <code>banned_until</code>, <code>banned_at</code> and <code>banned_by_username</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/users/{user_id}/ban</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Remove a ban. <code>NOT_BANNED</code> (409) if the user has no active ban.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/users/{user_id}/bans</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Ban history of a person, newest first (max 200 events): <code>{ bans: [{ action, until, username, actor_username, source, created_at, reason }] }</code>. <code>action</code> is <code>ban</code> or <code>unban</code>; <code>source</code> is <code>command</code> or <code>users_screen</code>. It is found by user id or by email, so it survives an email edit. Users also expose <code>banned_reason</code> and <code>ban_count</code>.</p>
+      </div>
     </section>
 
     <section id="en-upload">
@@ -534,6 +558,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>room:leave</code></td><td><code>{ room_id }</code></td><td>Leave a chat room</td></tr>
           <tr><td><code>message:send</code></td><td><code>{ room_id, content, content_type }</code></td><td>Send a message. <code>content_type</code>: <code>text</code> | <code>image</code> | <code>text+image</code></td></tr>
           <tr><td><code>message:load_more</code></td><td><code>{ room_id, before_id }</code></td><td>Load the previous page of history (50 messages before <code>before_id</code>, the oldest one loaded). Answered with <code>message:history_more</code></td></tr>
+          <tr><td><code>ban:state</code></td><td><code>{}</code></td><td>Ask for the user's own ban state. The server replies with <code>user:ban</code></td></tr>
           <tr><td><code>typing:start</code></td><td><code>{ room_id }</code></td><td>Notify others you are typing</td></tr>
           <tr><td><code>typing:stop</code></td><td><code>{ room_id }</code></td><td>Notify others you stopped typing</td></tr>
           <tr><td><code>direct:open</code></td><td><code>{ target_user_id }</code></td><td>Open a direct channel to a user (agent/admin only)</td></tr>
@@ -546,8 +571,9 @@ _GUIDE_HTML = """<!DOCTYPE html>
         <tbody>
           <tr><td><code>message:history</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>Last 50 messages after <code>room:join</code>. <code>has_more</code>: older messages exist</td></tr>
           <tr><td><code>message:history_more</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>Page of older messages requested with <code>message:load_more</code></td></tr>
-          <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Sent to the recipient's personal room when someone else writes in a direct or Support chat they may not have open. No content</td></tr>
-          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Reply to an action command such as <code>/changestatus</code> (admin only). Sent only to the sender</td></tr>
+          <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Sent to the recipient's personal room when someone else writes in a direct, Support or General chat they may not have open. No content</td></tr>
+          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Reply to an action command such as <code>/changestatus</code>, <code>/ban</code> or <code>/unban</code> (admin only). Sent only to the sender</td></tr>
+          <tr><td><code>user:ban</code></td><td><code>{ banned, until }</code></td><td>Sent to a user's personal room when an admin bans or unbans them with <code>/ban</code> or <code>/unban</code>, and as the reply to <code>ban:state</code>. <code>until</code> is an ISO date, or <code>null</code> for a permanent ban. A banned user cannot send messages in any chat (<code>USER_BANNED</code>) but can still read</td></tr>
           <tr><td><code>message:new</code></td><td><code>{ id, room_id, user_id, username, role, content, content_type, created_at }</code></td><td>New message broadcast to the room</td></tr>
           <tr><td><code>message:deleted</code></td><td><code>{ message_id, room_id }</code></td><td>Message removed by admin</td></tr>
           <tr><td><code>typing</code></td><td><code>{ room_id, username, active }</code></td><td>Typing indicator update</td></tr>
@@ -584,6 +610,9 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>MESSAGE_TOO_LONG</code></td><td>422</td><td>Message exceeds 4000 characters</td></tr>
           <tr><td><code>INVALID_ROOM_ID</code></td><td>422</td><td>Room ID format invalid</td></tr>
           <tr><td><code>RATE_LIMITED</code></td><td>429</td><td>Too many requests</td></tr>
+          <tr><td><code>USER_BANNED</code></td><td>403</td><td>The user was banned by an admin and cannot send messages, upload images or create Support chats</td></tr>
+          <tr><td><code>REASON_REQUIRED</code></td><td>400</td><td>A ban needs a reason (<code>/ban</code> and <code>POST /users/{id}/ban</code>)</td></tr>
+          <tr><td><code>REASON_TOO_LONG</code></td><td>400</td><td>The ban reason is longer than 200 characters</td></tr>
           <tr><td><code>INTERNAL_ERROR</code></td><td>500</td><td>Unhandled server error</td></tr>
         </tbody>
       </table></div>
@@ -842,6 +871,30 @@ _GUIDE_HTML = """<!DOCTYPE html>
         </div>
         <p style="margin-top:0.5rem;font-size:0.85rem">Desactiva un usuario (soft delete).</p>
       </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/users/{user_id}/ban</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Bloquea a un usuario para enviar mensajes en cualquier chat (general, directo, Soporte, im&aacute;genes y chats nuevos). Body: <code>{ "days"?: 1-3650, "reason": string }</code>. El <code>reason</code> es obligatorio (m&aacute;x. 200 caracteres: <code>REASON_REQUIRED</code> / <code>REASON_TOO_LONG</code>); sin <code>days</code> el bloqueo es permanente. Un admin no puede bloquear a otro admin (<code>CANNOT_BAN_ADMIN</code>). El usuario recibe <code>user:ban</code> en vivo. Devuelve <code>{ user }</code> con <code>banned</code>, <code>banned_until</code>, <code>banned_at</code> y <code>banned_by_username</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/users/{user_id}/ban</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Quita un bloqueo. <code>NOT_BANNED</code> (409) si el usuario no tiene un bloqueo vigente.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/users/{user_id}/bans</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Historial de bloqueos de una persona, del m&aacute;s reciente al m&aacute;s antiguo (m&aacute;x. 200 eventos): <code>{ bans: [{ action, until, username, actor_username, source, created_at, reason }] }</code>. <code>action</code> es <code>ban</code> o <code>unban</code>; <code>source</code> es <code>command</code> o <code>users_screen</code>. Se busca por id de usuario o por correo, as&iacute; que sobrevive a una edici&oacute;n del correo. Los usuarios tambi&eacute;n exponen <code>banned_reason</code> y <code>ban_count</code>.</p>
+      </div>
     </section>
 
     <section id="es-upload">
@@ -914,6 +967,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>room:leave</code></td><td><code>{ room_id }</code></td><td>Salir de una sala</td></tr>
           <tr><td><code>message:send</code></td><td><code>{ room_id, content, content_type }</code></td><td>Enviar mensaje. <code>content_type</code>: <code>text</code> | <code>image</code> | <code>text+image</code></td></tr>
           <tr><td><code>message:load_more</code></td><td><code>{ room_id, before_id }</code></td><td>Cargar la p&aacute;gina anterior del historial (50 mensajes previos a <code>before_id</code>, el m&aacute;s viejo cargado). Se responde con <code>message:history_more</code></td></tr>
+          <tr><td><code>ban:state</code></td><td><code>{}</code></td><td>Pedir el estado de bloqueo propio. El servidor responde con <code>user:ban</code></td></tr>
           <tr><td><code>typing:start</code></td><td><code>{ room_id }</code></td><td>Notificar que est&aacute;s escribiendo</td></tr>
           <tr><td><code>typing:stop</code></td><td><code>{ room_id }</code></td><td>Notificar que dejaste de escribir</td></tr>
           <tr><td><code>direct:open</code></td><td><code>{ target_user_id }</code></td><td>Abrir canal directo con un usuario (solo agent/admin)</td></tr>
@@ -926,8 +980,9 @@ _GUIDE_HTML = """<!DOCTYPE html>
         <tbody>
           <tr><td><code>message:history</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>&Uacute;ltimos 50 mensajes al hacer <code>room:join</code>. <code>has_more</code>: hay mensajes m&aacute;s viejos</td></tr>
           <tr><td><code>message:history_more</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>P&aacute;gina de mensajes m&aacute;s viejos pedida con <code>message:load_more</code></td></tr>
-          <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Se env&iacute;a a la sala personal del destinatario cuando otra persona escribe en un chat directo o de Soporte que quiz&aacute; no tiene abierto. Sin contenido</td></tr>
-          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Respuesta a un comando de acci&oacute;n como <code>/changestatus</code> (solo admin). Se env&iacute;a solo a quien lo ejecut&oacute;</td></tr>
+          <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Se env&iacute;a a la sala personal del destinatario cuando otra persona escribe en un chat directo, de Soporte o General que quiz&aacute; no tiene abierto. Sin contenido</td></tr>
+          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Respuesta a un comando de acci&oacute;n como <code>/changestatus</code>, <code>/ban</code> o <code>/unban</code> (solo admin). Se env&iacute;a solo a quien lo ejecut&oacute;</td></tr>
+          <tr><td><code>user:ban</code></td><td><code>{ banned, until }</code></td><td>Se env&iacute;a a la sala personal del usuario cuando un admin lo bloquea o desbloquea con <code>/ban</code> o <code>/unban</code>, y como respuesta a <code>ban:state</code>. <code>until</code> es una fecha ISO, o <code>null</code> si el bloqueo es permanente. Un usuario bloqueado no puede enviar mensajes en ning&uacute;n chat (<code>USER_BANNED</code>) pero s&iacute; leer</td></tr>
           <tr><td><code>message:new</code></td><td><code>{ id, room_id, user_id, username, role, content, content_type, created_at }</code></td><td>Nuevo mensaje broadcast a la sala</td></tr>
           <tr><td><code>message:deleted</code></td><td><code>{ message_id, room_id }</code></td><td>Mensaje eliminado por admin</td></tr>
           <tr><td><code>typing</code></td><td><code>{ room_id, username, active }</code></td><td>Indicador de escritura</td></tr>
@@ -964,6 +1019,9 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>MESSAGE_TOO_LONG</code></td><td>422</td><td>Mensaje supera 4000 caracteres</td></tr>
           <tr><td><code>INVALID_ROOM_ID</code></td><td>422</td><td>Formato de room_id inv&aacute;lido</td></tr>
           <tr><td><code>RATE_LIMITED</code></td><td>429</td><td>Demasiadas peticiones</td></tr>
+          <tr><td><code>USER_BANNED</code></td><td>403</td><td>Un admin bloque&oacute; al usuario: no puede enviar mensajes, subir im&aacute;genes ni crear chats de Soporte</td></tr>
+          <tr><td><code>REASON_REQUIRED</code></td><td>400</td><td>Un bloqueo necesita un motivo (<code>/ban</code> y <code>POST /users/{id}/ban</code>)</td></tr>
+          <tr><td><code>REASON_TOO_LONG</code></td><td>400</td><td>El motivo del bloqueo supera los 200 caracteres</td></tr>
           <tr><td><code>INTERNAL_ERROR</code></td><td>500</td><td>Error de servidor no controlado</td></tr>
         </tbody>
       </table></div>

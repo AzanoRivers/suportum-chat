@@ -14,9 +14,15 @@ Comandos actuales (solo admin):
   /testnotifyadmin <seg> <texto>  como /testadmin, pero se entrega pasados <seg> segundos
 Los diferidos sirven para probar el aviso de mensaje nuevo con el widget minimizado.
   /changestatus <estado>  cambia el estado del chat de Soporte actual (no envia mensaje)
+  /ban <usuario> [dias] <motivo>  bloquea para enviar mensajes en cualquier chat. El motivo es obligatorio
+      /ban ana spam          permanente (sin dias)
+      /ban ana 7 spam        7 dias
+  /unban <usuario>        quita el bloqueo
 """
 from dataclasses import dataclass
 from typing import Dict, Optional, Tuple
+
+from app.core.bans import MAX_BAN_DAYS
 
 
 @dataclass(frozen=True)
@@ -36,6 +42,10 @@ class ChatCommand:
     delayed: bool = False
     # Ejecuta una accion en el servidor en vez de enviar un mensaje (p. ej. /changestatus).
     action: bool = False
+    # Sin argumento el comando igual se resuelve (el servidor responde con el error de uso) en
+    # vez de enviarse como texto literal. Para moderacion: un "/ban" a medias no debe
+    # publicarse en el chat.
+    argument_optional: bool = False
 
 
 # user_id con prefijo "sim:" nunca coincide con un id real (uuid), asi el mensaje no
@@ -53,6 +63,8 @@ COMMANDS: Dict[str, ChatCommand] = {
         ChatCommand(name="testnotify", admin_only=True, simulate_as="user", delayed=True),
         ChatCommand(name="testnotifyadmin", admin_only=True, simulate_as="admin", delayed=True),
         ChatCommand(name="changestatus", admin_only=True, action=True),
+        ChatCommand(name="ban", admin_only=True, action=True, argument_optional=True),
+        ChatCommand(name="unban", admin_only=True, action=True, argument_optional=True),
     )
 }
 
@@ -76,6 +88,40 @@ def parse_delay(argument: str) -> Optional[Tuple[int, str]]:
     return seconds, text
 
 
+def parse_ban_args(argument: str) -> Optional[Tuple[str, Optional[int], Optional[str]]]:
+    """
+    Separa "<usuario> [dias] <motivo>" de /ban. Retorna (usuario, dias, motivo):
+      - "ana spam"      -> ("ana", None, "spam")   sin dias es permanente
+      - "ana 7 spam"    -> ("ana", 7, "spam")      si lo que sigue al usuario es un entero, son los dias
+      - "ana" o "ana 7" -> motivo None             quien llama responde que el motivo es obligatorio
+    Retorna None si falta el usuario o los dias son un entero fuera de 1 a MAX_BAN_DAYS.
+
+    Lo que no es un entero va al motivo: "/ban ana siete" es un bloqueo permanente con motivo "siete". Para
+    que un motivo empiece con un numero hay que reescribirlo ("2 cuentas falsas" -> "cuentas falsas (2)").
+    """
+    parts = argument.split(None, 1)
+    if not parts:
+        return None
+    user = parts[0]
+    if len(parts) == 1:
+        return user, None, None
+
+    rest = parts[1].strip()
+    first, _, after = rest.partition(" ")
+    if first.isascii() and first.isdigit():
+        days = int(first)
+        if days < 1 or days > MAX_BAN_DAYS:
+            return None
+        return user, days, after.strip() or None
+    return user, None, rest or None
+
+
+def parse_unban_args(argument: str) -> Optional[str]:
+    """Usuario de "/unban <usuario>", o None si falta o sobran palabras."""
+    parts = argument.split()
+    return parts[0] if len(parts) == 1 else None
+
+
 def resolve_command(content: str, role: str) -> Optional[Tuple[ChatCommand, str]]:
     """
     Si `content` es un comando valido y `role` puede usarlo, retorna (comando, texto).
@@ -87,8 +133,8 @@ def resolve_command(content: str, role: str) -> Optional[Tuple[ChatCommand, str]
         return None
 
     parts = text[1:].split(None, 1)
-    if len(parts) < 2:
-        return None  # sin nombre o sin texto: no hay nada que enviar
+    if not parts:
+        return None
 
     command = COMMANDS.get(parts[0].lower())
     if command is None:
@@ -96,9 +142,11 @@ def resolve_command(content: str, role: str) -> Optional[Tuple[ChatCommand, str]
     if command.admin_only and role != "admin":
         return None
 
-    argument = parts[1].strip()
+    argument = parts[1].strip() if len(parts) > 1 else ""
     if not argument:
-        return None
+        # Sin texto no hay nada que enviar: se trata como texto normal, salvo los comandos de
+        # moderacion, que se resuelven para responder con el error de uso.
+        return (command, "") if command.argument_optional else None
     # Diferido con segundos o texto invalidos: no es comando, se envia literal.
     if command.delayed and parse_delay(argument) is None:
         return None
