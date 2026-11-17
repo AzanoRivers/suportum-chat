@@ -23,10 +23,15 @@ export interface ChatCommandDef {
   supportOnly?: boolean
 }
 
+// Espera maxima de un comando diferido (backend: MAX_DELAY_SECONDS en app/core/chat_commands.py).
+export const MAX_DELAY_SECONDS = 300
+
 // Argumentos reutilizables. El `kind` decide el color (ver lib/commandTokens.ts).
 const ARG_MESSAGE: CommandArg = { kind: 'message', labelKey: 'chat.argMessage', rest: true }
-// Segundos de un comando diferido: el servidor exige un entero, si no envia el texto tal cual.
-const ARG_SECONDS: CommandArg = { kind: 'time', labelKey: 'chat.argSeconds', numeric: 'required' }
+// Mensaje de un comando diferido: sin texto el servidor envia lo escrito como mensaje normal.
+const ARG_DELAYED_MESSAGE: CommandArg = { ...ARG_MESSAGE, needsText: true }
+// Segundos de un comando diferido: el servidor exige un entero de 0 a MAX_DELAY_SECONDS, si no envia el texto tal cual.
+const ARG_SECONDS: CommandArg = { kind: 'time', labelKey: 'chat.argSeconds', numeric: 'required', max: MAX_DELAY_SECONDS }
 const ARG_USER: CommandArg = { kind: 'target', labelKey: 'chat.argUser' }
 // Dias opcionales de /ban: si lo escrito no es un entero, son parte del motivo.
 const ARG_DAYS: CommandArg = { kind: 'time', labelKey: 'chat.argDays', numeric: 'optional' }
@@ -36,8 +41,8 @@ const ARG_STATUS: CommandArg = { kind: 'choice', labelKey: 'chat.argStatus' }
 export const CHAT_COMMANDS: ChatCommandDef[] = [
   { name: 'test', descriptionKey: 'chat.commandTestDesc', args: [ARG_MESSAGE], adminOnly: true },
   { name: 'testadmin', descriptionKey: 'chat.commandTestAdminDesc', args: [ARG_MESSAGE], adminOnly: true },
-  { name: 'testnotify', descriptionKey: 'chat.commandTestNotifyDesc', args: [ARG_SECONDS, ARG_MESSAGE], adminOnly: true },
-  { name: 'testnotifyadmin', descriptionKey: 'chat.commandTestNotifyAdminDesc', args: [ARG_SECONDS, ARG_MESSAGE], adminOnly: true },
+  { name: 'testnotify', descriptionKey: 'chat.commandTestNotifyDesc', args: [ARG_SECONDS, ARG_DELAYED_MESSAGE], adminOnly: true },
+  { name: 'testnotifyadmin', descriptionKey: 'chat.commandTestNotifyAdminDesc', args: [ARG_SECONDS, ARG_DELAYED_MESSAGE], adminOnly: true },
   {
     name: 'changestatus',
     descriptionKey: 'chat.commandChangeStatusDesc',

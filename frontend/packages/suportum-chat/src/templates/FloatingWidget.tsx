@@ -226,7 +226,7 @@ function SuportumChatInner({
               <button
                 type="button"
                 onClick={(e) => { e.stopPropagation(); handleRestore() }}
-                aria-label="Restore"
+                aria-label={t('accessibility.restore')}
                 className="mini-btn"
               >
                 <Maximize2 size={14} strokeWidth={1.5} />

@@ -26,8 +26,16 @@ export interface CommandArg {
    * - `optional`: este argumento no esta; lo escrito pasa al siguiente (los dias de /ban).
    */
   numeric?: 'required' | 'optional'
+  /** Con `numeric: 'required'`: el servidor solo toma como comando un entero hasta este valor (los segundos de /testnotify). */
+  max?: number
   /** Consume todo lo que queda, con sus espacios (el motivo o el mensaje). */
   rest?: boolean
+  /**
+   * Con `rest`: el servidor exige texto (si falta, envia lo escrito como mensaje normal, no como comando). Solo se
+   * aplica cuando ya se escribio algun otro argumento: el comando a secas ("/test") se sigue pintando, la interfaz no
+   * lo deja enviar. No es el caso del motivo de /ban: sin motivo el servidor SI lo trata como comando y avisa.
+   */
+  needsText?: boolean
 }
 
 export type TokenKind = 'command' | ArgKind | 'plain'
@@ -69,6 +77,7 @@ export function tokenizeCommandInput(
 
   let pos = lead.length + nameMatch[0].length
   let argIndex = 0
+  let consumedRequiredText = false
   while (pos < value.length) {
     const space = /^\s+/.exec(value.slice(pos))
     if (space) {
@@ -88,15 +97,24 @@ export function tokenizeCommandInput(
       tokens.push({ text: value.slice(pos), kind: 'plain' })
       break
     }
-    if (arg.numeric === 'required' && !INTEGER.test(word)) return null
+    if (arg.numeric === 'required') {
+      if (!INTEGER.test(word)) return null
+      if (arg.max !== undefined && Number(word) > arg.max) return null
+    }
 
     if (arg.rest) {
       tokens.push({ text: value.slice(pos), kind: arg.kind })
+      consumedRequiredText = consumedRequiredText || arg.needsText === true
       break
     }
     tokens.push({ text: word, kind: arg.kind })
     pos += word.length
     argIndex++
   }
+
+  // Se escribio algun argumento pero falta el texto que el servidor exige: lo enviaria como mensaje normal
+  const needsText = command.args.some((a) => a.needsText)
+  const typedAnyArg = tokens.some((tk) => tk.kind !== 'command' && tk.kind !== 'plain')
+  if (needsText && typedAnyArg && !consumedRequiredText) return null
   return tokens
 }

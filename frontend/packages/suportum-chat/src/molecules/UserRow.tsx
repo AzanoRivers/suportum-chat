@@ -1,5 +1,6 @@
 import { useI18n } from '../i18n'
 import { Avatar } from '../atoms/Avatar'
+import { NotifyDot } from '../atoms/NotifyDot'
 import { RoleBadge } from './RoleBadge'
 import { UserActions } from './UserActions'
 import { formatNumericDateTime } from '../lib/dateFormat'
@@ -14,11 +15,13 @@ interface UserRowProps {
   onUnban?: () => void
   /** Abre el historial de bloqueos. El enlace solo aparece si la persona fue bloqueada alguna vez. */
   onHistory?: () => void
+  /** Hay mensajes sin leer en el chat directo con esta persona. */
+  hasUnread?: boolean
   isCurrentUser: boolean
   isAdmin: boolean
 }
 
-export function UserRow({ user, onClick, onEdit, onDeactivate, onBan, onUnban, onHistory, isCurrentUser, isAdmin }: UserRowProps) {
+export function UserRow({ user, onClick, onEdit, onDeactivate, onBan, onUnban, onHistory, hasUnread = false, isCurrentUser, isAdmin }: UserRowProps) {
   const { t } = useI18n()
   const isBanned = user.banned === true
   // Un admin no se puede bloquear: no se ofrece el boton (el servidor tambien lo rechaza).
@@ -48,6 +51,7 @@ export function UserRow({ user, onClick, onEdit, onDeactivate, onBan, onUnban, o
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-sm font-medium text-(--color-text-primary) truncate">{user.username}</span>
           <RoleBadge role={user.role} />
+          {hasUnread && <NotifyDot label={t('widget.newMessages')} />}
           {isBanned && <span className="badge badge--banned">{t('users.banned.badge')}</span>}
         </div>
         <span className="text-xs text-(--color-text-muted) truncate block">{user.email}</span>

@@ -245,7 +245,10 @@ export function MessageList({
     observer.observe(el)
     return () => {
       observer.disconnect()
-      if (overlayFrameRef.current !== null) cancelAnimationFrame(overlayFrameRef.current)
+      if (overlayFrameRef.current !== null) {
+        cancelAnimationFrame(overlayFrameRef.current)
+        overlayFrameRef.current = null
+      }
     }
   }, [])
 

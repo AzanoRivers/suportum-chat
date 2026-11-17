@@ -261,6 +261,7 @@
   text-decoration: underline;
   cursor: pointer;
 }
+.support-notice__action:disabled { cursor: default; text-decoration: none; }
 
 /* ── Tarjetas ─────────────────────────────────────────────────── */
 .support-list {

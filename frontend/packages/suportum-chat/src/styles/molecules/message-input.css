@@ -109,6 +109,7 @@
 /* Textarea */
 .msg-textarea {
   flex: 1;
+  min-width: 0;
   resize: none;
   background: var(--color-bg-elevated);
   border: 1px solid var(--color-border-default);
@@ -134,6 +135,22 @@
 /* Colores de los comandos "/": el textarea queda con texto transparente (el cursor y la seleccion siguen siendo
    suyos) y esta capa, encima, repite el mismo texto pintando cada trozo. Para que coincida letra por letra
    aqui SOLO puede cambiar el color: nada de peso, tamano, cursiva ni espaciado, o el texto se desalinearia. */
+/* El campo y la capa fijan lo mismo a mano: si no, un sitio con `body { letter-spacing: .02em }` o `text-align: center`
+   los afectaria distinto (el textarea trae sus valores del navegador y el div hereda los de la pagina) y el texto
+   coloreado se desplazaria respecto del cursor. */
+.msg-textarea,
+.msg-input-mirror {
+  font-weight: 400;
+  font-style: normal;
+  font-variant: normal;
+  font-kerning: auto;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-transform: none;
+  text-indent: 0;
+  text-align: start;
+}
+
 .msg-textarea--highlight {
   color: transparent;
   -webkit-text-fill-color: transparent;
@@ -147,10 +164,10 @@
   position: absolute;
   inset: 0;
   box-sizing: border-box;
-  /* Mismo borde y relleno que .msg-textarea */
+  /* Mismo borde y relleno que .msg-textarea. El relleno VERTICAL va en .msg-input-mirror__text (ver abajo). */
   border: 1px solid transparent;
   border-radius: var(--radius-md);
-  padding: 10px 14px;
+  padding: 0 14px;
   overflow: hidden;
   pointer-events: none;
   font-size: 1rem;
@@ -158,10 +175,15 @@
   line-height: 1.45;
 }
 .msg-input-mirror__text {
+  /* Dentro del contenido (no del contenedor) para que cuente en el alto desplazable, igual que en el textarea */
+  padding: 10px 0;
   white-space: pre-wrap;
   overflow-wrap: break-word;
   word-wrap: break-word;
 }
+
+/* Campo deshabilitado (sin conexion o subiendo una imagen): el textarea baja su opacidad, la capa tambien */
+.msg-input-mirror--disabled { opacity: 0.35; }
 
 /* Modo de colores forzados (alto contraste): se usa el texto normal del campo, sin capa */
 @media (forced-colors: active) {

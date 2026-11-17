@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { Eye, EyeOff, Copy, Check, Wand2 } from 'lucide-react'
 import { useGlitch } from '../hooks/useGlitch'
+import { useI18n } from '../i18n'
 
 interface PasswordFieldProps {
   id?: string
@@ -67,6 +68,7 @@ export function PasswordField({
   const fieldId = id ?? 'password-field'
   const [show,   setShow]   = useState(false)
   const [copied, setCopied] = useState(false)
+  const { t } = useI18n()
   const { trigger: triggerGlitch, shakeClass } = useGlitch()
 
   const handleToggle = () => {
@@ -120,8 +122,8 @@ export function PasswordField({
               type="button"
               onClick={handleGenerate}
               disabled={disabled}
-              aria-label="Generate password"
-              title="Generar contraseña"
+              aria-label={t('accessibility.generatePassword')}
+              title={t('accessibility.generatePassword')}
               className="pw-action-btn pw-action-btn--generate"
             >
               <Wand2 size={14} strokeWidth={1.8} />
@@ -132,7 +134,7 @@ export function PasswordField({
             type="button"
             onClick={handleToggle}
             disabled={disabled}
-            aria-label={show ? 'Hide password' : 'Show password'}
+            aria-label={show ? t('accessibility.hidePassword') : t('accessibility.showPassword')}
             className="pw-action-btn"
           >
             {show
@@ -146,7 +148,7 @@ export function PasswordField({
               type="button"
               onClick={() => { void handleCopy() }}
               disabled={disabled || !value}
-              aria-label="Copy password"
+              aria-label={t('accessibility.copyPassword')}
               className={['pw-action-btn pw-action-btn--copy', copied ? 'pw-action-btn--copied' : '', !value ? 'pw-action-btn--dim' : ''].filter(Boolean).join(' ')}
             >
               {copied

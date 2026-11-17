@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Soporte: el borrador de un chat nuevo ofrece reintentar (3 intentos en 3 s con loader) ante un error de red; los avisos de
+  chats directos marcan el icono de Usuarios y la fila de la persona; el staff recibe avisos de mensajes de clientes.
 - Soporte: la app de chat directo pasa a ser **Soporte** para todos los roles. Historial de chats
   como tarjetas con asunto, fecha y estado, hasta 3 chats activos por usuario, el chat se crea al
   enviar el primer mensaje. Estados: pendiente, abierto, procesando, prioritario, error, reembolso,
@@ -25,6 +27,10 @@
   chat (general, directo ni Soporte, tampoco imagenes ni crear chats) pero sigue leyendo. Sin dias el bloqueo es permanente
   (`/ban ana spam`); con dias vence solo (`/ban ana 7 spam`). El motivo es obligatorio. Un admin no puede bloquear a otro admin. El
   usuario bloqueado ve un aviso en lugar del campo de texto, que aparece y se quita en vivo.
+- Un agente bloqueado no puede hacer absolutamente nada: en vez del panel ve un aviso con el plazo y la salida para cerrar sesion, y el servidor
+  le niega todo (lectura, escritura y gestion de chats o pedidos). Un cliente bloqueado solo pierde la escritura. Ascender a admin a alguien
+  bloqueado levanta el bloqueo y queda en su historial.
+- Los textos de accesibilidad (minimizar, expandir, emojis, mostrar u ocultar contrasena, etc.) ahora estan traducidos.
 - Usuarios (admin): chip `Bloqueados (N)` con la lista de usuarios bloqueados, etiqueta `Bloqueado` con el plazo, quien lo aplico y el
   motivo, y botones para bloquear (con dias o permanente, motivo obligatorio) y desbloquear desde la propia pantalla. Un bloqueado ya no
   aparece "escribiendo".

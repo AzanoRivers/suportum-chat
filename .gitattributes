@@ -1,0 +1,3 @@
+# Los scripts de shell corren en Linux (VPS) y en Git Bash: siempre con saltos de linea LF, tambien en una copia de
+# trabajo de Windows con core.autocrlf=true, donde un CR al final de cada linea rompe `set -euo pipefail`.
+*.sh text eol=lf

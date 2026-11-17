@@ -305,7 +305,7 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
           <button
             type="button"
             onClick={() => setShowEmoji((v) => !v)}
-            aria-label="Emojis"
+            aria-label={t('accessibility.emojis')}
             disabled={disabled}
             className={['msg-input-btn', showEmoji ? 'msg-input-btn--active' : ''].filter(Boolean).join(' ')}
           >
@@ -336,7 +336,11 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
           {commandTokens && (
             // Misma tipografia y medidas que el textarea, encima y sin captar clics: repite el texto con colores.
             // Los lectores de pantalla leen el textarea, esta capa es solo visual.
-            <div ref={mirrorRef} className="msg-input-mirror" aria-hidden="true">
+            <div
+              ref={mirrorRef}
+              className={`msg-input-mirror${disabled || isUploading ? ' msg-input-mirror--disabled' : ''}`}
+              aria-hidden="true"
+            >
               <div className="msg-input-mirror__text">
                 {commandTokens.map((token, i) => (
                   <span key={i} className={`cmd-kind--${token.kind}`}>{token.text}</span>

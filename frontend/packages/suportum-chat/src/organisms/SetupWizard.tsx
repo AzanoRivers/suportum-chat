@@ -207,7 +207,7 @@ export function SetupWizard({ apiUrl, onComplete, onApiKeyReceived, onClose }: S
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Close"
+                aria-label={t('widget.close')}
                 className="view-header__close"
               >
                 <X size={15} strokeWidth={1.5} />

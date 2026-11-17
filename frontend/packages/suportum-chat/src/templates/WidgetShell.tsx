@@ -97,7 +97,7 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
   const retryVerify = async () => {
     const result = await retryOnNetworkError(
       () => verifyProject(apiUrl, initialApiKey),
-      (r) => r.status === 'connection_error',
+      (r) => r.status === 'connection_error' && !r.rateLimited,
     )
     applyVerifyStatus(result.status)
   }

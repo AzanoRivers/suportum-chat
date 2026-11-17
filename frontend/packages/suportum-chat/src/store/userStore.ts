@@ -19,7 +19,7 @@ export interface User {
   /** Motivo del bloqueo vigente. */
   banned_reason?: string | null
   /** Veces que se la ha bloqueado, aunque hoy no lo este: si es mayor a 0 hay historial que ver. */
-  ban_count?: number
+  ban_count?: number | null
 }
 
 interface UserState {

@@ -1,9 +1,12 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { ConnectionGate } from './ConnectionGate'
 import { useUserStore as useUserGateStore } from '../store/userStore'
 import { useI18n } from '../i18n'
 import { useAuthStore } from '../store/authStore'
+import { useNotificationStore } from '../store/notificationStore'
 import { UserRow } from '../molecules/UserRow'
+import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
+import { ApiError } from '../lib/api'
 import { UserCreateForm } from './UserCreateForm'
 import { UserEditForm } from './UserEditForm'
 import { UserBanForm } from './UserBanForm'
@@ -27,6 +30,14 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
   const { t } = useI18n()
   const { userId } = useAuthStore()
   const { selectUser } = useUserStore()
+  const unreadRooms = useNotificationStore((s) => s.unreadRooms)
+
+  // Abrir Usuarios quita el punto del icono: cada fila conserva el suyo hasta abrir ese chat directo.
+  useEffect(() => {
+    const { setUsersOpen } = useNotificationStore.getState()
+    setUsersOpen(true)
+    return () => setUsersOpen(false)
+  }, [])
   const { users, isLoading, updateUser, deactivateUser, banUser, unbanUser } = useUsers(apiUrl)
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
@@ -34,6 +45,8 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
   const [editingUser, setEditingUser] = useState<User | null>(null)
   const [banningUser, setBanningUser] = useState<User | null>(null)
   const [historyUser, setHistoryUser] = useState<User | null>(null)
+  // Aviso de un fallo al desbloquear (por ejemplo, otro admin ya lo habia desbloqueado)
+  const [listFeedback, setListFeedback] = useState<Feedback | null>(null)
   // Lista de bloqueados: solo los usuarios con un bloqueo vigente
   const [onlyBanned, setOnlyBanned] = useState(false)
   const bannedCount = useMemo(() => users.filter((u) => u.banned === true).length, [users])
@@ -47,6 +60,16 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
       return true
     })
   }, [users, roleFilter, statusFilter, onlyBanned])
+
+  const handleUnban = async (userIdToUnban: string) => {
+    setListFeedback(null)
+    try {
+      await unbanUser(userIdToUnban)
+    } catch (err) {
+      const code = err instanceof ApiError ? err.code : 'INTERNAL_ERROR'
+      setListFeedback({ type: 'error', message: t(`errors.${code}`) })
+    }
+  }
 
   const getRoleLabel = (f: RoleFilter): string => {
     if (f === 'all') return t('common.all')
@@ -124,6 +147,12 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
         </button>
       </div>
 
+      {listFeedback && (
+        <div className="px-3 pt-2 flex-none">
+          <FeedbackBanner feedback={listFeedback} />
+        </div>
+      )}
+
       {/* Lista */}
       <div
         className="flex-1 overflow-y-auto smooth-scroll"
@@ -144,8 +173,9 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
               onDeactivate={() => { void deactivateUser(u.id) }}
               onBan={() => setBanningUser(u)}
               onHistory={() => setHistoryUser(u)}
-              onUnban={() => { void unbanUser(u.id) }}
+              onUnban={() => { void handleUnban(u.id) }}
               isCurrentUser={u.id === userId}
+              hasUnread={Boolean(userId && unreadRooms[`direct:${[userId, u.id].sort().join(':')}`])}
               isAdmin
             />
           ))

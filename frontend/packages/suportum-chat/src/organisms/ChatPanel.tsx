@@ -30,6 +30,10 @@ function moderationFeedback(result: CommandResult, t: (key: string) => string): 
       return { type: 'warning', message: t('chat.banCannotBanAdmin') }
     case 'NOT_BANNED':
       return { type: 'warning', message: fill('chat.unbanNotBanned') }
+    case 'AMBIGUOUS_USER':
+      return { type: 'warning', message: fill('chat.banAmbiguousUser') }
+    case 'FORBIDDEN':
+      return { type: 'error', message: t('chat.banForbidden') }
     case 'REASON_REQUIRED':
       return { type: 'warning', message: t('chat.banReasonRequired') }
     case 'REASON_TOO_LONG':

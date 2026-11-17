@@ -93,9 +93,14 @@ export type VerifyStatus = 'not_found' | 'ready' | 'domain_mismatch' | 'connecti
 // Si la request de red falla (backend caido, sin conexion) se resuelve como
 // 'connection_error', nunca como 'not_found' ni 'domain_mismatch': esos dos
 // implican que el backend si respondio con informacion de negocio.
-export async function verifyProject(apiUrl: string, apiKey: string): Promise<{ status: VerifyStatus }> {
+export async function verifyProject(
+  apiUrl: string,
+  apiKey: string,
+): Promise<{ status: VerifyStatus; rateLimited?: boolean }> {
   try {
     const res = await fetch(`${apiUrl}/api/v1/projects/verify?api_key=${encodeURIComponent(apiKey)}`)
+    // Un 429 es el limite de peticiones del servidor: reintentar enseguida solo lo empeora, asi que se marca aparte
+    if (res.status === 429) return { status: 'connection_error', rateLimited: true }
     if (!res.ok) return { status: 'connection_error' }
 
     const data = await res.json() as { status?: string }

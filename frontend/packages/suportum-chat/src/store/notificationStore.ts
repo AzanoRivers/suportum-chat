@@ -9,21 +9,27 @@ interface NotificationState {
   supportIconDot: boolean
   /** Mensajes del chat General sin ver desde el escritorio: punto en el icono de Chat general. */
   generalIconDot: boolean
+  /** Mensajes de chats directos sin ver: punto en el icono de Usuarios (desde ahi se abren los directos). */
+  usersIconDot: boolean
   /** Sala que el usuario esta mirando ahora (chat montado), o null. */
   activeRoomId: string | null
+  /** La app Usuarios esta abierta: sus filas ya muestran los avisos, el icono no los repite. */
+  usersOpen: boolean
   /** La app Soporte esta abierta: sus tarjetas ya muestran los avisos, el icono no los repite. */
   supportOpen: boolean
   addUnread: (roomId: string) => void
   markRead: (roomId: string) => void
   setActiveRoom: (roomId: string | null) => void
   setSupportOpen: (open: boolean) => void
+  setUsersOpen: (open: boolean) => void
   reset: () => void
 }
 
 // Sala del chat general: su aviso va al icono de Chat general, no al de Soporte.
 export const GENERAL_ROOM_ID = 'general'
+const DIRECT_ROOM_PREFIX = 'direct:'
 
-const EMPTY = { unreadRooms: {}, supportIconDot: false, generalIconDot: false, activeRoomId: null, supportOpen: false }
+const EMPTY = { unreadRooms: {}, supportIconDot: false, generalIconDot: false, usersIconDot: false, usersOpen: false, activeRoomId: null, supportOpen: false }
 
 export const useNotificationStore = create<NotificationState>((set) => ({
   ...EMPTY,
@@ -32,6 +38,9 @@ export const useNotificationStore = create<NotificationState>((set) => ({
       unreadRooms: { ...s.unreadRooms, [roomId]: true as const },
       ...(roomId === GENERAL_ROOM_ID
         ? { generalIconDot: true }
+        : roomId.startsWith(DIRECT_ROOM_PREFIX)
+        // Un directo no tiene tarjeta en Soporte: se avisa donde se abre, en Usuarios.
+        ? { usersIconDot: s.usersIconDot || !s.usersOpen }
         : { supportIconDot: s.supportIconDot || !s.supportOpen }),
     })),
   markRead: (roomId) =>
@@ -47,5 +56,6 @@ export const useNotificationStore = create<NotificationState>((set) => ({
   setActiveRoom: (roomId) => set({ activeRoomId: roomId }),
   // Abrir Soporte quita el punto del icono; las tarjetas conservan el suyo hasta abrir cada chat.
   setSupportOpen: (open) => set((s) => ({ supportOpen: open, supportIconDot: open ? false : s.supportIconDot })),
+  setUsersOpen: (open) => set((s) => ({ usersOpen: open, usersIconDot: open ? false : s.usersIconDot })),
   reset: () => set(EMPTY),
 }))

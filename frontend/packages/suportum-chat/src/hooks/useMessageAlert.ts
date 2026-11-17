@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { useWidgetStore } from '../store/widgetStore'
 import { useNotificationStore } from '../store/notificationStore'
+import { useBanStore } from '../store/banStore'
 import { getSocket } from '../lib/socket'
 import { playChatAlert } from '../lib/chatAlert'
 
@@ -16,9 +17,13 @@ export function useMessageAlert(apiKey: string): void {
   const token = useAuthStore((s) => s.token)
   const isVerified = useAuthStore((s) => s.isVerified)
   const isOpen = useWidgetStore((s) => s.isOpen)
+  const role = useAuthStore((s) => s.role)
+  const banned = useBanStore((s) => s.banned)
+  // Un agente bloqueado no puede hacer nada: tampoco se le avisa de mensajes nuevos
+  const mutedByBan = banned && role === 'agent'
 
   useEffect(() => {
-    if (!token || !apiKey || !isVerified || !isOpen) return
+    if (!token || !apiKey || !isVerified || !isOpen || mutedByBan) return
     const socket = getSocket(token, apiKey)
     const onNotify = (data: { room_id?: string }) => {
       const roomId = data?.room_id
@@ -36,5 +41,5 @@ export function useMessageAlert(apiKey: string): void {
     return () => {
       socket.off('message:notify', onNotify)
     }
-  }, [token, apiKey, isVerified, isOpen])
+  }, [token, apiKey, isVerified, isOpen, mutedByBan])
 }

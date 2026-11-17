@@ -12,6 +12,8 @@ import { OrderDetail } from '../organisms/OrderDetail'
 import { ProfilePanel } from '../organisms/ProfilePanel'
 import { SupportApp } from './SupportApp'
 import { OsShell } from './OsShell'
+import { BannedAccountView } from '../organisms/BannedAccountView'
+import { useBanStore } from '../store/banStore'
 import type { AppDef } from '../organisms/AppLauncher'
 
 interface AgentViewProps {
@@ -120,6 +122,9 @@ const AGENT_APPS: AppDef[] = [
 ]
 
 export function AgentView({ apiUrl, apiKey, onClose }: AgentViewProps) {
+  const banned = useBanStore((s) => s.banned)
+  // Un agente bloqueado no puede hacer absolutamente nada: en vez del panel solo ve el aviso y la salida.
+  if (banned) return <BannedAccountView apiUrl={apiUrl} onClose={onClose} />
   return (
     <OsShell
       apps={AGENT_APPS}

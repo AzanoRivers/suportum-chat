@@ -2,6 +2,8 @@ import { useRef, useState } from 'react'
 import { AlertCircle } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { Collapse } from '../atoms/Collapse'
+import { Spinner } from '../atoms/Spinner'
+import { retryOnNetworkError } from '../lib/retry'
 import { useVirtualKeyboard } from '../hooks/useVirtualKeyboard'
 import type { CreateChatResult } from '../hooks/useSupport'
 import { useSupportStore } from '../store/supportStore'
@@ -58,8 +60,12 @@ function DraftChat({
     ? t('support.limitReached')
     : translated === `errors.${shownError}` ? t('support.createError') : translated
 
+  // Ultimo envio, para que el boton de reintento repita exactamente lo mismo (texto e imagen).
+  const lastDraftRef = useRef<{ text: string; image?: File } | null>(null)
+
   // Devuelve false para que el input conserve el texto y la imagen si no se pudo crear.
   const createWithFirstMessage = async (text: string, image?: File): Promise<boolean> => {
+    lastDraftRef.current = { text, image }
     setIsCreating(true)
     setError(null)
     const result = await onCreate(title, text, image)
@@ -70,6 +76,25 @@ function DraftChat({
     }
     setError(result.code)
     return false
+  }
+
+  // Sin red no hay nada que corregir: el aviso reintenta hasta 3 veces en 3 s (igual que el login) con loader.
+  const retryCreate = async () => {
+    const draft = lastDraftRef.current
+    if (!draft || isCreating) return
+    setIsCreating(true)
+    const result = await retryOnNetworkError(
+      () => onCreate(title, draft.text, draft.image),
+      (r) => !r.ok && r.code === 'NETWORK_ERROR',
+    )
+    setIsCreating(false)
+    if (result.ok) {
+      onCreated(result.ticket)
+      return
+    }
+    // Aviso nuevo aunque el codigo sea el mismo: se cierra y vuelve a abrir
+    setError(null)
+    requestAnimationFrame(() => setError(result.code))
   }
 
   return (
@@ -88,6 +113,17 @@ function DraftChat({
               {shownError === 'SUPPORT_LIMIT_REACHED' && (
                 <button type="button" className="support-notice__action" onClick={onBack}>
                   {t('common.back')}
+                </button>
+              )}
+              {shownError === 'NETWORK_ERROR' && (
+                <button
+                  type="button"
+                  className="support-notice__action"
+                  onClick={() => { void retryCreate() }}
+                  disabled={isCreating}
+                  aria-label={t('common.retry')}
+                >
+                  {isCreating ? <Spinner size="sm" label={t('common.retry')} /> : t('common.retry')}
                 </button>
               )}
             </div>

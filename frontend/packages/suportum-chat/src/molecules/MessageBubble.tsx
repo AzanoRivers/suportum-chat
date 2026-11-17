@@ -109,7 +109,7 @@ export const MessageBubble = memo(function MessageBubble({
             ref={btnRef}
             className={['msg-menu-btn', menuOpen ? 'msg-menu-btn--open' : ''].filter(Boolean).join(' ')}
             onClick={handleMenuToggle}
-            aria-label="Opciones"
+            aria-label={t('accessibility.messageOptions')}
           >
             <ChevronDown size={13} />
           </button>
