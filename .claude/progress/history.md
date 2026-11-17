@@ -514,3 +514,24 @@ Specs: `backend/features/12-feature-chat-alerts-and-status.md` y `frontend/featu
 - Revision de aislamiento de estilos: 0 selectores fuera de `.suportum-root`, keyframes con prefijo.
 - Las secciones equivalentes que se habian anotado en b10, f10, b11 y f11 se movieron a b12 y f12.
 - Verificacion: backend 94 tests pasan, el paquete compila. Sin commits todavia. Sin prueba manual.
+
+## Sesion 2026-11-17: ampliaciones de b12 / f12, moderacion y mejoras de interfaz
+
+Specs: `backend/features/12-feature-chat-alerts-and-status.md` y `frontend/features/12-feature-chat-alerts-and-status.md`.
+
+- Chat general: ahora avisa con el widget minimizado (backend: `emit_message_notify` a todos los conectados salvo el remitente;
+  frontend: punto en el icono de Chat general).
+- Moderacion: `/ban <usuario> [dias] <motivo>` y `/unban`, con motivo obligatorio y un admin que no puede bloquear a otro admin. Un
+  bloqueado no envia mensajes, imagenes ni crea chats, y no aparece escribiendo; ve un aviso en lugar del campo de texto, en vivo
+  (`user:ban`, `ban:state`). Pantalla Usuarios: lista de bloqueados, bloquear y desbloquear, motivo e historial.
+- Historial de bloqueos en `user_bans_log` (solo agregar, sin FK a `users`, migraciones 005 a 007). Un hallazgo: la base local ya tenia la
+  006 sin la columna `reason`, por eso la columna va en la 007.
+- Glitch VHS reutilizable (`glitch.css`, `GlitchText`, `useGlitch`) y espacio reservado de errores en login y registro; ojito en la contrasena
+  del login; boton de reintentar ante `NETWORK_ERROR` con 3 intentos en 3 s y loader.
+- Chat: chip flotante del dia (dias en hora local, antes por dia UTC), flecha de volver al ultimo mensaje con contador, colores de los argumentos
+  de los comandos en el campo de texto.
+- Demo: animacion del logo sin recalcular el brillo en cada cuadro y pausada sin foco. Dependencias actualizadas. `deploy.sh` actualiza paquetes
+  cuando hay versiones nuevas, con verificacion y rollback.
+- Verificacion: backend 135 tests pasan, el paquete compila. Sin pruebas automaticas de frontend (scripts desechables para el tokenizador de
+  comandos, el helper de reintento y los dias en hora local). Sin prueba manual.
+- Pendiente: Reviewer completo de b12 y f12 y prueba manual del usuario.

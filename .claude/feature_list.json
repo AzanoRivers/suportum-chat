@@ -204,18 +204,18 @@
       "name": "Avisos de mensaje, comandos de accion y marcas de estado (backend)",
       "file": "backend/features/12-feature-chat-alerts-and-status.md",
       "status": "implemented",
-      "completed": "2026-10-21",
+      "completed": "2026-11-17",
       "depends_on": ["b10", "b11"],
-      "notes": "message:notify a la sala personal del destinatario, comandos /testnotify /testnotifyadmin (diferidos) y /changestatus (accion, command:result), refund como estado final, last_message_at y orden de la lista, marca de cambio de estado como mensaje de sistema (identidad System, sin revelar al actor), ids de mensaje UUID v7. 94 tests. Pendiente de Reviewer completo y prueba manual."
+      "notes": "message:notify a la sala personal del destinatario, comandos /testnotify /testnotifyadmin (diferidos) y /changestatus (accion, command:result), refund como estado final, last_message_at y orden de la lista, marca de cambio de estado como mensaje de sistema (identidad System, sin revelar al actor), ids de mensaje UUID v7. 94 tests. Ampliado el 2026-11-17: aviso message:notify tambien para el chat general (a todos los conectados salvo el remitente, app/sockets/connections.py); moderacion /ban <usuario> [dias] <motivo> y /unban (motivo obligatorio, un admin no bloquea a otro admin, bloqueo en message:send, subida de imagen, creacion de chats y typing, user:ban y ban:state en vivo); endpoints POST/DELETE /users/{id}/ban y GET /users/{id}/bans; historial en user_bans_log (sin FK a users, de solo agregar) y campos de bloqueo en la lista de usuarios; migraciones 005 a 007; deploy.sh actualiza paquetes si hay versiones nuevas con verificacion y rollback. 135 tests. Pendiente de Reviewer completo y prueba manual."
     },
     {
       "id": "f12",
       "name": "Avisos de mensaje, comandos de accion y marcas de estado (frontend)",
       "file": "frontend/features/12-feature-chat-alerts-and-status.md",
       "status": "implemented",
-      "completed": "2026-10-21",
+      "completed": "2026-11-17",
       "depends_on": ["f10", "f11", "b12"],
-      "notes": "Socket con token vigente, sonido y (Nuevo) con punto con el widget minimizado, puntos de no leidos (icono de Soporte y tarjetas) con notificationStore y atomo NotifyDot, cursor automatico, comandos con ayuda y buscador, Ultimo mensaje en tarjetas, colores de estado (Prioritario magenta, Cerrado rosa), StatusMarker, revision de aislamiento de estilos (0 selectores fuera de .suportum-root). Pendiente de Reviewer completo y prueba manual."
+      "notes": "Socket con token vigente, sonido y (Nuevo) con punto con el widget minimizado, puntos de no leidos (icono de Soporte y tarjetas) con notificationStore y atomo NotifyDot, cursor automatico, comandos con ayuda y buscador, Ultimo mensaje en tarjetas, colores de estado (Prioritario magenta, Cerrado rosa), StatusMarker, revision de aislamiento de estilos (0 selectores fuera de .suportum-root). Ampliado el 2026-11-17: efecto glitch VHS reutilizable (glitch.css, GlitchText, useGlitch) en FeedbackBanner y ojito de PasswordField; espacio reservado de errores en login y registro; chip flotante del dia (dias en hora local), flecha de volver al ultimo mensaje con contador; aviso del chat general; /ban y /unban con aviso de bloqueo en vivo, lista, historial y formulario con motivo en Usuarios; boton de reintentar ante NETWORK_ERROR con 3 intentos en 3 s y loader; colores de los argumentos de comandos en el campo de texto. Pendiente de Reviewer completo y prueba manual."
     }
   ]
 }
