@@ -30,20 +30,20 @@
     "react-dom": "*"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
+    "@tailwindcss/postcss": "^4.3.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "postcss-prefix-selector": "^2.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwindcss": "^4.3.3",
+    "tailwindcss": "^4.3.5",
     "tsup": "^9.0.0",
     "typescript": "^7.0.2",
-    "vite": "^8.3.4"
+    "vite": "^8.3.8"
   },
   "dependencies": {
-    "lucide-react": "^1.59.0",
+    "lucide-react": "^1.73.0",
     "socket.io-client": "^4.8.4",
-    "zustand": "^5.0.15"
+    "zustand": "^5.1.0"
   }
 }
