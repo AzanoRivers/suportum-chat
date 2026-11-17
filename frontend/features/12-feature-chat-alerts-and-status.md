@@ -256,6 +256,10 @@ Contraparte de b12 seccion 9. Solo el catalogo y los avisos viven aqui: la autor
     si es temporal). Reemplaza al campo de texto con la molecula `ComposerNotice` (la misma del chat de Soporte finalizado) en
     `ChatPanel` (general, directo y Soporte) y en el primer mensaje de un chat nuevo (`DraftChat`).
   - El bloqueado sigue leyendo todo. No se le muestra el motivo.
+- **Un agente bloqueado no puede hacer nada:** a diferencia de un cliente bloqueado (que solo pierde la escritura), `AgentView` reemplaza todo
+  el panel por `BannedAccountView` mientras `banStore.banned`: un aviso con el plazo ("Tu cuenta esta bloqueada hasta ...") y la salida para
+  cerrar sesion. No se le avisa de mensajes nuevos (`useMessageAlert` se silencia). El servidor tambien se lo impide (b12 seccion 9), asi que
+  la pantalla es solo el aspecto de algo que ya no puede hacer.
 - **Lista de bloqueados y bloqueo desde Usuarios (admin):**
   - Chip `Bloqueados (N)` que filtra solo a quienes tienen un bloqueo vigente.
   - Cada fila bloqueada lleva la etiqueta `Bloqueado`, el plazo y quien lo aplico ("Bloqueado hasta 24-11-2026 14:30 por boss" o
@@ -265,10 +269,18 @@ Contraparte de b12 seccion 9. Solo el catalogo y los avisos viven aqui: la autor
   - El efecto es inmediato en el usuario afectado (`user:ban`).
   - Los datos salen de `GET /users` (`banned`, `banned_until`, `banned_by_username`, `banned_reason`, `ban_count`) y de `POST` y
     `DELETE /users/{id}/ban` (`useUsers.banUser(id, days, reason)` y `unbanUser`).
+- **Avisos del comando que se agregaron tras la revision:** `AMBIGUOUS_USER` ("Hay varios usuarios que coinciden... escribe el nombre
+  exacto o el correo") y `FORBIDDEN` ("Ya no tienes permiso de administrador para moderar"). Si desbloquear desde la lista falla (por ejemplo
+  otro admin ya lo habia desbloqueado) se muestra el error con un `FeedbackBanner` sobre la lista, no se pierde en silencio.
 - **Historial:** si una persona fue bloqueada alguna vez (`ban_count > 0`, aunque hoy este libre) su fila muestra el enlace
   `Historial (N)`, que abre `UserBanHistory`: una linea por evento, del mas reciente al mas antiguo ("Bloqueado hasta ... (vencio)",
   "Bloqueado de forma permanente", "Desbloqueado"), con el motivo, la fecha y quien lo hizo. Carga `GET /users/{id}/bans`, con loader y
-  boton de reintentar si falla.
+  boton de reintentar si falla. Muestra el codigo real del error (no siempre un error de red) y su alto maximo usa `dvh`.
+  El detalle del bloqueo (`banned_reason`, `banned_by_username`, `banned_at`, `ban_count`) solo lo recibe el admin; para el resto llega en
+  `null`, por eso esos campos del tipo `User` son opcionales y pueden ser `null`.
+- **Historial y ascensos:** si el bloqueo se levanto porque la persona paso a admin, el evento dice "Desbloqueado al ascenderlo a admin"
+  (`users.banned.history.unbanPromoted`): el servidor lo registra con el codigo `promoted_to_admin` y la interfaz lo traduce. Solo los
+  bloqueos muestran "Motivo: ..."; un desbloqueo nunca.
 - **i18n:** claves `chat.commandBanDesc`, `commandUnbanDesc`, `commandArgBan`, `commandArgUser`, `banDonePermanent`, `banDoneUntil`,
   `unbanDone`, `banUserNotFound`, `banCannotBanAdmin`, `unbanNotBanned`, `banUsage`, `unbanUsage`, `banReasonRequired`,
   `banReasonTooLong`, `bannedNotice`, `bannedUntilNotice`, el bloque `users.banned.*` (incluido `history.*`) y `errors.USER_BANNED`,
@@ -292,6 +304,8 @@ boton, y ese boton **no prueba una sola vez**: hace hasta **3 intentos repartido
 - **Asistente de configuracion (paso 2):** el aviso de error de conexion lleva el mismo boton con loader y reintenta 3 veces en 3 s.
 - **Pantalla de error del widget** (fallo al verificar el proyecto): `ErrorPlaceholder` acepta `onRetry` (puede devolver una promesa) y
   muestra "Intentar de nuevo" con loader mientras corre. `WidgetShell` reintenta la verificacion 3 veces en 3 s sin salir de esa pantalla.
+- **Un 429 no se reintenta:** si la verificacion del proyecto responde que se excedio el limite, `verifyProject` lo marca (`rateLimited`)
+  y el reintento no insiste (3 intentos seguidos solo empeorarian el limite).
 - Los formularios modales (editar o crear usuario, etc.) ya se reintentan con su propio boton de guardar. Las pantallas con
   `ConnectionGate` o el banner de conexion ya tenian reintento.
 
@@ -339,20 +353,38 @@ Ejemplos: `/ban` azul, `ana` blanco, `7` amarillo, `spam repetido` rojo. `/testn
   - El campo crece solo hasta 90 px: la capa copia su desplazamiento (`scrollTop`) en cada `scroll` y cada cambio de texto.
   - **Con un comando valido el campo oculta su propia barra de desplazamiento**: ocuparia ancho y el texto de la capa se partiria distinto.
     Se sigue desplazando con la rueda y el teclado. Sin comando, la barra es la de siempre.
+- **Aislada de la pagina host:** el campo y la capa fijan a mano `font-weight`, `font-style`, `letter-spacing`, `word-spacing`,
+  `text-transform`, `text-indent` y `text-align`. Sin eso, un sitio con `body { letter-spacing: .02em }` o `text-align: center` los afectaria
+  distinto (el `textarea` trae sus valores del navegador y el `div` hereda los de la pagina) y el texto coloreado se desplazaria.
+- **Mismo alto desplazable:** el relleno vertical va en el contenido de la capa (`.msg-input-mirror__text`), no en su contenedor, para que su
+  `scrollHeight` mida lo mismo que el del `textarea`. Si no, en Safari e iOS el ultimo renglon queda hasta 10 px mas arriba al llegar al final.
+- **Deshabilitado:** con el campo apagado (sin conexion o subiendo una imagen) la capa baja su opacidad igual que el `textarea`.
 - **Accesibilidad:** la capa es `aria-hidden` (los lectores de pantalla leen el `textarea`). En modo de colores forzados (alto contraste) se
   desactiva la capa y se usa el texto normal del campo.
 - **Temas:** los seis `--arg-*` se declaran en `tokens.css` (oscuro) y se **redeclaran** en `themes/light-clean.css`, porque un `var()` se resuelve
   donde se declara y el tema claro no heredaria los valores. En el claro amarillo, verde y rojo van mas oscuros (`#9a6b00`, `#00805a`, `#c8264a`).
   Las clases `.cmd-kind--*` viven en `styles/molecules/command-args.css`, una sola hoja para el campo y la ayuda del popup.
-- **Verificacion:** el tokenizador se probo con un script desechable: 20 casos (los de arriba y mas: mayusculas, espacios dobles, texto sobrante,
+- **Lo que el servidor no toma como comando no se pinta:** `/testnotify` solo es un comando con 0 a 300 segundos (`CommandArg.max`) y con
+  texto (`CommandArg.needsText`). `/testnotify 999 hola`, `/testnotify 301 hola` y `/testnotify 5` (sin texto) los envia el servidor como
+  mensaje normal, asi que no se pintan. El comando a secas (`/testnotify`, `/test`) si se pinta, la interfaz no deja enviarlo. El motivo de
+  `/ban` no exige texto: sin motivo el servidor SI lo trata como comando y avisa.
+- **Verificacion:** el tokenizador se probo con pruebas automaticas (`tests/commandTokens.test.mts`): 20 casos (los de arriba y mas: mayusculas, espacios dobles, texto sobrante,
   comando de otro rol) y 8 reconstrucciones exactas del texto, incluidos saltos de linea, tabulaciones y emojis. Typecheck y build pasan y se
   comprobaron los valores de los tokens en ambos temas del CSS compilado. **No se vio renderizado**: la alineacion de la capa con el cursor, sobre
   todo con varias lineas y en movil (iOS), conviene revisarla a mano.
 
-## 17. Pendiente
+## 17. Textos de accesibilidad
+
+Los `aria-label` y `title` fijos en un solo idioma pasaron a `t()` bajo `accessibility.*`: minimizar, restaurar tamano, expandir, restaurar,
+emojis, opciones del mensaje, y mostrar, ocultar, copiar y generar contrasena (el de generar mezclaba ingles y espanol). El cerrar del asistente de
+configuracion usa `widget.close`. Solo queda fijo el nombre de la marca (`AzanoLabs`). es y en tienen las mismas 347 claves.
+
+## 18. Pendiente
 
 - Persistir los no leidos (hoy se pierden al recargar).
-- Avisar al staff de mensajes de clientes (hoy solo el dueno del chat recibe `message:notify`).
+- Hecho (paridad General/Soporte): el staff conectado recibe `message:notify` de los mensajes del cliente en su ticket,
+  los avisos de chats directos marcan el icono de Usuarios y la fila de la persona (no hay tarjeta de directos), y el
+  borrador de chat nuevo reintenta ante NETWORK_ERROR (3 intentos en 3 s con loader).
 - Valorar un reset propio o Shadow DOM si algun sitio host rompe el widget.
-- Sin pruebas automaticas de frontend.
+- Pruebas automaticas de frontend solo para logica pura (`pnpm test`); sin pruebas de componentes.
 - Mostrar el motivo al usuario bloqueado (hoy solo lo ve el admin).

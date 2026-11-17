@@ -535,3 +535,23 @@ Specs: `backend/features/12-feature-chat-alerts-and-status.md` y `frontend/featu
 - Verificacion: backend 135 tests pasan, el paquete compila. Sin pruebas automaticas de frontend (scripts desechables para el tokenizador de
   comandos, el helper de reintento y los dias en hora local). Sin prueba manual.
 - Pendiente: Reviewer completo de b12 y f12 y prueba manual del usuario.
+
+### Revision de b12 y f12 (Reviewer completo, 2026-11-17)
+
+- Backend: REJECTED por una fuga: el motivo y quien aplico un bloqueo llegaban a un agente o al propio bloqueado. Corregido (solo el admin
+  recibe el detalle). Tambien: usuarios ambiguos (`AMBIGUOUS_USER`, y el REST bloquea por id), `active_ban` falla cerrado, el rol de un admin se
+  relee de la base al moderar, rollback completo de `deploy.sh` (paquetes y repositorio) y pruebas de migraciones sobre una base existente.
+  Suite: 146 pasan.
+- Frontend: APPROVED, con dos medios corregidos (la capa de colores hereda estilos del sitio host y puede desalinearse; desfase vertical en
+  Safari e iOS) y varios bajos (capa de colores con el campo deshabilitado, aviso si desbloquear falla, un 429 no se reintenta, codigo real del
+  error en el historial, `dvh`, limpieza de una referencia).
+- Verificacion que quedo en el repositorio: `backend/tests` (incluidos `test_migrations.py` y `test_deploy_script.py`) y
+  `frontend/packages/suportum-chat/tests` (tokenizador, reintento y dias en hora local). Sin archivos de prueba sueltos.
+
+### Decisiones tras la revision (2026-11-17)
+
+- Un usuario ascendido a admin deja de estar bloqueado (el evento queda en el historial como `promoted_to_admin`).
+- Un agente bloqueado no puede hacer absolutamente nada: guarda comun de REST (con la excepcion de `/auth/me`), sockets (`room:join`,
+  `message:load_more`, `direct:open`, no se une a `general`), expulsion de las salas al bloquearlo y pantalla propia en el frontend.
+- Pendientes menores resueltos: el tokenizador de colores respeta el tope de 300 s y el texto obligatorio de `/testnotify`, y los `aria-label`
+  fijos pasaron a i18n. Suite: 165 backend y 25 frontend (`pnpm test`).
