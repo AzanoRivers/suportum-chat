@@ -36,6 +36,16 @@ body {
   position: relative;
 }
 
+/* El parpadeo (opacity) vive en el contenedor y el brillo (filter) en la imagen. Asi el
+   resplandor de 4 drop-shadow se calcula una sola vez y la GPU solo mezcla la capa ya
+   hecha en cada cuadro, en vez de repetir los 4 desenfoques 60 veces por segundo. */
+.demo-logo-flicker {
+  width: 100%;
+  height: 100%;
+  animation: neonFlicker 16s linear infinite;
+  will-change: opacity;
+}
+
 .demo-logo {
   width: 100%;
   height: 100%;
@@ -45,7 +55,7 @@ body {
     drop-shadow(0 -3px 8px rgba(255, 105, 180, 0.7))
     drop-shadow(0 3px 8px rgba(11, 210, 255, 0.8))
     drop-shadow(0 4px 14px rgba(11, 210, 255, 0.6));
-  animation: neonFlicker 16s linear infinite;
+  will-change: transform;
 }
 
 .demo-hint {
@@ -122,6 +132,21 @@ body {
   user-select: none;
   pointer-events: none;
   white-space: nowrap;
+}
+
+/* Resplandor estatico: el mismo texto en cian, desenfocado una sola vez (blur de 3px
+   equivale al drop-shadow de 6px que tenia). Antes el drop-shadow se recalculaba en cada
+   cuadro porque el degradado de al lado se repinta sin parar. */
+.demo-test-badge-glow {
+  position: absolute;
+  inset: 0;
+  color: rgba(11, 210, 255, 0.7);
+  filter: blur(3px);
+  will-change: transform;
+}
+
+.demo-test-badge-text {
+  position: relative;
   background: linear-gradient(
     90deg,
     #0bd2ff,
@@ -138,7 +163,6 @@ body {
   -webkit-text-fill-color: transparent;
   color: transparent;
   animation: testBadgeRainbow 6s linear infinite;
-  filter: drop-shadow(0 0 6px rgba(11, 210, 255, 0.7));
 }
 
 @media (min-width: 440px) {
@@ -146,6 +170,12 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .demo-logo,
-  .demo-test-badge { animation: none; }
+  .demo-logo-flicker,
+  .demo-test-badge-text { animation: none; }
 }
+
+/* Ventana sin foco u oculta: las animaciones se apagan (logo encendido, TEST quieto).
+   Con la demo visible en otra pantalla mientras ves un video, el navegador deja de
+   repintarla 60 veces por segundo y la GPU queda libre para el video. */
+.demo-root--idle .demo-logo-flicker,
+.demo-root--idle .demo-test-badge-text { animation: none; }
