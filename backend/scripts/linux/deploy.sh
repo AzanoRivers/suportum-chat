@@ -12,9 +12,14 @@
 #        - requirements.txt hash differs from the saved one, or
 #        - a newer release exists for any direct dependency listed in
 #          requirements.txt (only versions this Python can install)
-#   3. Upgrades them (pip install --upgrade -r requirements.txt), verifies the
-#      result (pip check + app import) and rolls back to the previous set of
-#      packages if the check fails
+#   3. Upgrades them (pip install --upgrade -r requirements.txt) and verifies the
+#      result: no NEW dependency conflicts (pip check compared with before, so a
+#      conflict that already existed does not block every deploy) and the app
+#      imports. If the install or the check fails it rolls back the packages AND
+#      the repository to the previous commit and does not restart the service, so
+#      code and packages stay consistent and the next deploy retries from scratch.
+#      The rollback reinstalls the previous versions; packages that were newly
+#      added are left installed (harmless).
 #   4. Restarts the service (always -- gunicorn has no auto-reload)
 #
 # Requirements:
@@ -128,19 +133,37 @@ PY
 fi
 
 # -- Upgrade packages only if needed ------------------------------------------
+# Undo a failed upgrade: previous packages and previous commit. The repository goes back too, because the pull
+# already happened: otherwise the next deploy would see "no new changes" and the new code would never start.
+rollback() {
+    warn "Rolling back packages to the previous set..."
+    pip install -r "$PREV_FILE" --quiet || warn "Package rollback failed, check the virtualenv by hand."
+    warn "Reverting the repository to $LOCAL so the next deploy retries from the same point..."
+    git reset --hard "$LOCAL" --quiet || warn "Could not revert the repository, check it by hand."
+    error "$1 The service was NOT restarted and keeps running the previous version."
+}
+
 if [ "$PACKAGES_CHANGED" = true ]; then
     info "Saving the current package set (rollback point)..."
     pip freeze > "$PREV_FILE"
+    # Conflicts that already exist: they must not make every deploy fail and roll back.
+    CHECK_BEFORE=$(pip check 2>&1 || true)
 
     info "Installing dependencies..."
-    pip install --upgrade pip --quiet
-    pip install --upgrade -r "$REQUIREMENTS"
+    pip install --upgrade pip --quiet || warn "Could not upgrade pip itself, continuing."
+    if ! pip install --upgrade -r "$REQUIREMENTS"; then
+        rollback "pip install failed."
+    fi
 
     # Verify before touching the running service.
-    if ! pip check || ! python -c "from app.main import socket_app" 2>/dev/null; then
-        warn "Verification failed (pip check or app import). Rolling back packages..."
-        pip install -r "$PREV_FILE" --quiet || true
-        error "Dependencies rolled back to the previous set. The service was NOT restarted. Check requirements.txt."
+    CHECK_AFTER=$(pip check 2>&1 || true)
+    NEW_ISSUES=$(grep -vxFf <(printf '%s\n' "$CHECK_BEFORE") <(printf '%s\n' "$CHECK_AFTER") | grep -v 'No broken requirements' || true)
+    if [ -n "$NEW_ISSUES" ]; then
+        echo "$NEW_ISSUES" | sed 's/^/    /'
+        rollback "The upgrade introduced new dependency conflicts."
+    fi
+    if ! python -c "from app.main import socket_app" 2>/dev/null; then
+        rollback "The app no longer imports after the upgrade."
     fi
 
     sha256sum "$REQUIREMENTS" > "$HASH_FILE"

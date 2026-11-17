@@ -6,6 +6,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 import aiosqlite
 
 from app.core.auth import decode_token
+from app.core.bans import is_banned_agent
 from app.database import get_db
 
 _bearer = HTTPBearer(auto_error=False)
@@ -19,10 +20,7 @@ async def get_current_token(
     return decode_token(credentials.credentials)
 
 
-async def get_scoped_project(
-    token_payload: dict = Depends(get_current_token),
-    db: aiosqlite.Connection = Depends(get_db),
-) -> dict:
+async def _resolve_scope(token_payload: dict, db: aiosqlite.Connection) -> dict:
     user_id: str = token_payload.get("sub", "")
     project_id: str = token_payload.get("project_id", "")
     role: str = token_payload.get("role", "")
@@ -46,6 +44,28 @@ async def get_scoped_project(
         raise HTTPException(status_code=403, detail="FORBIDDEN")
 
     return {"project": dict(project_row), "user_id": user_id, "role": role}
+
+
+async def get_scoped_project(
+    token_payload: dict = Depends(get_current_token),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict:
+    """Guarda comun de REST: proyecto y usuario activos. Un agente bloqueado no puede hacer nada (403 USER_BANNED)."""
+    scoped = await _resolve_scope(token_payload, db)
+    if await is_banned_agent(db, scoped["project"]["id"], scoped["user_id"], scoped["role"]):
+        raise HTTPException(status_code=403, detail="USER_BANNED")
+    return scoped
+
+
+async def get_scoped_project_even_if_banned(
+    token_payload: dict = Depends(get_current_token),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict:
+    """
+    Igual que get_scoped_project pero sin bloquear a un agente bloqueado. Solo para verificar la sesion (/auth/me): si
+    esa llamada fallara con 403 el cliente cerraria la sesion en vez de mostrarle que su cuenta esta bloqueada.
+    """
+    return await _resolve_scope(token_payload, db)
 
 
 def require_role(*roles: str):

@@ -20,7 +20,10 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel
 from sqlite3 import IntegrityError
 
-from app.core.bans import BAN_SELECT_SQL, MAX_BAN_DAYS, MAX_REASON_LENGTH, ban_history, ban_user, clean_reason, unban_user
+from app.core.bans import (
+    BAN_SELECT_SQL, MAX_BAN_DAYS, MAX_REASON_LENGTH, PROMOTION_REASON, ban_history, ban_target, clean_reason,
+    unban_target,
+)
 from app.core.guards import get_scoped_project
 from app.core.auth import hash_password
 from app.core.errors import error_response
@@ -28,6 +31,7 @@ from app.core.notifications import emit_ban_state
 from app.core.utils import now_iso
 from app.database import get_db
 from app.services.email import send_user_welcome
+from app.sockets.connections import evict_from_rooms
 from app.sockets.server import sio
 
 logger = logging.getLogger("suportum")
@@ -42,7 +46,14 @@ _USER_FIELDS = (
 )
 
 
-def _row_to_user(row: aiosqlite.Row) -> dict:
+def _row_to_user(row: aiosqlite.Row, viewer_role: str) -> dict:
+    """
+    Usuario publico. El detalle del bloqueo (motivo, quien lo aplico, cuando y cuantas veces) es solo para admin:
+    un agente que lista usuarios o el propio bloqueado que consulta su perfil reciben esos campos en None. Que esta
+    bloqueado y hasta cuando (`banned`, `banned_until`) lo puede ver cualquiera que pueda ver el usuario.
+    """
+    is_admin = viewer_role == "admin"
+    banned = bool(row["is_banned"])
     return {
         "id":         row["id"],
         "project_id": row["project_id"],
@@ -52,14 +63,14 @@ def _row_to_user(row: aiosqlite.Row) -> dict:
         "is_active":  bool(row["is_active"]),
         "created_at": row["created_at"],
         "updated_at": row["updated_at"],
-        # Bloqueo (/ban): solo se informa el detalle mientras esta vigente
-        "banned":     bool(row["is_banned"]),
-        "banned_until":       row["banned_until"] if row["is_banned"] else None,
-        "banned_at":          row["banned_at"] if row["is_banned"] else None,
-        "banned_by_username": row["banned_by_username"] if row["is_banned"] else None,
-        "banned_reason":      row["banned_reason"] if row["is_banned"] else None,
+        # Bloqueo (/ban): el detalle solo se informa mientras esta vigente y solo al admin
+        "banned":     banned,
+        "banned_until":       row["banned_until"] if banned else None,
+        "banned_at":          row["banned_at"] if banned and is_admin else None,
+        "banned_by_username": row["banned_by_username"] if banned and is_admin else None,
+        "banned_reason":      row["banned_reason"] if banned and is_admin else None,
         # Veces que se la ha bloqueado (aunque ya no lo este): la interfaz ofrece el historial si es mayor a 0
-        "ban_count":  row["ban_count"],
+        "ban_count":  row["ban_count"] if is_admin else None,
     }
 
 
@@ -104,7 +115,7 @@ async def list_users(
     ) as cursor:
         rows = await cursor.fetchall()
 
-    users: List[dict] = [_row_to_user(row) for row in rows]
+    users: List[dict] = [_row_to_user(row, role) for row in rows]
     return {"users": users}
 
 
@@ -135,7 +146,7 @@ async def get_user(
     if row is None:
         return error_response("USER_NOT_FOUND", 404)
 
-    return {"user": _row_to_user(row)}
+    return {"user": _row_to_user(row, role)}
 
 
 # ---------------------------------------------------------------------------
@@ -192,7 +203,7 @@ async def create_user(
     if row is None:
         return error_response("INTERNAL_ERROR", 500)
 
-    created_user = _row_to_user(row)
+    created_user = _row_to_user(row, role)
 
     # Envía correo de bienvenida con credenciales — fire-and-forget, nunca bloquea la respuesta
     asyncio.create_task(
@@ -303,6 +314,19 @@ async def patch_user(
             return error_response("USERNAME_TAKEN", 409)
         return error_response("EMAIL_TAKEN", 409)
 
+    # Quien pasa a admin deja de estar bloqueado: un admin no se puede bloquear, y ascenderlo con el bloqueo puesto lo
+    # dejaria sin poder escribir ni ejecutar /unban sobre si mismo. Queda en el historial como un desbloqueo.
+    if body.role == "admin" and target_row["role"] != "admin":
+        lifted = await unban_target(
+            db, project_id, current_user_id,
+            (user_id, target_row["username"], "admin", target_row["email"]),
+            "users_screen", PROMOTION_REASON,
+        )
+        if lifted.ok:
+            namespace = await _project_namespace(db, project_id)
+            if namespace:
+                await emit_ban_state(sio, namespace, False, None, room="user:" + user_id)
+
     async with db.execute(
         "SELECT " + _USER_FIELDS + " FROM users WHERE id = ? AND project_id = ?",
         (user_id, project_id),
@@ -312,7 +336,7 @@ async def patch_user(
     if updated_row is None:
         return error_response("INTERNAL_ERROR", 500)
 
-    return {"user": _row_to_user(updated_row)}
+    return {"user": _row_to_user(updated_row, role)}
 
 
 # ---------------------------------------------------------------------------
@@ -403,18 +427,25 @@ async def ban_user_endpoint(
     if target is None:
         return error_response("USER_NOT_FOUND", 404)
 
-    # Misma logica que /ban: un admin no puede bloquear a otro admin.
-    outcome = await ban_user(db, project_id, scoped["user_id"], target["username"], body.days, "users_screen", reason)
+    # Misma logica que /ban (un admin no puede bloquear a otro admin), pero sobre esta cuenta exacta: ya se conoce
+    # el id, asi no se resuelve por nombre (que puede ser ambiguo entre "Ana" y "ana").
+    outcome = await ban_target(
+        db, project_id, scoped["user_id"], (target["id"], target["username"], target["role"], target["email"]),
+        body.days, "users_screen", reason,
+    )
     if not outcome.ok:
         return error_response(outcome.code, 403 if outcome.code == "CANNOT_BAN_ADMIN" else 404)
 
     namespace = await _project_namespace(db, project_id)
     if namespace:
         await emit_ban_state(sio, namespace, True, outcome.until, room="user:" + user_id)
+        # Un agente bloqueado no puede hacer nada: deja de recibir mensajes de sus salas al instante
+        if outcome.role == "agent":
+            await evict_from_rooms(sio, namespace, user_id)
     logger.info("ban admin=%s project=%s user=%s until=%s", scoped["user_id"], project_id, user_id, outcome.until or "permanent")
 
     updated = await _fetch_public_user(db, project_id, user_id)
-    return {"user": _row_to_user(updated)} if updated else error_response("USER_NOT_FOUND", 404)
+    return {"user": _row_to_user(updated, "admin")} if updated else error_response("USER_NOT_FOUND", 404)
 
 
 @router.delete("/{user_id}/ban")
@@ -431,7 +462,10 @@ async def unban_user_endpoint(
     if target is None:
         return error_response("USER_NOT_FOUND", 404)
 
-    outcome = await unban_user(db, project_id, scoped["user_id"], target["username"], "users_screen")
+    outcome = await unban_target(
+        db, project_id, scoped["user_id"], (target["id"], target["username"], target["role"], target["email"]),
+        "users_screen",
+    )
     if not outcome.ok:
         return error_response(outcome.code, 409 if outcome.code == "NOT_BANNED" else 404)
 
@@ -441,7 +475,7 @@ async def unban_user_endpoint(
     logger.info("unban admin=%s project=%s user=%s", scoped["user_id"], project_id, user_id)
 
     updated = await _fetch_public_user(db, project_id, user_id)
-    return {"user": _row_to_user(updated)} if updated else error_response("USER_NOT_FOUND", 404)
+    return {"user": _row_to_user(updated, "admin")} if updated else error_response("USER_NOT_FOUND", 404)
 
 
 @router.get("/{user_id}/bans")

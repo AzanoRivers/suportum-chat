@@ -77,7 +77,10 @@ async def db():
     conn = await aiosqlite.connect(":memory:")
     await conn.executescript(
         """
-        CREATE TABLE users (id TEXT PRIMARY KEY, project_id TEXT, username TEXT, role TEXT);
+        CREATE TABLE users (
+            id TEXT PRIMARY KEY, project_id TEXT, username TEXT, role TEXT,
+            banned INTEGER NOT NULL DEFAULT 0, banned_until TEXT DEFAULT NULL
+        );
         CREATE TABLE messages (
             id TEXT PRIMARY KEY, project_id TEXT, room_id TEXT, sender_id TEXT,
             content TEXT, content_type TEXT,
@@ -88,8 +91,8 @@ async def db():
             id TEXT PRIMARY KEY, message_id TEXT, url TEXT,
             width INTEGER, height INTEGER, size_bytes INTEGER
         );
-        INSERT INTO users VALUES ('admin-1', 'p1', 'boss', 'admin');
-        INSERT INTO users VALUES ('client-1', 'p1', 'ana', 'client');
+        INSERT INTO users (id, project_id, username, role) VALUES ('admin-1', 'p1', 'boss', 'admin');
+        INSERT INTO users (id, project_id, username, role) VALUES ('client-1', 'p1', 'ana', 'client');
         """
     )
     yield conn

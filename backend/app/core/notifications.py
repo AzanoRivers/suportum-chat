@@ -8,7 +8,8 @@ el cliente solo lo usa para sonar y marcar la barra.
 
 Destinatarios:
 - `direct:{a}:{b}`: el otro participante.
-- `ticket:{id}`: el dueno del chat, cuando escribe alguien distinto a el (staff).
+- `ticket:{id}`: el dueno del chat, cuando escribe alguien distinto a el (staff). Si escribe el propio dueno,
+  el staff conectado (admin y agentes activos, sin los agentes bloqueados) salvo el remitente.
 - `general`: todos los usuarios conectados del proyecto salvo el remitente. No se puede confiar en
   `message:new`: el cliente sale de la sala `general` al cerrar el chat y solo conserva su sala personal.
 """
@@ -17,6 +18,7 @@ from typing import Optional
 
 import aiosqlite
 
+from app.core.bans import is_banned_agent
 from app.core.tickets import TICKET_ROOM_PREFIX
 from app.sockets.connections import connected_user_ids
 
@@ -50,8 +52,29 @@ async def notification_targets(
         owner: Optional[str] = row[0] if row else None
         if owner and owner != sender_id:
             return [owner]
+        if owner:
+            return await _connected_staff(db, project_id, namespace, sender_id)
 
     return []
+
+
+async def _connected_staff(db: aiosqlite.Connection, project_id: str, namespace: str, sender_id: str) -> list:
+    """Staff conectado que debe enterarse de un mensaje del cliente. Un agente bloqueado no recibe nada."""
+    ids = [uid for uid in connected_user_ids(namespace) if uid != sender_id]
+    if not ids:
+        return []
+    try:
+        marks = ",".join("?" for _ in ids)
+        async with db.execute(
+            "SELECT id, role FROM users WHERE project_id = ? AND is_active = 1"
+            " AND role IN ('agent', 'admin') AND id IN (" + marks + ")",
+            [project_id] + ids,
+        ) as cur:
+            rows = await cur.fetchall()
+        return [r[0] for r in rows if not await is_banned_agent(db, project_id, r[0], r[1])]
+    except Exception:
+        logger.exception("Error resolving connected staff for %s", project_id)
+        return []
 
 
 async def emit_ban_state(

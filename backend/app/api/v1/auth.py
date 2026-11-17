@@ -12,7 +12,7 @@ from app.core.auth import (
     hash_password,
     verify_password,
 )
-from app.core.guards import get_scoped_project
+from app.core.guards import get_scoped_project_even_if_banned
 from app.core.rate_limit import check_rate_limit, is_rate_limited, record_attempt
 from app.database import get_db
 from app.models.auth import LoginRequest, LoginResponse, MeResponse, RegisterRequest
@@ -204,7 +204,8 @@ async def logout(response: Response) -> None:
 
 @router.get("/me", response_model=MeResponse)
 async def me(
-    scoped: dict = Depends(get_scoped_project),
+    # Verificar la sesion no se bloquea a un agente bloqueado: debe poder ver el aviso de su bloqueo
+    scoped: dict = Depends(get_scoped_project_even_if_banned),
     db: aiosqlite.Connection = Depends(get_db),
 ) -> MeResponse:
     user_id: str = scoped["user_id"]

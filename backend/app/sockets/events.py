@@ -22,7 +22,9 @@ HISTORY_LOAD_MORE_RATE_WINDOW = 60
 from app.sockets.server import sio
 from app.core.auth import decode_token
 from app.core.project import get_project_by_api_key
-from app.core.bans import MAX_REASON_LENGTH, active_ban, ban_user, clean_reason, unban_user
+from app.core.bans import (
+    MAX_REASON_LENGTH, active_ban, ban_user, clean_reason, get_user_by_id, is_active_admin, is_banned_agent, unban_user,
+)
 from app.core.chat_commands import (
     parse_ban_args, parse_delay, parse_unban_args, resolve_command, simulated_identity,
 )
@@ -40,6 +42,7 @@ from app.core.rate_limit import check_rate_limit
 from app.config import settings
 from app.database import get_db
 from app.sockets.rooms import validate_room_access
+from app.sockets.connections import evict_from_rooms
 
 logger = logging.getLogger("suportum")
 
@@ -94,6 +97,10 @@ async def on_connect(namespace: str, sid: str, environ: dict, auth: Optional[dic
     user_id: str = payload.get("sub", "")
     role: str = payload.get("role", "client")
 
+    # Un agente bloqueado no puede hacer absolutamente nada: no se le une a la sala general. Sigue conectado y por su
+    # sala personal le llega su estado de bloqueo (user:ban) para mostrarle el aviso.
+    banned_agent = await is_banned_agent(db, project["id"], user_id, role)
+
     await sio.save_session(
         sid,
         {
@@ -101,7 +108,7 @@ async def on_connect(namespace: str, sid: str, environ: dict, auth: Optional[dic
             "project_id": project["id"],
             "role": role,
             "namespace": namespace,
-            "rooms": ["general"],
+            "rooms": [] if banned_agent else ["general"],
         },
         namespace=namespace,
     )
@@ -111,7 +118,8 @@ async def on_connect(namespace: str, sid: str, environ: dict, auth: Optional[dic
         _connected[namespace] = {}
     _connected[namespace][user_id] = sid
 
-    await sio.enter_room(sid, "general", namespace=namespace)
+    if not banned_agent:
+        await sio.enter_room(sid, "general", namespace=namespace)
     # Sala personal: recibe ticket:updated de sus chats de Soporte aunque no este en la sala del chat.
     await sio.enter_room(sid, "user:" + user_id, namespace=namespace)
 
@@ -194,6 +202,11 @@ async def on_room_join(namespace: str, sid: str, data: dict) -> None:
 
     db = await get_db()
 
+    # Un agente bloqueado no puede hacer absolutamente nada, tampoco leer salas ni historial.
+    if await is_banned_agent(db, project_id, user_id, role):
+        await _emit_error(sid, "USER_BANNED", namespace)
+        return
+
     has_access = await validate_room_access(project_id, user_id, role, room_id, db)
     if not has_access:
         await _emit_error(sid, "FORBIDDEN_ROOM", namespace)
@@ -257,6 +270,11 @@ async def on_message_load_more(namespace: str, sid: str, data: dict) -> None:
         return
 
     db = await get_db()
+
+    # Un agente bloqueado no puede hacer absolutamente nada, tampoco leer salas ni historial.
+    if await is_banned_agent(db, project_id, user_id, role):
+        await _emit_error(sid, "USER_BANNED", namespace)
+        return
 
     has_access = await validate_room_access(project_id, user_id, role, room_id, db)
     if not has_access:
@@ -425,7 +443,12 @@ async def _run_action_command(
 async def _run_moderation_command(
     sid: str, namespace: str, db, project_id: str, actor_id: str, name: str, argument: str,
 ) -> None:
-    """/ban <usuario> [dias] y /unban <usuario>. El rol admin ya fue validado por resolve_command."""
+    """/ban <usuario> [dias] <motivo> y /unban <usuario>."""
+    # resolve_command valido el rol con el que el socket se conecto. Para moderar se vuelve a leer de la base: un
+    # admin degradado o desactivado despues de conectarse pierde el poder al instante, no al reconectar.
+    if not await is_active_admin(db, project_id, actor_id):
+        await _emit_command_result(sid, namespace, name, False, code="FORBIDDEN")
+        return
     if name == "ban":
         parsed = parse_ban_args(argument)
         if parsed is None:
@@ -445,6 +468,9 @@ async def _run_moderation_command(
             return
         # Si esta conectado, su cliente bloquea el campo de texto al instante.
         await emit_ban_state(sio, namespace, True, outcome.until, room="user:" + outcome.user_id)
+        # Un agente bloqueado no puede hacer nada: deja de recibir mensajes de sus salas al instante
+        if outcome.role == "agent":
+            await evict_from_rooms(sio, namespace, outcome.user_id)
         await _emit_command_result(sid, namespace, name, True, user=outcome.username, until=outcome.until)
         logger.info(
             "ban admin=%s project=%s user=%s until=%s", actor_id, project_id, outcome.user_id, outcome.until or "permanent",
@@ -475,7 +501,8 @@ async def on_ban_state(namespace: str, sid: str, data: Optional[dict] = None) ->
     if not session:
         return
     db = await get_db()
-    state = await active_ban(db, session["project_id"], session["user_id"])
+    # Solo informa: ante un fallo de lectura no se le dice a nadie que esta bloqueado
+    state = await active_ban(db, session["project_id"], session["user_id"], fail_closed=False)
     await emit_ban_state(sio, namespace, state is not None, state.until if state else None, sid=sid)
 
 
@@ -625,6 +652,12 @@ async def on_direct_open(namespace: str, sid: str, data: dict) -> None:
         await _emit_error(sid, "FORBIDDEN", namespace)
         return
 
+    # Un agente bloqueado no puede abrir chats directos
+    db = await get_db()
+    if await is_banned_agent(db, session["project_id"], session["user_id"], role):
+        await _emit_error(sid, "USER_BANNED", namespace)
+        return
+
     if not isinstance(data, dict):
         await _emit_error(sid, "VALIDATION_ERROR", namespace)
         return
@@ -651,7 +684,10 @@ async def on_direct_open(namespace: str, sid: str, data: dict) -> None:
 
     # Unir al target si esta conectado en este namespace
     target_sid: Optional[str] = _connected.get(namespace, {}).get(target_user_id)
-    if target_sid and target_sid != sid:
+    # ...salvo que sea un agente bloqueado: tampoco se le mete en salas nuevas
+    target = await get_user_by_id(db, session["project_id"], target_user_id)
+    target_banned = bool(target) and await is_banned_agent(db, session["project_id"], target_user_id, target[2])
+    if target_sid and target_sid != sid and not target_banned:
         await sio.enter_room(target_sid, room_id, namespace=namespace)
         try:
             target_session = await sio.get_session(target_sid, namespace=namespace)

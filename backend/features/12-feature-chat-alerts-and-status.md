@@ -143,6 +143,22 @@ Esa es toda la restriccion.
   lo exige, asi que ningun camino bloquea sin motivo. El motivo no se publica en el chat ni se le muestra al bloqueado.
 - **Usuario:** nombre de usuario o correo, sin distinguir mayusculas. Los nombres de usuario no llevan espacios.
 - **Un admin no puede bloquear a otro admin**, ni a si mismo (`CANNOT_BAN_ADMIN`). Si se puede bloquear a un agente.
+- **Ascender a admin levanta el bloqueo.** Un admin no se puede bloquear, y ascender a alguien con el bloqueo puesto lo dejaria sin poder
+  escribir ni ejecutar `/unban` sobre si mismo. `PATCH /users/{id}` con `role: "admin"` sobre alguien que no lo era y tiene un bloqueo
+  VIGENTE lo desbloquea (`unban_target`): queda en el historial como un `unban` a nombre de quien ascendio, con `source: users_screen` y
+  `reason: "promoted_to_admin"` (un codigo, la interfaz lo traduce), y se le avisa en vivo (`user:ban`). Sin bloqueo vigente (libre o ya
+  vencido) no deja rastro. Otros cambios de rol (por ejemplo a agente) no levantan nada.
+- **Un AGENTE bloqueado no puede hacer absolutamente nada** (un cliente bloqueado solo pierde la escritura y sigue leyendo). Sus
+  privilegios de staff quedan suspendidos, y no solo la escritura:
+  - **REST:** la guarda comun `get_scoped_project` (`app/core/guards.py`) responde 403 `USER_BANNED` a un agente bloqueado en CUALQUIER
+    endpoint (tickets, pedidos, usuarios, historial...), usando el rol del token (`is_banned_agent`). Con el bloqueo vencido o levantado
+    recupera el acceso. Excepcion: `GET /auth/me` usa `get_scoped_project_even_if_banned`, porque el cliente verifica la sesion con esa
+    llamada y ante un 403 la cerraria en vez de mostrarle que su cuenta esta bloqueada.
+  - **Sockets:** `room:join`, `message:load_more` y `direct:open` responden `USER_BANNED` (y `direct:open` tampoco mete a un agente bloqueado
+    en una sala nueva si es el destinatario). Al conectar no se le une a la sala `general` (sigue conectado y por su sala personal le llega
+    su estado de bloqueo). `ban:state` sigue funcionando para que se entere.
+  - **Al bloquearlo** (comando o pantalla Usuarios) se le saca al instante de todas sus salas salvo la personal
+    (`evict_from_rooms` en `app/sockets/connections.py`), sin esperar a que se desconecte.
 - **Estado actual:** `migrations/005_user_bans.sql` agrega a `users` las columnas `banned`, `banned_until` (NULL con `banned = 1` es
   permanente), `banned_at` y `banned_by`. Un bloqueo vencido se trata como inexistente sin limpiarlo. Volver a banear reemplaza el plazo.
 - **Una sola funcion decide:** `active_ban(db, project_id, user_id)` en `app/core/bans.py`. La usan:
@@ -153,7 +169,8 @@ Esa es toda la restriccion.
   Si no se puede leer el estado (error de BD) no se bloquea a nadie por error; el envio fallaria igual.
 - **Comandos de accion:** como `/changestatus`, no publican mensaje y responden por `command:result` solo a quien los ejecuto:
   `{ command, ok: true, user, until? }` o `{ ok: false, code, user? }` con `USER_NOT_FOUND`, `CANNOT_BAN_ADMIN`, `NOT_BANNED` (solo
-  `/unban`), `REASON_REQUIRED`, `REASON_TOO_LONG` e `INVALID_ARGS` (falta el usuario, o los dias no son un entero de 1 a `MAX_BAN_DAYS`).
+  `/unban`), `REASON_REQUIRED`, `REASON_TOO_LONG`, `AMBIGUOUS_USER`, `FORBIDDEN` (el rol releido de la base ya no es admin) e `INVALID_ARGS` (falta
+  el usuario, o los dias no son un entero de 1 a `MAX_BAN_DAYS`).
 - **`/ban` y `/unban` sin argumento** se resuelven igual (`ChatCommand.argument_optional`) para responder el error de uso en vez de
   publicar un "/ban" a medias en el chat. Un no admin que escriba `/ban x` envia ese texto literal.
 - **En vivo:** al bloquear o desbloquear se emite `user:ban { banned, until }` a la sala personal `user:{id}` del afectado, para que su
@@ -165,7 +182,9 @@ Esa es toda la restriccion.
     `USER_NOT_FOUND`, 409 `NOT_BANNED` al desbloquear a quien no esta bloqueado, 400 `VALIDATION_ERROR` con dias fuera de rango,
     400 `REASON_REQUIRED` y 400 `REASON_TOO_LONG`. Emiten `user:ban` igual que el comando.
   - Responden `{ user }`. `GET /users` y los demas endpoints de usuarios incluyen `banned`, `banned_until`, `banned_at`,
-    `banned_by_username`, `banned_reason` (el del bloqueo vigente) y `ban_count` (veces que se la ha bloqueado, aunque hoy este libre).
+    `banned_by_username`, `banned_reason` (el del bloqueo vigente) y `ban_count` (veces que se la ha bloqueado, aunque hoy este libre). **Solo el admin recibe el detalle** (`banned_at`,
+    `banned_by_username`, `banned_reason`, `ban_count`): para un agente que lista usuarios o para el propio bloqueado esos campos llegan en
+    `null`. `banned` y `banned_until` los ve cualquiera que pueda ver al usuario.
     `banned` ya aplica el vencimiento (`BAN_SELECT_SQL`): un bloqueo vencido sale como libre y sin detalle.
   - `GET /users/{id}/bans`: historial de la persona, del mas reciente al mas antiguo (maximo 200 eventos):
     `{ bans: [{ action, until, username, actor_username, source, created_at, reason }] }`.
@@ -188,7 +207,26 @@ Esa es toda la restriccion.
   usuarios con y sin vencimiento, que un bloqueado no aparezca escribiendo, historial: eventos, intentos rechazados sin rastro,
   sobrevive a cambio de correo y a la desaparicion de la cuenta, aislamiento por proyecto, `ban_count`) y `tests/test_chat_commands.py`
   (`resolve_command`, `parse_ban_args`, `parse_unban_args`). Ademas se verifico contra el esquema real: las siete migraciones corren dos
-  veces seguidas sin error, tambien partiendo de una base con la 006 aplicada sin `reason` y la consulta de usuarios con los campos de bloqueo funciona. Suite completa: 135 pasan.
+  veces seguidas sin error, tambien partiendo de una base con la 006 aplicada sin `reason` y la consulta de usuarios con los campos de bloqueo funciona. Tras la revision del reviewer se agregaron pruebas del detalle solo para admin (agente y propio bloqueado), de la ambiguedad
+  (incluido el bloqueo por id con nombres parecidos), del fallo cerrado y de que `ban:state` no acuse por un fallo de lectura, del rol
+  releido (degradado, desactivado y restituido), del aislamiento por proyecto del aviso al chat general, de las migraciones sobre una
+  base existente (`tests/test_migrations.py`) y del flujo de `deploy.sh` (`tests/test_deploy_script.py`). Para el agente bloqueado y el ascenso a admin: `tests/test_banned_agent.py` (la guarda REAL de REST con un agente bloqueado, libre, con el
+  bloqueo vencido, cliente bloqueado y admin; `/auth/me` sin bloquear; sockets; conexion sin la sala general; expulsion de salas) y, en
+  `tests/test_support_chats.py`, el ascenso a admin con y sin bloqueo vigente y la expulsion al bloquear a un agente. Suite completa: 165 pasan.
+- **Resolver a la persona (`resolve_user`):** nombre de usuario o correo, sin distinguir mayusculas. La unicidad de `users` si distingue
+  mayusculas ("Ana" y "ana" pueden coexistir) y un nombre puede coincidir con el correo de otro. Con mas de una coincidencia solo se acepta
+  la que sea IGUAL a lo escrito (con sus mayusculas); si no, `AMBIGUOUS_USER` y no se bloquea a nadie. Los endpoints REST ya conocen el
+  id: bloquean a esa cuenta exacta (`ban_target`, `unban_target`) sin pasar por el nombre.
+- **Falla cerrado:** si `active_ban` no puede leer el estado (por ejemplo la base esta bloqueada un instante) reintenta una vez y luego
+  responde "bloqueado": un envio que no se puede verificar no pasa. Lo que solo informa (`ban:state`, el chequeo de `/unban`) pasa
+  `fail_closed=False` y no acusa a nadie por un fallo de lectura.
+- **Rol releido al moderar:** el rol de un socket se fija al conectar. `/ban` y `/unban` vuelven a leerlo de la base
+  (`is_active_admin`): un admin degradado o desactivado despues de conectarse recibe `FORBIDDEN` al instante, no al reconectar.
+- **`deploy.sh`:** si `pip install --upgrade` falla, si el upgrade introduce conflictos de dependencias NUEVOS (se compara `pip check` con
+  el de antes, asi uno que ya existia no bloquea todos los despliegues) o si la app deja de importar, revierte los paquetes **y el
+  repositorio** al commit anterior y no reinicia el servicio. Revertir el repositorio es necesario: el `git pull` ya ocurrio y, sin eso,
+  el siguiente despliegue vera "nada que actualizar" y el codigo nuevo no arrancaria nunca. El rollback reinstala las versiones previas;
+  los paquetes recien agregados quedan instalados (inofensivo). Probado con un entorno simulado (`tests/test_deploy_script.py`).
 - **Despliegue:** las migraciones corren solas al arrancar el servicio (`run_migrations`).
 
 ## 10. Deuda detectada (no resuelta aqui)
@@ -198,5 +236,7 @@ Esa es toda la restriccion.
 - Moderacion: el historial no se purga nunca (solo cae con el proyecto) ni se puede borrar un evento. Si hiciera falta una retencion
   con limite de tiempo, habria que agregarla (hoy guarda correos mas alla de la vida de la cuenta).
 - Moderacion: el motivo es solo para el admin; al bloqueado no se le muestra.
+- Moderacion: el rol de la guarda de REST es el del token (como en el resto del backend): un agente degradado a cliente conserva su
+  token de agente hasta que expire o se renueve.
 - Pendiente de b10: `app/core/cleanup.py` busca adjuntos en `uploads/chat/<sala>` pero se guardan en
   `uploads/<proyecto>/chat/<sala>`.

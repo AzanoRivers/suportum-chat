@@ -46,7 +46,10 @@ async def client(tmp_path, monkeypatch):
     await conn.executescript(
         """
         CREATE TABLE projects (id TEXT PRIMARY KEY, api_key TEXT);
-        CREATE TABLE users (id TEXT PRIMARY KEY, project_id TEXT, username TEXT, role TEXT);
+        CREATE TABLE users (
+            id TEXT PRIMARY KEY, project_id TEXT, username TEXT, role TEXT,
+            banned INTEGER NOT NULL DEFAULT 0, banned_until TEXT DEFAULT NULL
+        );
         CREATE TABLE messages (
             id TEXT PRIMARY KEY, project_id TEXT, room_id TEXT, sender_id TEXT,
             content TEXT, content_type TEXT,
@@ -58,8 +61,8 @@ async def client(tmp_path, monkeypatch):
             width INTEGER, height INTEGER, url TEXT
         );
         INSERT INTO projects VALUES ('p1', 'key123');
-        INSERT INTO users VALUES ('u1', 'p1', 'ana', 'client');
-        INSERT INTO users VALUES ('u3', 'p1', 'eve', 'client');
+        INSERT INTO users (id, project_id, username, role) VALUES ('u1', 'p1', 'ana', 'client');
+        INSERT INTO users (id, project_id, username, role) VALUES ('u3', 'p1', 'eve', 'client');
         """
     )
 
