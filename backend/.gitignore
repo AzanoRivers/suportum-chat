@@ -11,3 +11,5 @@ uploads/
 dist/
 *.egg-info/
 .pytest_cache/
+.requirements.hash
+.requirements.prev
