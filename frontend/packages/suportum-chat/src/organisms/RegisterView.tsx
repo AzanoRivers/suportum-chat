@@ -10,6 +10,7 @@ import { ProjectLogo } from '../atoms/ProjectLogo'
 import { useAuthStore } from '../store/authStore'
 import { useProjectBrandingPublic } from '../hooks/useProjectBrandingPublic'
 import { requestAuthAnimation } from '../lib/authAnimation'
+import { retryOnNetworkError } from '../lib/retry'
 import { useI18n, type Locale } from '../i18n'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -62,12 +63,9 @@ export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewPr
     return true
   }
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault()
-    setFeedback(null)
-    if (!validate()) return
-
-    setIsLoading(true)
+  // Un intento de registro. 'network' = el servidor no respondio (sin red, caido, tiempo agotado);
+  // 'done' = respondio: cuenta creada, o el error ya quedo en pantalla.
+  const attemptRegister = async (): Promise<'done' | 'network'> => {
     try {
       const res = await fetch(`${apiUrl}/api/v1/auth/register`, {
         method: 'POST',
@@ -86,7 +84,7 @@ export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewPr
 
       if (!res.ok) {
         setFeedback({ type: 'error', message: t(`errors.${data?.error?.code ?? 'INTERNAL_ERROR'}`) })
-        return
+        return 'done'
       }
 
       if (data.access_token && data.role && data.user_id && data.project_id) {
@@ -94,11 +92,40 @@ export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewPr
         setSession(data.access_token, data.role, data.user_id, data.project_id)
         setVerified()
       }
+      return 'done'
     } catch {
-      setFeedback({ type: 'error', message: t('errors.NETWORK_ERROR') })
-    } finally {
-      setIsLoading(false)
+      return 'network'
     }
+  }
+
+  // Sin red no hay nada que corregir en el formulario: el aviso lleva un boton que reintenta con los mismos datos.
+  const networkFeedback = (): Feedback => ({
+    type: 'error',
+    message: t('errors.NETWORK_ERROR'),
+    action: { label: t('common.retry'), onClick: retryRegister },
+  })
+
+  const submit = async () => {
+    setFeedback(null)
+    if (!validate()) return
+
+    setIsLoading(true)
+    const outcome = await attemptRegister()
+    if (outcome === 'network') setFeedback(networkFeedback())
+    setIsLoading(false)
+  }
+
+  // Hasta 3 intentos en 3 s, con el aviso visible y su loader. Ver LoginView.
+  const retryRegister = async () => {
+    setIsLoading(true)
+    const outcome = await retryOnNetworkError(attemptRegister, (o) => o === 'network')
+    if (outcome === 'network') setFeedback(networkFeedback())
+    setIsLoading(false)
+  }
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    void submit()
   }
 
   return (
@@ -147,7 +174,7 @@ export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewPr
               <ProjectLogo src={logoUrl} />
             </div>
 
-            <FeedbackBanner feedback={feedback} />
+            <FeedbackBanner feedback={feedback} reserve />
 
             <form
               noValidate

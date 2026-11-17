@@ -6,6 +6,8 @@ import { useNotificationStore } from '../store/notificationStore'
 import { useAutoRefreshOnMount } from '../hooks/useAutoRefreshOnMount'
 import { useSessionVerifier } from '../hooks/useSessionVerifier'
 import { useMessageAlert } from '../hooks/useMessageAlert'
+import { useBanState } from '../hooks/useBanState'
+import { useBanStore } from '../store/banStore'
 import { useSwipeDown } from '../hooks/useSwipeDown'
 import { ChatButton } from './ChatButton'
 import { WidgetShell } from './WidgetShell'
@@ -64,6 +66,7 @@ function SuportumChatInner({
   useAutoRefreshOnMount(apiUrl, Boolean(apiKey))
   useSessionVerifier(apiUrl)
   useMessageAlert(apiKey)
+  useBanState(apiKey)
   const hasNewMessages = useWidgetStore((s) => s.hasNewMessages)
 
   // Socket lifecycle: desconectar cuando se pierde el token o el apiKey,
@@ -72,6 +75,7 @@ function SuportumChatInner({
     if (!token || !apiKey) {
       disconnectSocket()
       useNotificationStore.getState().reset()
+      useBanStore.getState().reset()
     }
   }, [token, apiKey])
   useEffect(() => () => { disconnectSocket() }, [])

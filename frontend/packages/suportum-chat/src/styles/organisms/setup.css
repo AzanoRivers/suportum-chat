@@ -71,6 +71,15 @@
 .apikey-value--hidden { letter-spacing: 0.18em; user-select: none; }
 .apikey-value--shown  { letter-spacing: 0.04em; user-select: all; }
 .setup-copied { font-size: 0.75rem; color: var(--color-status-active); }
+.setup-api-error__retry {
+  display: inline-flex; align-items: center; justify-content: center; flex: none;
+  width: 30px; height: 30px; padding: 0; border-radius: 6px; cursor: pointer;
+  border: 1px solid rgba(255,90,122,0.45); background: rgba(255,90,122,0.12);
+  color: var(--color-status-cancelled);
+  transition: background-color 150ms ease-out;
+}
+.setup-api-error__retry:hover:not(:disabled) { background: rgba(255,90,122,0.26); }
+.setup-api-error__retry:disabled { opacity: 0.5; cursor: not-allowed; }
 .setup-api-error {
   border-radius: var(--radius-md); padding: 12px 16px;
   border: 1px solid rgba(255,90,122,0.28);

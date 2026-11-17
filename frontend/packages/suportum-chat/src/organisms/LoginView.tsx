@@ -5,10 +5,12 @@ import { Spinner } from '../atoms/Spinner'
 import { WindowControls } from '../atoms/WindowControls'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { FormField } from '../molecules/FormField'
+import { PasswordField } from '../molecules/PasswordField'
 import { ProjectLogo } from '../atoms/ProjectLogo'
 import { useAuthStore } from '../store/authStore'
 import { useProjectBrandingPublic } from '../hooks/useProjectBrandingPublic'
 import { requestAuthAnimation } from '../lib/authAnimation'
+import { retryOnNetworkError } from '../lib/retry'
 import { useI18n, type Locale } from '../i18n'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -48,12 +50,9 @@ export function LoginView({ apiUrl, apiKey, onRegister, onClose }: LoginViewProp
     return true
   }
 
-  const handleSubmit = async (e: FormEvent) => {
-    e.preventDefault()
-    setFeedback(null)
-    if (!validate()) return
-
-    setIsLoading(true)
+  // Un intento de inicio de sesion. 'network' = el servidor no respondio (sin red, caido, tiempo agotado);
+  // 'done' = respondio: sesion iniciada, o el error ya quedo en pantalla.
+  const attemptLogin = async (): Promise<'done' | 'network'> => {
     try {
       const res = await fetch(`${apiUrl}/api/v1/auth/login`, {
         method: 'POST',
@@ -72,18 +71,49 @@ export function LoginView({ apiUrl, apiKey, onRegister, onClose }: LoginViewProp
 
       if (!res.ok) {
         setFeedback({ type: 'error', message: t(`errors.${data?.error?.code ?? 'INTERNAL_ERROR'}`) })
-        return
+        return 'done'
       }
 
       if (data.access_token && data.role && data.user_id && data.project_id) {
         requestAuthAnimation()
         setSession(data.access_token, data.role, data.user_id, data.project_id)
       }
+      return 'done'
     } catch {
-      setFeedback({ type: 'error', message: t('errors.NETWORK_ERROR') })
-    } finally {
-      setIsLoading(false)
+      return 'network'
     }
+  }
+
+  // Sin red no hay nada que corregir en el formulario: el aviso lleva un boton que reintenta con los mismos datos.
+  const networkFeedback = (): Feedback => ({
+    type: 'error',
+    message: t('errors.NETWORK_ERROR'),
+    action: { label: t('common.retry'), onClick: retryLogin },
+  })
+
+  const submit = async () => {
+    setFeedback(null)
+    if (!validate()) return
+
+    setIsLoading(true)
+    const outcome = await attemptLogin()
+    if (outcome === 'network') setFeedback(networkFeedback())
+    setIsLoading(false)
+  }
+
+  // Hasta 3 intentos en 3 s. El aviso sigue visible con su loader mientras corre; si todos fallan vuelve a
+  // aparecer con el boton listo (aviso nuevo, asi el efecto de entrada se repite). Si el servidor responde algo
+  // (exito o error), attemptLogin ya dejo el resultado en pantalla.
+  const retryLogin = async () => {
+    setIsLoading(true)
+    const outcome = await retryOnNetworkError(attemptLogin, (o) => o === 'network')
+    if (outcome === 'network') setFeedback(networkFeedback())
+    setIsLoading(false)
+  }
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault()
+    void submit()
   }
 
   return (
@@ -136,7 +166,7 @@ export function LoginView({ apiUrl, apiKey, onRegister, onClose }: LoginViewProp
               {t('auth.brandSubtitle')}
             </p> */}
 
-            <FeedbackBanner feedback={feedback} />
+            <FeedbackBanner feedback={feedback} reserve />
 
             <form
               noValidate
@@ -154,14 +184,14 @@ export function LoginView({ apiUrl, apiKey, onRegister, onClose }: LoginViewProp
                 autoComplete="email"
               />
 
-              <FormField
-                label={t('auth.password')}
+              <PasswordField
                 id="login-password"
-                type="password"
+                label={t('auth.password')}
                 value={password}
-                onChange={(e) => { setPassword(e.target.value); clearFeedback() }}
+                onValueChange={(val) => { setPassword(val); clearFeedback() }}
                 placeholder={t('auth.passwordPlaceholder')}
                 disabled={isLoading}
+                withCopy={false}
                 autoComplete="current-password"
               />
 

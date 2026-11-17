@@ -7,6 +7,8 @@ import type { CreateChatResult } from '../hooks/useSupport'
 import { useSupportStore } from '../store/supportStore'
 import { isFinalStatus, type Ticket } from '../store/ticketStore'
 import { MessageInput } from '../molecules/MessageInput'
+import { ComposerNotice } from '../molecules/ComposerNotice'
+import { useBanNotice } from '../hooks/useBanState'
 import { TicketStatusBadge } from '../molecules/TicketStatusBadge'
 import { ChatPanel } from './ChatPanel'
 
@@ -41,6 +43,8 @@ function DraftChat({
 }: Pick<SupportChatProps, 'onCreate' | 'onCreated' | 'onBack'> & { title: string }) {
   const { t } = useI18n()
   useVirtualKeyboard()
+  // Crear un chat es enviar su primer mensaje: un usuario bloqueado (/ban) tampoco puede.
+  const banNotice = useBanNotice()
   const [isCreating, setIsCreating] = useState(false)
   // Codigo del error del servidor (SUPPORT_LIMIT_REACHED, UPLOAD_TOO_LARGE, ...) o null
   const [error, setError] = useState<string | null>(null)
@@ -89,12 +93,16 @@ function DraftChat({
             </div>
           </Collapse>
 
-          <MessageInput
-            onSend={(text) => createWithFirstMessage(text)}
-            onSendImage={(file, caption) => createWithFirstMessage(caption ?? '', file)}
-            onTyping={() => {}}
-            disabled={isCreating}
-          />
+          {banNotice ? (
+            <ComposerNotice text={banNotice} />
+          ) : (
+            <MessageInput
+              onSend={(text) => createWithFirstMessage(text)}
+              onSendImage={(file, caption) => createWithFirstMessage(caption ?? '', file)}
+              onTyping={() => {}}
+              disabled={isCreating}
+            />
+          )}
         </div>
       </div>
     </div>

@@ -6,13 +6,19 @@ import { useNotificationStore } from '../store/notificationStore'
 import { useSocket } from './useSocket'
 import { useSocketStatus } from './useSocketStatus'
 
-// Respuesta del servidor a un comando de accion (/changestatus), solo para quien lo ejecuto.
+// Respuesta del servidor a un comando de accion (/changestatus, /ban, /unban), solo para quien lo ejecuto.
 export interface CommandResult {
   command: string
   ok: boolean
   code?: string
   status?: string
   statuses?: string[]
+  /** Usuario al que se aplico (o intento aplicar) /ban o /unban. */
+  user?: string
+  /** Vencimiento del bloqueo (ISO), o null si es permanente. */
+  until?: string | null
+  /** Largo maximo del motivo, cuando el servidor lo rechaza por largo (REASON_TOO_LONG). */
+  max_length?: number
 }
 
 export function useChat(roomId: string, apiUrl: string, apiKey: string) {

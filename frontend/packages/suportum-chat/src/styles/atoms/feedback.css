@@ -1,8 +1,25 @@
-/* ── Espacio reservado (sin collapse cuando no hay mensaje) ─────── */
+/* ── Espacio del mensaje ───────────────────────────────────────────
+   Las medidas del texto viven aqui como variables: el banner y el espacio
+   reservado leen las mismas, asi nunca se desfasan. */
 .feedback-slot {
+  --feedback-font: 0.75rem;
+  --feedback-leading: 1.35;
+  --feedback-pad-y: 0.4rem;
+  --feedback-lines: 2;
   min-height: 0;
   display: flex;
   align-items: stretch;
+}
+
+/* Reserva el alto de N lineas (texto + padding + borde): mostrar u ocultar el mensaje
+   no mueve nada de lo que hay debajo. Si un texto necesitara mas lineas, crece. */
+.feedback-slot--reserve {
+  align-items: center;
+  min-height: calc(
+    var(--feedback-lines) * var(--feedback-font) * var(--feedback-leading)
+    + var(--feedback-pad-y) * 2
+    + 2px
+  );
 }
 
 /* ── Banner ──────────────────────────────────────────────────────── */
@@ -10,12 +27,29 @@
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
+  padding: var(--feedback-pad-y) 0.75rem;
   border-radius: var(--radius-sm);
-  border: 1px solid transparent;
-  font-size: 0.8125rem;
-  line-height: 1.45;
+  border: 1px solid rgba(var(--fb-rgb), 0.3);
+  background-color: rgba(var(--fb-rgb), 0.08);
+  /* Lineas de escaneo CRT, estaticas (no cuestan repintado) */
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.035) 0,
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  box-shadow: 0 0 14px -4px rgba(var(--fb-rgb), 0.35);
+  color: var(--fb-color);
+  font-family: var(--font-mono);
+  font-size: var(--feedback-font);
+  line-height: var(--feedback-leading);
+  letter-spacing: 0.02em;
   width: 100%;
+}
+
+/* Entrada suave, para effect="none". El glitch viene de glitch.css (suportum-glitch-in). */
+.feedback-banner--soft {
   animation: suportum-feedback-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
@@ -29,24 +63,41 @@
   margin-top: 0.075rem;
 }
 
+.feedback-banner__text {
+  display: block;
+  min-width: 0;
+  flex: 1;
+}
+
+/* Boton de recargar: solo icono, del color del aviso. Mide lo justo para que un texto de 2 lineas
+   siga cabiendo en el espacio reservado. */
+.feedback-banner__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  align-self: center;
+  width: 28px;
+  height: 28px;
+  margin: -0.25rem -0.3rem -0.25rem 0;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid rgba(var(--fb-rgb), 0.45);
+  background: rgba(var(--fb-rgb), 0.12);
+  color: var(--fb-color);
+  cursor: pointer;
+  transition: background-color 150ms ease-out, transform 150ms ease-out;
+}
+.feedback-banner__action:hover:not(:disabled) { background: rgba(var(--fb-rgb), 0.26); }
+.feedback-banner__action:disabled { cursor: progress; }
+.feedback-banner__action:active { transform: scale(0.94); }
+
 /* ── Variantes de color ──────────────────────────────────────────── */
-.feedback-banner--error {
-  background: rgba(255, 90, 122, 0.08);
-  border-color: rgba(255, 90, 122, 0.28);
-  color: var(--color-status-cancelled);
-}
-.feedback-banner--warning {
-  background: rgba(255, 200, 87, 0.08);
-  border-color: rgba(255, 200, 87, 0.28);
-  color: var(--color-warning);
-}
-.feedback-banner--info {
-  background: rgba(79, 195, 255, 0.08);
-  border-color: rgba(79, 195, 255, 0.28);
-  color: var(--color-accent);
-}
-.feedback-banner--success {
-  background: rgba(0, 245, 176, 0.08);
-  border-color: rgba(0, 245, 176, 0.28);
-  color: var(--color-status-active);
+.feedback-banner--error   { --fb-color: var(--color-status-cancelled); --fb-rgb: 255, 90, 122; }
+.feedback-banner--warning { --fb-color: var(--color-warning);          --fb-rgb: 255, 200, 87; }
+.feedback-banner--info    { --fb-color: var(--color-accent);           --fb-rgb: 79, 195, 255; }
+.feedback-banner--success { --fb-color: var(--color-status-active);    --fb-rgb: 0, 245, 176; }
+
+@media (prefers-reduced-motion: reduce) {
+  .feedback-banner--soft { animation: none; }
 }

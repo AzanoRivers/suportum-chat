@@ -1,11 +1,12 @@
-import { useState, useRef, useEffect, useMemo } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
 import { Paperclip, Send, X, Smile } from 'lucide-react'
 import { Spinner } from '../atoms/Spinner'
 import { useI18n } from '../i18n'
 import { EmojiPicker } from './EmojiPicker'
 import { CommandSuggestions, type SuggestionItem } from './CommandSuggestions'
 import {
-  filterCommands, getArgQuery, getCommandQuery, isBareCommand, type ChatCommandDef,
+  commandArgParts, filterCommands, getArgQuery, getCommandQuery, isBareCommand, tokenizeCommandInput,
+  type ChatCommandDef,
 } from '../lib/chatCommands'
 
 interface MessageInputProps {
@@ -38,6 +39,7 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
   const [search, setSearch] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
+  const mirrorRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     if (textareaRef.current) {
@@ -76,7 +78,8 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
       const items: SuggestionItem[] = filterCommands(commands, commandQuery).map((c) => ({
         key: c.name,
         name: `/${c.name}`,
-        arg: t(c.argHintKey),
+        arg: commandArgParts(c, t).map((p) => p.text).join(' '),
+        argParts: commandArgParts(c, t),
         description: t(c.descriptionKey),
         value: `/${c.name} `,
       }))
@@ -97,6 +100,21 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
     return { items: [] as SuggestionItem[], title: '' }
   }, [commands, commandQuery, argContext, argCommand, t])
   const showSuggestions = suggestions.length > 0 && !suggestionsDismissed
+
+  // Colores del comando: solo si lo escrito es un comando conocido que esta persona puede ejecutar (`commands` ya viene
+  // filtrado por rol y sala) y el servidor lo trataria como tal. Con imagen adjunta no hay comandos. Fuera de eso el
+  // campo es el de siempre, sin capa de colores.
+  const commandTokens = useMemo(
+    () => (pendingFile ? null : tokenizeCommandInput(value, commands)),
+    [value, commands, pendingFile],
+  )
+  const highlight = commandTokens !== null
+
+  // La capa de colores se desplaza igual que el texto cuando el campo supera su alto maximo.
+  const syncMirrorScroll = () => {
+    if (mirrorRef.current && textareaRef.current) mirrorRef.current.scrollTop = textareaRef.current.scrollTop
+  }
+  useLayoutEffect(syncMirrorScroll, [value, highlight])
 
   // Busqueda por coincidencias (sin acentos ni mayusculas) en nombre, pista y descripcion.
   const visibleSuggestions = useMemo(() => {
@@ -303,16 +321,32 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
           onChange={handleFileChange}
         />
 
-        <textarea
-          ref={textareaRef}
-          rows={1}
-          value={value}
-          onChange={handleChange}
-          onKeyDown={handleKeyDown}
-          disabled={disabled || isUploading}
-          placeholder={t('chat.placeholder')}
-          className="msg-textarea"
-        />
+        <div className="msg-input-field">
+          <textarea
+            ref={textareaRef}
+            rows={1}
+            value={value}
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
+            onScroll={syncMirrorScroll}
+            disabled={disabled || isUploading}
+            placeholder={t('chat.placeholder')}
+            className={`msg-textarea${highlight ? ' msg-textarea--highlight' : ''}`}
+          />
+          {commandTokens && (
+            // Misma tipografia y medidas que el textarea, encima y sin captar clics: repite el texto con colores.
+            // Los lectores de pantalla leen el textarea, esta capa es solo visual.
+            <div ref={mirrorRef} className="msg-input-mirror" aria-hidden="true">
+              <div className="msg-input-mirror__text">
+                {commandTokens.map((token, i) => (
+                  <span key={i} className={`cmd-kind--${token.kind}`}>{token.text}</span>
+                ))}
+                {/* Un salto de linea al final no ocupa alto en el espejo sin un caracter detras */}
+                {'\u200b'}
+              </div>
+            </div>
+          )}
+        </div>
 
         <button
           type="button"

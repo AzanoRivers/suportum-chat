@@ -34,6 +34,20 @@ export function useUsers(_apiUrl: string) {
     updateUser(res.user)
   }
 
+  // days null = permanente. El motivo es obligatorio. Falla con ApiError (CANNOT_BAN_ADMIN, REASON_REQUIRED, ...).
+  const banUser = async (userId: string, days: number | null, reason: string): Promise<void> => {
+    const res = await apiClient.post<{ user: User }>(
+      `/api/v1/users/${userId}/ban`,
+      days === null ? { reason } : { days, reason },
+    )
+    updateUser(res.user)
+  }
+
+  const unbanUser = async (userId: string): Promise<void> => {
+    const res = await apiClient.delete<{ user: User }>(`/api/v1/users/${userId}/ban`)
+    updateUser(res.user)
+  }
+
   const deactivateUser = async (userId: string): Promise<void> => {
     await apiClient.delete<void>(`/api/v1/users/${userId}`)
     // Backend devuelve 204; marcar como inactivo localmente
@@ -50,6 +64,8 @@ export function useUsers(_apiUrl: string) {
     createUser,
     updateUser: updateUserData,
     deactivateUser,
+    banUser,
+    unbanUser,
     selectUser,
     fetchUsers,
   }

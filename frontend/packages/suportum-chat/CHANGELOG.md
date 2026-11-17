@@ -18,6 +18,32 @@
 - Aviso con el widget minimizado: suena `chatalert.wav` cuando llega un mensaje directo o de Soporte
   y la barra muestra `(Nuevo •)` en naranja con el punto parpadeando.
 - Chat: el cursor queda en el campo de texto al abrir el chat general o uno de Soporte (en escritorio).
+- Login y registro: los errores aparecen con un efecto glitch VHS y el espacio del mensaje queda reservado, asi mostrarlo
+  u ocultarlo no mueve el formulario. El campo de contrasena del login tiene el ojito para ver u ocultarla, con el mismo
+  glitch. El efecto es reutilizable: `GlitchText`, `useGlitch` y tres recetas CSS en un solo archivo.
+- Comandos `/ban <usuario> [dias] <motivo>` y `/unban <usuario>` (solo admin): un usuario bloqueado no puede enviar mensajes en ningun
+  chat (general, directo ni Soporte, tampoco imagenes ni crear chats) pero sigue leyendo. Sin dias el bloqueo es permanente
+  (`/ban ana spam`); con dias vence solo (`/ban ana 7 spam`). El motivo es obligatorio. Un admin no puede bloquear a otro admin. El
+  usuario bloqueado ve un aviso en lugar del campo de texto, que aparece y se quita en vivo.
+- Usuarios (admin): chip `Bloqueados (N)` con la lista de usuarios bloqueados, etiqueta `Bloqueado` con el plazo, quien lo aplico y el
+  motivo, y botones para bloquear (con dias o permanente, motivo obligatorio) y desbloquear desde la propia pantalla. Un bloqueado ya no
+  aparece "escribiendo".
+- Historial de bloqueos: cada bloqueo y desbloqueo queda registrado (quien, cuando, plazo y motivo) en una tabla que no depende de la
+  cuenta, y el enlace `Historial (N)` de la fila lo muestra.
+- Los errores de conexion en inicio de sesion, registro, configuracion y la pantalla de error del widget ahora tienen un boton para
+  reintentar: hace hasta 3 intentos en 3 segundos con un loader.
+- Comandos `/` con colores en el campo de texto (solo para quien puede ejecutarlos): el comando en azul claro, el usuario en blanco, los
+  dias o segundos en amarillo, un valor de lista en verde y el motivo en rojo. El color depende del tipo de argumento, no del comando,
+  y la ayuda del popup usa los mismos colores. Ejemplo: `/ban` azul, `ana` blanco, `7` amarillo, `spam` rojo.
+- Chat general: ahora tambien avisa con el widget minimizado (sonido, `(Nuevo •)` y punto en el icono de Chat general). Antes
+  solo avisaban los chats directos y de Soporte.
+- Chat: burbuja flotante arriba con el dia de lo que se esta leyendo cuando no es hoy (`Ayer`, `Hace 2 dias` y desde el
+  tercer dia la fecha); desaparece al llegar a los mensajes de hoy. Los separadores de fecha usan las mismas etiquetas.
+- Chat: flecha flotante abajo a la derecha para volver al mensaje mas reciente cuando se ha subido por el historial.
+  El salto es instantaneo, sin animacion de scroll. Si llegan mensajes de otras personas mientras se lee mas arriba, la flecha
+  muestra un contador de mensajes nuevos.
+- Chat: los dias del historial ahora se agrupan en hora local. Antes se agrupaban por dia UTC y un mensaje enviado de
+  noche podia quedar bajo el dia siguiente.
 - Chat: el cuadro de comandos tiene un buscador por coincidencias (comando y texto de ayuda).
 - Comando `/changestatus <estado>` (admin, dentro de un chat de Soporte): cambia el estado del chat, con
   los estados validos como ayuda al escribir.

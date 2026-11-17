@@ -74,6 +74,7 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
   const { t, locale, setLocale } = useI18n()
   const { isExpanded } = useWidgetStore()
   const supportIconDot = useNotificationStore((s) => s.supportIconDot)
+  const generalIconDot = useNotificationStore((s) => s.generalIconDot)
   const [settling, setSettling] = useState(false)
   const hasMountedRef = useRef(false)
   const isExpandedRef = useRef(isExpanded)
@@ -137,7 +138,7 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
             index={index}
             settling={settling}
             onClick={() => onOpen(app.id)}
-            badge={app.id === 'support' && supportIconDot}
+            badge={(app.id === 'support' && supportIconDot) || (app.id === 'chat' && generalIconDot)}
             badgeLabel={t('widget.newMessages')}
           />
         ))}

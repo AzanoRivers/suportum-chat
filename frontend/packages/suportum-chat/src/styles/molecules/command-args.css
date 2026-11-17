@@ -1,0 +1,11 @@
+/* Colores de los argumentos de los comandos "/". Una sola hoja para el campo de texto (capa de colores) y la ayuda del
+   popup de comandos, asi un color significa lo mismo en los dos. La convencion (que tipo es de que color) esta
+   documentada en lib/commandTokens.ts. Los valores salen de las variables --arg-* (styles/tokens.css y cada tema).
+   IMPORTANTE: solo color. Cambiar peso, tamano o espaciado desalinea la capa del campo respecto del texto real. */
+.cmd-kind--command { color: var(--arg-command); }
+.cmd-kind--target  { color: var(--arg-target); }
+.cmd-kind--time    { color: var(--arg-time); }
+.cmd-kind--choice  { color: var(--arg-choice); }
+.cmd-kind--reason  { color: var(--arg-reason); }
+.cmd-kind--message,
+.cmd-kind--plain   { color: var(--arg-message); }

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react'
-import { Copy, Check, X, Eye, EyeOff } from 'lucide-react'
+import { Copy, Check, X, Eye, EyeOff, RotateCw } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { Spinner } from '../atoms/Spinner'
 import { WindowControls } from '../atoms/WindowControls'
@@ -9,6 +9,7 @@ import { PasswordField } from '../molecules/PasswordField'
 import { StepIndicator } from '../molecules/StepIndicator'
 import { useI18n, type Locale } from '../i18n'
 import { MAX_LOGO_SIZE_BYTES, ALLOWED_LOGO_MIME_TYPES } from '../lib/constants'
+import { retryOnNetworkError } from '../lib/retry'
 
 interface SetupWizardProps {
   apiUrl: string
@@ -36,6 +37,7 @@ export function SetupWizard({ apiUrl, onComplete, onApiKeyReceived, onClose }: S
   const [apiKey, setApiKey] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [apiError, setApiError] = useState<string | null>(null)
+  const [isRetrying, setIsRetrying] = useState(false)
   const [copied, setCopied] = useState(false)
   const [showKey, setShowKey] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({})
@@ -111,12 +113,9 @@ export function SetupWizard({ apiUrl, onComplete, onApiKeyReceived, onClose }: S
     setStep(2)
   }
 
-  const handleStep2Submit = async (e: FormEvent) => {
-    e.preventDefault()
-    setApiError(null)
-    if (!validateStep2()) return
-    setIsLoading(true)
-
+  // Un intento de crear el proyecto. 'network' = el servidor no respondio; 'done' = respondio (proyecto creado,
+  // o el error del servidor ya quedo en pantalla).
+  const attemptStep2 = async (): Promise<'done' | 'network'> => {
     try {
       const body: Record<string, string> = {
         name: projectName,
@@ -142,7 +141,7 @@ export function SetupWizard({ apiUrl, onComplete, onApiKeyReceived, onClose }: S
 
       if (!res.ok) {
         setApiError(data?.error?.code ?? 'INTERNAL_ERROR')
-        return
+        return 'done'
       }
 
       if (data.api_key) {
@@ -151,11 +150,34 @@ export function SetupWizard({ apiUrl, onComplete, onApiKeyReceived, onClose }: S
         setFieldErrors({})
         setStep(3)
       }
+      return 'done'
     } catch {
-      setApiError('NETWORK_ERROR')
-    } finally {
-      setIsLoading(false)
+      return 'network'
     }
+  }
+
+  const submitStep2 = async () => {
+    setApiError(null)
+    if (!validateStep2()) return
+    setIsLoading(true)
+    const outcome = await attemptStep2()
+    if (outcome === 'network') setApiError('NETWORK_ERROR')
+    setIsLoading(false)
+  }
+
+  // Hasta 3 intentos en 3 s con loader en el boton. Los datos ya estan validados.
+  const retryStep2 = async () => {
+    setIsLoading(true)
+    setIsRetrying(true)
+    const outcome = await retryOnNetworkError(attemptStep2, (o) => o === 'network')
+    if (outcome === 'network') setApiError('NETWORK_ERROR')
+    setIsRetrying(false)
+    setIsLoading(false)
+  }
+
+  const handleStep2Submit = (e: FormEvent) => {
+    e.preventDefault()
+    void submitStep2()
   }
 
   const handleCopy = async () => {
@@ -308,9 +330,23 @@ export function SetupWizard({ apiUrl, onComplete, onApiKeyReceived, onClose }: S
                   <span className="shrink-0 pt-px text-sm">
                     &#9888;
                   </span>
-                  <p className="m-0">
+                  <p className="m-0 flex-1">
                     {t(`errors.${apiError}`)}
                   </p>
+                  {apiError === 'NETWORK_ERROR' && (
+                    <button
+                      type="button"
+                      className="setup-api-error__retry"
+                      onClick={() => { void retryStep2() }}
+                      disabled={isLoading}
+                      aria-label={t('common.retry')}
+                      title={t('common.retry')}
+                    >
+                      {isRetrying
+                        ? <Spinner size="sm" label={t('common.retry')} />
+                        : <RotateCw size={14} strokeWidth={2} />}
+                    </button>
+                  )}
                 </div>
               )}
 

@@ -9,6 +9,17 @@ export interface User {
   is_active: boolean
   created_at: string
   updated_at: string
+  /** Bloqueado para enviar mensajes (/ban). El servidor ya aplica el vencimiento. */
+  banned?: boolean
+  /** Vencimiento del bloqueo (ISO), o null si es permanente. */
+  banned_until?: string | null
+  banned_at?: string | null
+  /** Nombre de usuario del admin que lo bloqueo. */
+  banned_by_username?: string | null
+  /** Motivo del bloqueo vigente. */
+  banned_reason?: string | null
+  /** Veces que se la ha bloqueado, aunque hoy no lo este: si es mayor a 0 hay historial que ver. */
+  ban_count?: number
 }
 
 interface UserState {

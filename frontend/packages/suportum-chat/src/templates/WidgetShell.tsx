@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { consumeAuthAnimation } from '../lib/authAnimation'
-import { verifyProject } from '../lib/api'
+import { verifyProject, type VerifyStatus } from '../lib/api'
+import { retryOnNetworkError } from '../lib/retry'
 import { LoginView } from '../organisms/LoginView'
 import { RegisterView } from '../organisms/RegisterView'
 import { SetupWizard } from '../organisms/SetupWizard'
@@ -54,6 +55,22 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
   const [transitionEnabled, setTransitionEnabled] = useState(false)
   const isMountedRef = useRef(false)
 
+  // Estado del shell segun la respuesta de /projects/verify.
+  const applyVerifyStatus = (status: VerifyStatus) => {
+    // Importante: 'not_found' NUNCA dispara onProjectReset() ni 'setup'.
+    // La key esta mal, pero corregirla es manual del lado del integrador
+    // (ver f09 seccion 2): no se auto-limpia nada guardado.
+    if (status === 'ready') {
+      setShellStatus('ready')
+    } else if (status === 'not_found') {
+      setShellStatus('not_found')
+    } else if (status === 'domain_mismatch') {
+      setShellStatus('blocked')
+    } else {
+      setShellStatus('error')
+    }
+  }
+
   useEffect(() => {
     let cancelled = false
 
@@ -69,23 +86,21 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
       const result = await verifyProject(apiUrl, initialApiKey)
       if (cancelled) return
 
-      // Importante: 'not_found' NUNCA dispara onProjectReset() ni 'setup'.
-      // La key esta mal, pero corregirla es manual del lado del integrador
-      // (ver f09 seccion 2): no se auto-limpia nada guardado.
-      if (result.status === 'ready') {
-        setShellStatus('ready')
-      } else if (result.status === 'not_found') {
-        setShellStatus('not_found')
-      } else if (result.status === 'domain_mismatch') {
-        setShellStatus('blocked')
-      } else {
-        setShellStatus('error')
-      }
+      applyVerifyStatus(result.status)
     }
 
     void check()
     return () => { cancelled = true }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Boton de la pantalla de error: hasta 3 intentos en 3 s, sin salir de esa pantalla (el boton lleva su loader).
+  const retryVerify = async () => {
+    const result = await retryOnNetworkError(
+      () => verifyProject(apiUrl, initialApiKey),
+      (r) => r.status === 'connection_error',
+    )
+    applyVerifyStatus(result.status)
+  }
 
   // Habilita la transición solo cuando el cambio de token fue user-initiated
   useEffect(() => {
@@ -163,7 +178,7 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
     return (
       <div className="widget-shell__full">
         <div className="widget-shell__full-body">
-          <ErrorPlaceholder code="NETWORK_ERROR" />
+          <ErrorPlaceholder code="NETWORK_ERROR" onRetry={retryVerify} />
         </div>
         <WidgetFooter />
       </div>

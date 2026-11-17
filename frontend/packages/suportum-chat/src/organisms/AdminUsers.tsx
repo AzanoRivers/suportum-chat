@@ -6,6 +6,8 @@ import { useAuthStore } from '../store/authStore'
 import { UserRow } from '../molecules/UserRow'
 import { UserCreateForm } from './UserCreateForm'
 import { UserEditForm } from './UserEditForm'
+import { UserBanForm } from './UserBanForm'
+import { UserBanHistory } from './UserBanHistory'
 import { useUsers } from '../hooks/useUsers'
 import { useUserStore } from '../store/userStore'
 import type { User } from '../store/userStore'
@@ -25,20 +27,26 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
   const { t } = useI18n()
   const { userId } = useAuthStore()
   const { selectUser } = useUserStore()
-  const { users, isLoading, updateUser, deactivateUser } = useUsers(apiUrl)
+  const { users, isLoading, updateUser, deactivateUser, banUser, unbanUser } = useUsers(apiUrl)
   const [roleFilter, setRoleFilter] = useState<RoleFilter>('all')
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
   const [showCreate, setShowCreate] = useState(false)
   const [editingUser, setEditingUser] = useState<User | null>(null)
+  const [banningUser, setBanningUser] = useState<User | null>(null)
+  const [historyUser, setHistoryUser] = useState<User | null>(null)
+  // Lista de bloqueados: solo los usuarios con un bloqueo vigente
+  const [onlyBanned, setOnlyBanned] = useState(false)
+  const bannedCount = useMemo(() => users.filter((u) => u.banned === true).length, [users])
 
   const filtered = useMemo(() => {
     return users.filter((u) => {
       if (roleFilter !== 'all' && u.role !== roleFilter) return false
       if (statusFilter === 'active' && !u.is_active) return false
       if (statusFilter === 'inactive' && u.is_active) return false
+      if (onlyBanned && u.banned !== true) return false
       return true
     })
-  }, [users, roleFilter, statusFilter])
+  }, [users, roleFilter, statusFilter, onlyBanned])
 
   const getRoleLabel = (f: RoleFilter): string => {
     if (f === 'all') return t('common.all')
@@ -100,6 +108,20 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
             {getStatusLabel(f)}
           </button>
         ))}
+        <span className="w-px bg-(--color-border-subtle) mx-1 flex-none" />
+        <button
+          type="button"
+          onClick={() => setOnlyBanned((v) => !v)}
+          aria-pressed={onlyBanned}
+          className={[
+            'px-2 py-1 text-xs rounded-sm border flex-none transition-colors',
+            onlyBanned
+              ? 'border-(--color-status-cancelled) text-(--color-status-cancelled)'
+              : 'border-(--color-border-default) text-(--color-text-muted)',
+          ].join(' ')}
+        >
+          {t('users.banned.filter')} ({bannedCount})
+        </button>
       </div>
 
       {/* Lista */}
@@ -109,7 +131,9 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
         {isLoading ? (
           <p className="text-xs text-(--color-text-muted) text-center py-8">{t('common.loading')}</p>
         ) : filtered.length === 0 ? (
-          <p className="text-xs text-(--color-text-muted) text-center py-8">{t('users.empty')}</p>
+          <p className="text-xs text-(--color-text-muted) text-center py-8">
+            {onlyBanned ? t('users.banned.empty') : t('users.empty')}
+          </p>
         ) : (
           filtered.map((u) => (
             <UserRow
@@ -118,6 +142,9 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
               onClick={() => selectUser(u)}
               onEdit={() => setEditingUser(u)}
               onDeactivate={() => { void deactivateUser(u.id) }}
+              onBan={() => setBanningUser(u)}
+              onHistory={() => setHistoryUser(u)}
+              onUnban={() => { void unbanUser(u.id) }}
               isCurrentUser={u.id === userId}
               isAdmin
             />
@@ -136,6 +163,29 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
               onSuccess={() => { setShowCreate(false) }}
               onCancel={() => setShowCreate(false)}
             />
+          </div>
+        </div>
+      )}
+
+      {/* Modal bloquear usuario */}
+      {banningUser && (
+        <div className="absolute inset-0 z-50 flex items-end bg-(--color-overlay)">
+          <div className="w-full bg-(--color-bg-surface) rounded-t-lg overflow-hidden">
+            <UserBanForm
+              user={banningUser}
+              onBan={(days, reason) => banUser(banningUser.id, days, reason)}
+              onDone={() => setBanningUser(null)}
+              onCancel={() => setBanningUser(null)}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Modal historial de bloqueos */}
+      {historyUser && (
+        <div className="absolute inset-0 z-50 flex items-end bg-(--color-overlay)">
+          <div className="w-full bg-(--color-bg-surface) rounded-t-lg overflow-hidden">
+            <UserBanHistory user={historyUser} onClose={() => setHistoryUser(null)} />
           </div>
         </div>
       )}

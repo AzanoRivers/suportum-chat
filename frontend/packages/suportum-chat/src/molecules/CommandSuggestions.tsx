@@ -7,8 +7,10 @@ export interface SuggestionItem {
   key: string
   /** Texto principal ("/changestatus" o "open"). */
   name: string
-  /** Pista del argumento esperado (solo comandos). */
+  /** Pista del argumento esperado (solo comandos), como texto: sirve para buscar. */
   arg?: string
+  /** La misma pista por trozos con su tipo, para pintarla con los colores de los argumentos. */
+  argParts?: { text: string; kind: string }[]
   description: string
   /** Texto que reemplaza al input al elegir la fila. */
   value: string
@@ -104,7 +106,15 @@ export function CommandSuggestions({
           >
             <span className="command-suggest__main">
               <span className="command-suggest__name">{item.name}</span>
-              {item.arg && <span className="command-suggest__arg">{item.arg}</span>}
+              {item.arg && (
+                <span className="command-suggest__arg">
+                  {item.argParts
+                    ? item.argParts.map((part, i) => (
+                        <span key={i} className={`cmd-kind--${part.kind}`}>{i > 0 ? ` ${part.text}` : part.text}</span>
+                      ))
+                    : item.arg}
+                </span>
+              )}
             </span>
             <span className="command-suggest__desc">{item.description}</span>
             <CornerDownLeft size={13} className="command-suggest__enter" />

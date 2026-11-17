@@ -38,6 +38,119 @@
   transform: translateY(-8px);
 }
 
+/* Chip flotante con el dia de lo que se lee arriba (Ayer, Hace 2 dias, fecha). Misma tecnica que el
+   indicador de carga: ancla sticky de alto 0, el chip flota sin empujar ni mover el contenido. */
+.msg-list__day {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  height: 0;
+  display: flex;
+  justify-content: center;
+  overflow: visible;
+  pointer-events: none;
+}
+.msg-list__day-chip {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid var(--color-border-subtle);
+  background: var(--color-overlay);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+  color: var(--color-text-secondary);
+  font-size: 0.675rem;
+  font-weight: 500;
+  white-space: nowrap;
+  user-select: none;
+  opacity: 0;
+  transform: translateY(0);
+  transition: opacity 180ms ease-out, transform 180ms ease-out;
+}
+.msg-list__day-chip--visible {
+  opacity: 1;
+  transform: translateY(8px);
+}
+@media (prefers-reduced-motion: reduce) {
+  .msg-list__day-chip { transition: none; }
+}
+
+/* Flecha flotante abajo a la derecha para volver al mensaje mas reciente. Ancla sticky de alto 0 al final
+   del contenido: queda pegada al borde inferior de la vista sin empujar ni mover nada. */
+.msg-list__jump {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  height: 0;
+  display: flex;
+  justify-content: flex-end;
+  overflow: visible;
+  pointer-events: none;
+}
+.msg-list__jump-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  /* Relleno de acento: contrasta con el fondo oscuro del chat, que antes se tragaba la flecha. */
+  border: 1px solid var(--color-accent);
+  background: var(--color-accent);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.4), 0 0 0 4px var(--color-accent-glow);
+  color: var(--color-text-on-accent);
+  position: relative;
+  cursor: pointer;
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(calc(-100% - 6px));
+  transition: opacity 160ms ease-out, transform 160ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out;
+}
+.msg-list__jump-btn--visible {
+  opacity: 1;
+  pointer-events: auto;
+  transform: translateY(calc(-100% - 12px));
+}
+.msg-list__jump-btn--visible:hover {
+  background: var(--color-accent-hover);
+  border-color: var(--color-accent-hover);
+}
+/* El tema claro no define --color-text-on-accent: el acento es un azul medio y la flecha va en blanco. */
+.theme-light-clean .msg-list__jump-btn { color: #ffffff; }
+/* Contador de mensajes nuevos sobre la flecha (mismo naranja que los avisos de no leidos). */
+.msg-list__jump-badge {
+  position: absolute;
+  top: -7px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--color-notify);
+  box-shadow: 0 0 0 2px var(--color-bg-base);
+  color: var(--color-text-on-accent);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  pointer-events: none;
+  animation: suportum-jump-badge-pop 220ms ease-out;
+}
+@keyframes suportum-jump-badge-pop {
+  0%   { transform: scale(0.6); }
+  60%  { transform: scale(1.2); }
+  100% { transform: scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .msg-list__jump-btn { transition: none; }
+  .msg-list__jump-badge { animation: none; }
+}
+
 /* ── Message Row ─────────────────────────────────────────────── */
 .msg-row {
   display: flex;

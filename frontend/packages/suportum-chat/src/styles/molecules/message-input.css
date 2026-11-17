@@ -98,6 +98,14 @@
   cursor: not-allowed;
 }
 
+/* Contenedor del textarea: ancla de la capa de colores de los comandos */
+.msg-input-field {
+  position: relative;
+  flex: 1;
+  display: flex;
+  min-width: 0;
+}
+
 /* Textarea */
 .msg-textarea {
   flex: 1;
@@ -122,6 +130,44 @@
 .msg-textarea::placeholder { color: var(--color-text-muted); }
 .msg-textarea:focus { border-color: var(--color-accent); }
 .msg-textarea:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* Colores de los comandos "/": el textarea queda con texto transparente (el cursor y la seleccion siguen siendo
+   suyos) y esta capa, encima, repite el mismo texto pintando cada trozo. Para que coincida letra por letra
+   aqui SOLO puede cambiar el color: nada de peso, tamano, cursiva ni espaciado, o el texto se desalinearia. */
+.msg-textarea--highlight {
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--color-text-primary);
+  /* Sin barra de desplazamiento propia: ocuparia ancho y el texto de la capa se partiria distinto */
+  scrollbar-width: none;
+}
+.msg-textarea--highlight::-webkit-scrollbar { display: none; }
+
+.msg-input-mirror {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  /* Mismo borde y relleno que .msg-textarea */
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  padding: 10px 14px;
+  overflow: hidden;
+  pointer-events: none;
+  font-size: 1rem;
+  font-family: var(--font-ui);
+  line-height: 1.45;
+}
+.msg-input-mirror__text {
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+/* Modo de colores forzados (alto contraste): se usa el texto normal del campo, sin capa */
+@media (forced-colors: active) {
+  .msg-textarea--highlight { color: CanvasText; -webkit-text-fill-color: CanvasText; }
+  .msg-input-mirror { display: none; }
+}
 
 /* Send button */
 .msg-send-btn {

@@ -1,36 +1,20 @@
 import { useI18n } from '../i18n'
+import { formatDayLabel } from '../lib/dayLabel'
 
 interface DateDividerProps {
-  date: string
+  /** Dia local "YYYY-MM-DD" de los mensajes que siguen. */
+  dayKey: string
+  /** Dia local actual, de useTodayKey (uno solo para toda la lista). */
+  todayKey: string
 }
 
-function isSameDay(a: Date, b: Date): boolean {
-  return a.getFullYear() === b.getFullYear()
-    && a.getMonth() === b.getMonth()
-    && a.getDate() === b.getDate()
-}
-
-function formatDate(isoDate: string, t: (k: string) => string): string {
-  const date = new Date(isoDate)
-  const today = new Date()
-  const yesterday = new Date(today)
-  yesterday.setDate(today.getDate() - 1)
-
-  if (isSameDay(date, today)) return t('chat.today')
-  if (isSameDay(date, yesterday)) return t('chat.yesterday')
-
-  const dd = String(date.getDate()).padStart(2, '0')
-  const mm = String(date.getMonth() + 1).padStart(2, '0')
-  const yyyy = date.getFullYear()
-  return `${dd}/${mm}/${yyyy}`
-}
-
-export function DateDivider({ date }: DateDividerProps) {
+export function DateDivider({ dayKey, todayKey }: DateDividerProps) {
   const { t } = useI18n()
   return (
-    <div className="msg-date-divider">
+    // data-day-key lo lee MessageList para saber que dia queda arriba y mostrar el chip flotante.
+    <div className="msg-date-divider" data-day-key={dayKey}>
       <div className="msg-date-divider__line" />
-      <span className="msg-date-divider__label">{formatDate(date, t)}</span>
+      <span className="msg-date-divider__label">{formatDayLabel(dayKey, todayKey, t)}</span>
       <div className="msg-date-divider__line" />
     </div>
   )

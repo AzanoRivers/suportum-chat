@@ -36,6 +36,18 @@
   --color-warning:          #FFC857;
   --color-notify:           #FF9F1C;
 
+  /* Colores de los argumentos de los comandos "/" (ver lib/commandTokens.ts). El comando va en el azul de acento. */
+  --arg-command: var(--color-accent);
+  --arg-target:  var(--color-text-primary);
+  --arg-time:    var(--color-warning);
+  --arg-choice:  var(--color-status-active);
+  --arg-reason:  var(--color-status-cancelled);
+  --arg-message: var(--color-text-primary);
+
+  /* Capas de aberracion cromatica del efecto glitch (rojo y cian de VHS) */
+  --glitch-red:  #ff2d55;
+  --glitch-cyan: #00e5ff;
+
   --color-text-on-accent: #000814;
   --color-toggle-knob:    #ffffff;
 

@@ -18,6 +18,9 @@
 .badge--user-active   { color: var(--color-accent);     border: 1px solid var(--color-accent); }
 .badge--user-inactive { color: var(--color-text-muted); border: 1px solid var(--color-border-default); }
 
+/* Usuario bloqueado (/ban) */
+.badge--banned { color: var(--color-status-cancelled); border: 1px solid var(--color-status-cancelled); }
+
 /* Role badges */
 .badge--role-client { color: var(--color-text-secondary); border: 1px solid var(--color-border-default); opacity: 0.8; }
 .badge--role-agent  { color: var(--color-accent);         border: 1px solid var(--color-accent); }

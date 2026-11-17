@@ -18,6 +18,16 @@
 
   --color-accent:       #0066cc;
   --color-notify:       #d96c00;
+
+  /* Colores de los argumentos de los comandos "/". Se redeclaran aqui porque un var() se resuelve donde se declara
+     (en .suportum-root, con los valores oscuros) y el tema claro no lo heredaria. Amarillo, verde y rojo van mas
+     oscuros para que se lean sobre fondo claro. */
+  --arg-command: var(--color-accent);
+  --arg-target:  var(--color-text-primary);
+  --arg-time:    #9a6b00;
+  --arg-choice:  #00805a;
+  --arg-reason:  #c8264a;
+  --arg-message: var(--color-text-primary);
   --color-status-closed: #d6458f;
   --color-status-priority: #a21caf;
   --color-accent-dim:   #0066cc22;

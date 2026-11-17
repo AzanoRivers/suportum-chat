@@ -3,6 +3,7 @@
 @import './animations.css';
 @import './layout.css';
 @import './atoms/buttons.css';
+@import './atoms/glitch.css';
 @import './atoms/feedback.css';
 @import './atoms/inputs.css';
 @import './atoms/window-controls.css';
@@ -14,6 +15,7 @@
 @import './molecules/step-indicator.css';
 @import './molecules/theme-card.css';
 @import './molecules/project-logo.css';
+@import './molecules/command-args.css';
 @import './molecules/message-input.css';
 @import './molecules/message-bubble.css';
 @import './molecules/status-marker.css';

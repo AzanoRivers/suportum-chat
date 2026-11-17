@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Eye, EyeOff, Copy, Check, Wand2 } from 'lucide-react'
+import { useGlitch } from '../hooks/useGlitch'
 
 interface PasswordFieldProps {
   id?: string
@@ -11,6 +12,8 @@ interface PasswordFieldProps {
   required?: boolean
   error?: string
   withGenerate?: boolean
+  /** Muestra el boton de copiar. Se apaga en el login, donde solo hace falta el ojito. */
+  withCopy?: boolean
   autoComplete?: string
 }
 
@@ -58,11 +61,18 @@ export function PasswordField({
   required,
   error,
   withGenerate = false,
+  withCopy = true,
   autoComplete = 'new-password',
 }: PasswordFieldProps) {
   const fieldId = id ?? 'password-field'
   const [show,   setShow]   = useState(false)
   const [copied, setCopied] = useState(false)
+  const { trigger: triggerGlitch, shakeClass } = useGlitch()
+
+  const handleToggle = () => {
+    setShow(v => !v)
+    triggerGlitch()
+  }
 
   const handleGenerate = () => {
     const pwd = generatePassword()
@@ -97,7 +107,7 @@ export function PasswordField({
           disabled={disabled}
           required={required}
           autoComplete={autoComplete}
-          className="pw-input placeholder:text-(--color-text-muted)"
+          className={`pw-input placeholder:text-(--color-text-muted) ${shakeClass}`}
         />
 
         {/* Separador vertical */}
@@ -120,29 +130,31 @@ export function PasswordField({
 
           <button
             type="button"
-            onClick={() => setShow(v => !v)}
+            onClick={handleToggle}
             disabled={disabled}
             aria-label={show ? 'Hide password' : 'Show password'}
             className="pw-action-btn"
           >
             {show
-              ? <EyeOff size={14} strokeWidth={1.8} />
-              : <Eye    size={14} strokeWidth={1.8} />
+              ? <EyeOff size={14} strokeWidth={1.8} className={shakeClass} />
+              : <Eye    size={14} strokeWidth={1.8} className={shakeClass} />
             }
           </button>
 
-          <button
-            type="button"
-            onClick={() => { void handleCopy() }}
-            disabled={disabled || !value}
-            aria-label="Copy password"
-            className={['pw-action-btn pw-action-btn--copy', copied ? 'pw-action-btn--copied' : '', !value ? 'pw-action-btn--dim' : ''].filter(Boolean).join(' ')}
-          >
-            {copied
-              ? <Check size={14} strokeWidth={2} />
-              : <Copy  size={14} strokeWidth={1.8} />
-            }
-          </button>
+          {withCopy && (
+            <button
+              type="button"
+              onClick={() => { void handleCopy() }}
+              disabled={disabled || !value}
+              aria-label="Copy password"
+              className={['pw-action-btn pw-action-btn--copy', copied ? 'pw-action-btn--copied' : '', !value ? 'pw-action-btn--dim' : ''].filter(Boolean).join(' ')}
+            >
+              {copied
+                ? <Check size={14} strokeWidth={2} />
+                : <Copy  size={14} strokeWidth={1.8} />
+              }
+            </button>
+          )}
         </div>
       </div>
 

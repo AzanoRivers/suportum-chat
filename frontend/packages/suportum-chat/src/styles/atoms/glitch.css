@@ -1,0 +1,113 @@
+/* ══════════════════════════════════════════════════════════════════
+   Efecto glitch VHS reutilizable. Unica fuente: nada de esto se repite en otros CSS.
+
+   Tres recetas, se combinan segun la necesidad:
+
+   .suportum-glitch-in      El elemento aparece con un destello y saltos laterales. Corre al montarse.
+   .suportum-glitch-layers  Copias de texto en rojo y cian que se descubren por franjas. Necesita
+                            data-text con el mismo texto (usar el atomo GlitchText, que lo pone solo).
+   .suportum-glitch-shake   Salto con aberracion de color sobre algo ya visible (campos, iconos, texto).
+                            Se activa agregando la clase, normalmente con el hook useGlitch.
+
+   Ajustes por elemento, como variables CSS (opcionales):
+   --glitch-duration   duracion de la receta (650ms in y layers, 420ms shake)
+   --glitch-shift      multiplicador de los saltos laterales (1 por defecto, 0.5 mas suave, 2 mas fuerte)
+
+   Colores: --glitch-red y --glitch-cyan en tokens.css.
+   Seguridad de layout: solo transform, opacity, filter y clip-path. Nada cambia el tamano ni empuja.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ── Receta: entrada ──────────────────────────────────────────────── */
+.suportum-glitch-in {
+  animation: suportum-glitch-in var(--glitch-duration, 650ms) linear backwards;
+}
+
+@keyframes suportum-glitch-in {
+  0%   { opacity: 0; transform: scaleX(1.06) skewX(-4deg); filter: brightness(2.5) blur(2px); }
+  8%   { opacity: 1; transform: scaleX(1) skewX(0); filter: brightness(1.4); }
+  14%  { transform: translateX(calc(var(--glitch-shift, 1) * -3px)); }
+  22%  { opacity: 0.8; transform: translateX(calc(var(--glitch-shift, 1) * 4px)); filter: brightness(1); }
+  30%  { opacity: 1; transform: translateX(calc(var(--glitch-shift, 1) * -2px)); }
+  40%  { transform: translateX(calc(var(--glitch-shift, 1) * 2px)); filter: brightness(1.6) saturate(2); }
+  50%  { transform: translateX(0); filter: brightness(1); }
+  100% { opacity: 1; transform: translateX(0); filter: none; }
+}
+
+/* ── Receta: capas rojo y cian del texto ──────────────────────────── */
+.suportum-glitch-layers {
+  position: relative;
+}
+
+.suportum-glitch-layers::before,
+.suportum-glitch-layers::after {
+  content: attr(data-text);
+  /* El texto alterno vacio evita que los lectores de pantalla lean la copia */
+  content: attr(data-text) / "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  -webkit-clip-path: inset(0 0 100% 0);
+  clip-path: inset(0 0 100% 0);
+}
+
+.suportum-glitch-layers::before {
+  color: var(--glitch-red);
+  animation: suportum-glitch-red var(--glitch-duration, 650ms) steps(1, end) backwards;
+}
+
+.suportum-glitch-layers::after {
+  color: var(--glitch-cyan);
+  animation: suportum-glitch-cyan var(--glitch-duration, 650ms) steps(1, end) backwards;
+}
+
+@keyframes suportum-glitch-red {
+  0%   { -webkit-clip-path: inset(8% 0 78% 0);  clip-path: inset(8% 0 78% 0);  transform: translateX(calc(var(--glitch-shift, 1) * 5px)); }
+  10%  { -webkit-clip-path: inset(0 0 100% 0);  clip-path: inset(0 0 100% 0); }
+  18%  { -webkit-clip-path: inset(52% 0 32% 0); clip-path: inset(52% 0 32% 0); transform: translateX(calc(var(--glitch-shift, 1) * 6px)); }
+  26%  { -webkit-clip-path: inset(0 0 100% 0);  clip-path: inset(0 0 100% 0); }
+  34%  { -webkit-clip-path: inset(78% 0 6% 0);  clip-path: inset(78% 0 6% 0);  transform: translateX(calc(var(--glitch-shift, 1) * 4px)); }
+  42%  { -webkit-clip-path: inset(0 0 100% 0);  clip-path: inset(0 0 100% 0); }
+  52%  { -webkit-clip-path: inset(24% 0 62% 0); clip-path: inset(24% 0 62% 0); transform: translateX(calc(var(--glitch-shift, 1) * 7px)); }
+  60%  { -webkit-clip-path: inset(0 0 100% 0);  clip-path: inset(0 0 100% 0); }
+  70%  { -webkit-clip-path: inset(60% 0 25% 0); clip-path: inset(60% 0 25% 0); transform: translateX(calc(var(--glitch-shift, 1) * 5px)); }
+  78%  { -webkit-clip-path: inset(0 0 100% 0);  clip-path: inset(0 0 100% 0); }
+}
+
+@keyframes suportum-glitch-cyan {
+  0%   { -webkit-clip-path: inset(100% 0 0 0);  clip-path: inset(100% 0 0 0); }
+  6%   { -webkit-clip-path: inset(46% 0 44% 0); clip-path: inset(46% 0 44% 0); transform: translateX(calc(var(--glitch-shift, 1) * -5px)); }
+  14%  { -webkit-clip-path: inset(100% 0 0 0);  clip-path: inset(100% 0 0 0); }
+  22%  { -webkit-clip-path: inset(12% 0 70% 0); clip-path: inset(12% 0 70% 0); transform: translateX(calc(var(--glitch-shift, 1) * -7px)); }
+  30%  { -webkit-clip-path: inset(100% 0 0 0);  clip-path: inset(100% 0 0 0); }
+  38%  { -webkit-clip-path: inset(70% 0 16% 0); clip-path: inset(70% 0 16% 0); transform: translateX(calc(var(--glitch-shift, 1) * -5px)); }
+  46%  { -webkit-clip-path: inset(100% 0 0 0);  clip-path: inset(100% 0 0 0); }
+  56%  { -webkit-clip-path: inset(28% 0 56% 0); clip-path: inset(28% 0 56% 0); transform: translateX(calc(var(--glitch-shift, 1) * -6px)); }
+  64%  { -webkit-clip-path: inset(100% 0 0 0);  clip-path: inset(100% 0 0 0); }
+  74%  { -webkit-clip-path: inset(84% 0 6% 0);  clip-path: inset(84% 0 6% 0);  transform: translateX(calc(var(--glitch-shift, 1) * -4px)); }
+  82%  { -webkit-clip-path: inset(100% 0 0 0);  clip-path: inset(100% 0 0 0); }
+}
+
+/* ── Receta: salto con aberracion, sobre algo ya visible ───────────────
+   drop-shadow sigue la forma real del contenido, asi funciona igual con el texto de un
+   input, un icono SVG o un bloque de texto. */
+.suportum-glitch-shake {
+  animation: suportum-glitch-shake var(--glitch-duration, 420ms) steps(1, end);
+}
+
+@keyframes suportum-glitch-shake {
+  0%   { transform: translateX(calc(var(--glitch-shift, 1) * -3px)) skewX(-6deg); filter: brightness(1.8) drop-shadow(calc(var(--glitch-shift, 1) * 3px) 0 var(--glitch-red)) drop-shadow(calc(var(--glitch-shift, 1) * -3px) 0 var(--glitch-cyan)); }
+  14%  { transform: translateX(calc(var(--glitch-shift, 1) * 3px)); filter: brightness(1) drop-shadow(calc(var(--glitch-shift, 1) * -3px) 0 var(--glitch-red)) drop-shadow(calc(var(--glitch-shift, 1) * 3px) 0 var(--glitch-cyan)); }
+  28%  { transform: translateX(calc(var(--glitch-shift, 1) * -2px)) skewX(3deg); opacity: 0.55; filter: drop-shadow(calc(var(--glitch-shift, 1) * 2px) 0 var(--glitch-red)) drop-shadow(calc(var(--glitch-shift, 1) * -2px) 0 var(--glitch-cyan)); }
+  42%  { transform: translateX(calc(var(--glitch-shift, 1) * 2px)); opacity: 1; filter: brightness(1.5) saturate(2) drop-shadow(calc(var(--glitch-shift, 1) * -2px) 0 var(--glitch-red)) drop-shadow(calc(var(--glitch-shift, 1) * 2px) 0 var(--glitch-cyan)); }
+  58%  { transform: translateX(calc(var(--glitch-shift, 1) * -1px)); filter: drop-shadow(calc(var(--glitch-shift, 1) * 1px) 0 var(--glitch-red)) drop-shadow(calc(var(--glitch-shift, 1) * -1px) 0 var(--glitch-cyan)); }
+  74%  { transform: translateX(calc(var(--glitch-shift, 1) * 1px)); filter: drop-shadow(calc(var(--glitch-shift, 1) * -1px) 0 var(--glitch-red)) drop-shadow(calc(var(--glitch-shift, 1) * 1px) 0 var(--glitch-cyan)); }
+  90%  { transform: translateX(0); filter: none; }
+}
+
+/* ── Movimiento reducido: ninguna receta anima ────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  .suportum-glitch-in,
+  .suportum-glitch-layers::before,
+  .suportum-glitch-layers::after,
+  .suportum-glitch-shake { animation: none; }
+}
