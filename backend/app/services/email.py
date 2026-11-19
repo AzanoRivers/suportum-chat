@@ -1,7 +1,7 @@
 """
 Servicio de email via AWS SES.
 
-Uso interno únicamente — no es un endpoint HTTP expuesto.
+Uso interno únicamente, no es un endpoint HTTP expuesto.
 Solo puede ser invocado desde lógica de backend (endpoints, tareas, etc.).
 Las credenciales provienen exclusivamente de variables de entorno.
 """
@@ -47,7 +47,7 @@ def ses_enabled() -> bool:
 # ── Envío base ───────────────────────────────────────────────────────────────
 
 def _send_sync(to: str, subject: str, html: str) -> None:
-    """Llamada síncrona a SES — se ejecuta en un thread del executor."""
+    """Llamada síncrona a SES: se ejecuta en un thread del executor."""
     _get_client().send_email(
         Source=settings.AWS_SES_FROM_EMAIL,
         Destination={"ToAddresses": [to]},
@@ -64,7 +64,7 @@ async def send_email(to: str, subject: str, html: str) -> None:
     Llamar con asyncio.create_task() para fire-and-forget sin bloquear la respuesta.
     """
     if not ses_enabled():
-        logger.warning("SES no configurado — email omitido para %s", to)
+        logger.warning("SES no configurado: email omitido para %s", to)
         return
     loop = asyncio.get_event_loop()
     try:
@@ -101,7 +101,7 @@ _STRINGS: dict = {
     },
 }
 
-# Tabla-based layout — compatible con Gmail, Outlook Web, Apple Mail, Outlook desktop.
+# Tabla-based layout: compatible con Gmail, Outlook Web, Apple Mail, Outlook desktop.
 # SVG omitido intencionalmente: Gmail no lo renderiza. Se usa un ícono emoji universalmente soportado.
 _WELCOME_TEMPLATE = """\
 <!DOCTYPE html>

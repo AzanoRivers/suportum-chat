@@ -19,14 +19,14 @@
 
 ## Archivos Modificados
 
-- `frontend/packages/suportum-chat/src/i18n/en.ts` — agregado `users.profile.title: 'Profile'`
-- `frontend/packages/suportum-chat/src/i18n/es.ts` — agregado `users.profile.title: 'Perfil'`
-- `frontend/packages/suportum-chat/src/molecules/index.ts` — exportaciones de RoleBadge, UserActions, UserRow
-- `frontend/packages/suportum-chat/src/organisms/index.ts` — exportaciones de AdminUsers, UserDetail, UserCreateForm, UserEditForm, ProfilePanel
-- `frontend/packages/suportum-chat/src/templates/AdminView.tsx` — 4to tab 'users' + selectedUser handling + importacion UserDetail/AdminUsers
-- `frontend/packages/suportum-chat/src/templates/AgentView.tsx` — 4to tab 'profile' + ProfilePanel
-- `frontend/packages/suportum-chat/src/templates/ClientView.tsx` — 4to tab 'profile' + ProfilePanel
-- `frontend/packages/suportum-chat/src/lib/api.ts` — fix: 204 responses ahora retornan `undefined` en lugar de lanzar SyntaxError al intentar `response.json()` en cuerpo vacio
+- `frontend/packages/suportum-chat/src/i18n/en.ts`: agregado `users.profile.title: 'Profile'`
+- `frontend/packages/suportum-chat/src/i18n/es.ts`: agregado `users.profile.title: 'Perfil'`
+- `frontend/packages/suportum-chat/src/molecules/index.ts`: exportaciones de RoleBadge, UserActions, UserRow
+- `frontend/packages/suportum-chat/src/organisms/index.ts`: exportaciones de AdminUsers, UserDetail, UserCreateForm, UserEditForm, ProfilePanel
+- `frontend/packages/suportum-chat/src/templates/AdminView.tsx`: 4to tab 'users' + selectedUser handling + importacion UserDetail/AdminUsers
+- `frontend/packages/suportum-chat/src/templates/AgentView.tsx`: 4to tab 'profile' + ProfilePanel
+- `frontend/packages/suportum-chat/src/templates/ClientView.tsx`: 4to tab 'profile' + ProfilePanel
+- `frontend/packages/suportum-chat/src/lib/api.ts`: fix: 204 responses ahora retornan `undefined` en lugar de lanzar SyntaxError al intentar `response.json()` en cuerpo vacio
 
 ---
 

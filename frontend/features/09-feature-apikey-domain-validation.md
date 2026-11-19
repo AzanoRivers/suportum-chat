@@ -1,4 +1,4 @@
-# 09 — Validación de API Key + Dominio — Frontend
+# 09: Validación de API Key + Dominio: Frontend
 
 > **Feature ID:** f09
 > **Contraparte:** `backend/features/09-feature-apikey-domain-validation.md` (b09)
@@ -32,11 +32,11 @@ type ShellStatus = 'checking' | 'setup' | 'ready' | 'not_found' | 'blocked'
 | `blocked` | Hay `apiKey`, `verify` devuelve `domain_mismatch` | **Nuevo:** pantalla "Houston" (ver sección 5) |
 | `ready` | Hay `apiKey`, `verify` devuelve `ready` | Flujo normal (`LoginView` / app), sin cambios |
 
-**Importante — no confundir `not_found` con `setup`:** cuando la key no existe, el
+**Importante: no confundir `not_found` con `setup`:** cuando la key no existe, el
 widget **no** debe auto-redirigir al Setup Wizard ni auto-limpiar nada guardado
 (`localStorage`, etc.). El wizard solo se muestra cuando no hay `apiKey` de entrada.
 Si la key está mal, la corrección es manual del lado del integrador (ver copy en
-sección 4) — así una key mal tipeada por error de un solo caracter no dispara sin
+sección 4): así una key mal tipeada por error de un solo caracter no dispara sin
 querer la creación de un proyecto nuevo.
 
 ## 3. Cambios en `WidgetShell.tsx`
@@ -80,7 +80,7 @@ type VerifyStatus = 'not_found' | 'ready' | 'domain_mismatch'
 export async function verifyProject(apiUrl: string, apiKey: string): Promise<{ status: VerifyStatus }> {
   // GET /api/v1/projects/verify?api_key=...
   // Si la request de red falla (backend caído, sin conexión): NO mapear a 'domain_mismatch'
-  // ni a 'not_found' — ver seccion 6 (estado de error de conexión, distinto de los otros dos).
+  // ni a 'not_found': ver seccion 6 (estado de error de conexión, distinto de los otros dos).
 }
 ```
 
@@ -122,14 +122,14 @@ esta API Key", cuerpo explicando que la clave configurada no corresponde a ning�
 proyecto existente en este servidor y que hay que revisar/reemplazarla manualmente en
 la integración (prop `apiKey`, variable de entorno, o lo que corresponda del lado de
 quien instaló el widget) para poder arrancar de cero con una nueva. **Sin botón de
-acción** — es a propósito solo informativo, no se ofrece un "reset" con un click (ver
+acción**: es a propósito solo informativo, no se ofrece un "reset" con un click (ver
 sección 2, para no auto-limpiar por error).
 
 ## 5. Pantalla de dominio bloqueado (`blocked` / domain_mismatch)
 
 Mismo patrón de componente, ícono distinto para diferenciar visualmente del caso
 anterior: `ShieldAlert` de Lucide (ya existe el precedente `ForbiddenPlaceholder` con
-`ShieldOff` para 403 genérico — este es un caso específico, ícono distinto para no
+`ShieldOff` para 403 genérico: este es un caso específico, ícono distinto para no
 confundir ambos significados).
 
 Nuevo molecule `molecules/DomainBlockedPlaceholder.tsx`:
@@ -156,7 +156,7 @@ Cuerpo: aclarar brevemente que esta API Key está asociada a otro dominio.
 ## 6. Estado de error de conexión (no confundir con los anteriores)
 
 Si `verifyProject()` falla por un problema de red/backend caído (no por una respuesta
-de negocio), **no** se debe mostrar ni "not_found" ni "Houston" — esos dos implican que
+de negocio), **no** se debe mostrar ni "not_found" ni "Houston": esos dos implican que
 el backend sí respondió con info. Mostrar en su lugar el `ErrorPlaceholder` genérico ya
 existente (feature f01) con un código tipo `CONNECTION_ERROR`, ya que la causa es
 distinta y el usuario no debe pensar que su api_key está mal cuando en realidad el
@@ -165,30 +165,30 @@ backend no está disponible.
 ## 7. Strings i18n a agregar
 
 **`errors.*`:**
-- `errors.projectNotFoundTitle` — "Project not found" / "No encontramos ningún proyecto"
-- `errors.projectNotFoundBody` — "The configured API Key doesn't match any project on this server. Check your widget setup and use a valid key, or remove it manually to start a new project." / "La API Key configurada no corresponde a ningún proyecto en este servidor. Revisá la configuración del widget y usá una clave válida, o eliminala manualmente para empezar un proyecto nuevo desde cero."
-- `errors.domainMismatchTitle` — "Houston, we have a problem... something looks off." / "Houston, tenemos un problema... Los datos se ven raros."
-- `errors.domainMismatchBody` — "This API Key is registered to a different domain." / "Esta API Key está registrada para otro dominio."
-- `errors.CONNECTION_ERROR` — "Couldn't reach the server. Try again in a moment." / "No pudimos conectar con el servidor. Intentá de nuevo en un momento." (reusar si ya existe una key equivalente en `errors.*`, si no, crearla)
+- `errors.projectNotFoundTitle`: "Project not found" / "No encontramos ningún proyecto"
+- `errors.projectNotFoundBody`: "The configured API Key doesn't match any project on this server. Check your widget setup and use a valid key, or remove it manually to start a new project." / "La API Key configurada no corresponde a ningún proyecto en este servidor. Revisá la configuración del widget y usá una clave válida, o eliminala manualmente para empezar un proyecto nuevo desde cero."
+- `errors.domainMismatchTitle`: "Houston, we have a problem... something looks off." / "Houston, tenemos un problema... Los datos se ven raros."
+- `errors.domainMismatchBody`: "This API Key is registered to a different domain." / "Esta API Key está registrada para otro dominio."
+- `errors.CONNECTION_ERROR`: "Couldn't reach the server. Try again in a moment." / "No pudimos conectar con el servidor. Intentá de nuevo en un momento." (reusar si ya existe una key equivalente en `errors.*`, si no, crearla)
 
 ## 8. Archivos a crear/modificar
 
 | Archivo | Acción |
 |---|---|
-| `src/lib/api.ts` | Modificar — agregar `verifyProject()` |
+| `src/lib/api.ts` | Modificar: agregar `verifyProject()` |
 | `src/molecules/ProjectNotFoundPlaceholder.tsx` | Crear |
 | `src/molecules/DomainBlockedPlaceholder.tsx` | Crear |
-| `src/molecules/index.ts` | Modificar — exportar ambos |
-| `src/templates/WidgetShell.tsx` | Modificar — nuevo `ShellStatus`, nueva lógica de verificación, nuevos branches de render |
-| `src/i18n/en.ts` / `src/i18n/es.ts` | Modificar — strings de sección 7 |
+| `src/molecules/index.ts` | Modificar: exportar ambos |
+| `src/templates/WidgetShell.tsx` | Modificar: nuevo `ShellStatus`, nueva lógica de verificación, nuevos branches de render |
+| `src/i18n/en.ts` / `src/i18n/es.ts` | Modificar: strings de sección 7 |
 
 ## 9. Reglas críticas (no negociables)
 
 - **R4 (inline styles):** los dos molecules nuevos usan clases/tokens (`text-(--color-...)`), cero `style={{}}`.
 - **i18n:** todo el copy nuevo en `en.ts`/`es.ts`, nada hardcodeado en JSX.
-- **No auto-reset en `not_found`:** ver sección 2 — es la regla de negocio más importante de este feature, no aplicar el mismo `onProjectReset()` que se usa para el caso "sin apiKey".
+- **No auto-reset en `not_found`:** ver sección 2: es la regla de negocio más importante de este feature, no aplicar el mismo `onProjectReset()` que se usa para el caso "sin apiKey".
 
-## 10. Desarrollo — Pasos
+## 10. Desarrollo: Pasos
 
 1. Agregar `verifyProject()` en `lib/api.ts`.
 2. Crear `molecules/ProjectNotFoundPlaceholder.tsx` + export.

@@ -1,4 +1,4 @@
-﻿# Suportum — Foundation Plan
+﻿# Suportum: Foundation Plan
 
 > **Archivo madre de contexto global.** Este documento es la fuente de verdad arquitectónica para el proyecto Suportum.
 > Se divide en sub-planes a medida que cada área entra en desarrollo activo.
@@ -7,13 +7,13 @@
 
 ---
 
-> ## ⚠️ ADVERTENCIA CRÍTICA PARA AGENTES DE IA — LEER ANTES DE INSTALAR CUALQUIER PAQUETE
+> ## ⚠️ ADVERTENCIA CRÍTICA PARA AGENTES DE IA: LEER ANTES DE INSTALAR CUALQUIER PAQUETE
 >
 > ### JAMÁS se deben escribir versiones de paquetes manualmente en ningún archivo
 >
 > **PROHIBIDO** crear o editar archivos de dependencias con versiones hardcodeadas:
 > ```
-> # ❌ NUNCA hacer esto — versiones manuales en requirements.txt
+> # ❌ NUNCA hacer esto: versiones manuales en requirements.txt
 > fastapi==0.115.0
 > next: "^15.0.0"
 > tailwindcss: "^4.0.0"
@@ -65,19 +65,19 @@ No está atada a un tipo de negocio específico. Puede servir como:
 
 ### Módulos funcionales
 
-1. **Auth & Accounts** — Registro, login, sesiones JWT, recuperación de contraseña, roles
-2. **Chat general** — Canal público/sala compartida por tenant
-3. **Chat directo** — `agent → client` iniciado por agente; `client` solicita apertura al agente
-4. **Tickets** — Creación, asignación, estados, prioridad, historial
-5. **Órdenes** — Creación, estados (pending / active / taken / completed / cancelled), dashboard expandible
-6. **Gestión de usuarios** — CRUD completo para clients y agents, asignación de roles
-7. **Temas & UI** — Paleta de colores configurable desde la interfaz, múltiples temas guardados por tenant
+1. **Auth & Accounts**: Registro, login, sesiones JWT, recuperación de contraseña, roles
+2. **Chat general**: Canal público/sala compartida por tenant
+3. **Chat directo**: `agent → client` iniciado por agente; `client` solicita apertura al agente
+4. **Tickets**: Creación, asignación, estados, prioridad, historial
+5. **Órdenes**: Creación, estados (pending / active / taken / completed / cancelled), dashboard expandible
+6. **Gestión de usuarios**: CRUD completo para clients y agents, asignación de roles
+7. **Temas & UI**: Paleta de colores configurable desde la interfaz, múltiples temas guardados por tenant
 
 ---
 
 ## 2. Infraestructura Existente en el VPS
 
-### Hardware (Oracle Cloud Always Free — Ampere A1)
+### Hardware (Oracle Cloud Always Free: Ampere A1)
 
 ```
 CPU:     1 OCPU (ARM Ampere)
@@ -106,7 +106,7 @@ Nginx (reverse proxy + SSL origin cert + rate limiting)
     │
 Gunicorn (1 worker, UvicornWorker) → FastAPI app
     │
-SQLite (WAL mode) — en disco local del VPS
+SQLite (WAL mode): en disco local del VPS
 ```
 
 ### Premisa de recursos para el nuevo backend
@@ -192,7 +192,7 @@ los uploads de imágenes no sean masivos y simultáneos.
 #### Modelo de aislamiento: `project_id` en todas las tablas
 
 Todas las entidades (usuarios, mensajes, tickets, órdenes, attachments) llevan `project_id`.
-Las queries siempre filtran por `project_id` — **nunca** hay datos cruzados entre proyectos.
+Las queries siempre filtran por `project_id`: **nunca** hay datos cruzados entre proyectos.
 
 ```
 projects table  ← una fila por instalación del widget
@@ -212,7 +212,7 @@ wss://chat.azanolabs.com/{api_key}
 - El servidor valida el `api_key` al conectar → obtiene el `project_id`
 - Las rooms dentro del namespace son locales al proyecto (no hay conflicto de nombres)
 - 20 proyectos = 20 namespaces dinámicos en el mismo proceso asyncio
-- Costo: prácticamente cero — son rutas de dispatch en memoria
+- Costo: prácticamente cero: son rutas de dispatch en memoria
 
 ```python
 # python-socketio soporta namespace comodín para namespaces dinámicos
@@ -262,13 +262,13 @@ suportum-api/
 │   │       ├── setup.py        # ← NUEVO: onboarding público (crear proyecto)
 │   │       ├── auth.py         # login, register, refresh, logout (scoped a project)
 │   │       ├── projects.py     # ← NUEVO: CRUD del proyecto (admin del proyecto)
-│   │       ├── users.py        # CRUD users (admin/agent) — scoped a project
-│   │       ├── tickets.py      # tickets CRUD — scoped a project
-│   │       ├── orders.py       # orders CRUD + status machine — scoped a project
-│   │       └── upload.py       # imagen upload — scoped a project
+│   │       ├── users.py        # CRUD users (admin/agent): scoped a project
+│   │       ├── tickets.py      # tickets CRUD: scoped a project
+│   │       ├── orders.py       # orders CRUD + status machine: scoped a project
+│   │       └── upload.py       # imagen upload: scoped a project
 │   ├── sockets/
 │   │   ├── server.py           # AsyncServer con namespaces="*"
-│   │   ├── events.py           # connect / disconnect / message / typing — scoped
+│   │   ├── events.py           # connect / disconnect / message / typing: scoped
 │   │   └── rooms.py            # room management por namespace/project
 │   ├── core/
 │   │   ├── auth.py             # JWT encode/decode + project_id en payload
@@ -293,7 +293,7 @@ suportum-api/
 
 ---
 
-### 3.2 Dependencias — Instalación (NUNCA hardcodear versiones)
+### 3.2 Dependencias: Instalación (NUNCA hardcodear versiones)
 
 ```bash
 # Crear entorno virtual
@@ -301,7 +301,7 @@ python -m venv .venv
 source .venv/bin/activate   # Linux/macOS
 # .venv\Scripts\activate    # Windows
 
-# Instalar siempre sin versión — pip resuelve la última estable
+# Instalar siempre sin versión: pip resuelve la última estable
 pip install fastapi[standard] python-socketio aiosqlite \
             python-jose[cryptography] passlib[bcrypt] \
             python-multipart gunicorn uvicorn[standard]
@@ -315,7 +315,7 @@ pip freeze > requirements.txt
 ### 3.3 Integración FastAPI + Socket.IO (Multi-Tenant)
 
 `python-socketio` se monta como ASGI middleware sobre FastAPI. Comparten el mismo proceso y el mismo puerto.
-Con `namespaces="*"`, el servidor acepta cualquier namespace — cada proyecto usa el suyo propio.
+Con `namespaces="*"`, el servidor acepta cualquier namespace: cada proyecto usa el suyo propio.
 
 ```python
 # app/sockets/server.py
@@ -357,11 +357,11 @@ const socket = io(`https://chat.azanolabs.com/${projectApiKey}`, { ... })
 
 ---
 
-### 3.4 Base de Datos — SQLite Multi-Tenant con WAL
+### 3.4 Base de Datos: SQLite Multi-Tenant con WAL
 
 SQLite en modo WAL permite lecturas concurrentes sin bloquear escrituras.
 Con multi-tenancy por `project_id`, todos los proyectos comparten una sola base de datos.
-El aislamiento es 100% a nivel de query — nunca se cruzan datos entre proyectos.
+El aislamiento es 100% a nivel de query: nunca se cruzan datos entre proyectos.
 
 ```sql
 -- migrations/001_initial.sql
@@ -369,7 +369,7 @@ PRAGMA journal_mode=WAL;
 PRAGMA foreign_keys=ON;
 
 -- ─────────────────────────────────────────────────────────────────
--- PROYECTOS — una fila por instalación del widget suportum-chat
+-- PROYECTOS: una fila por instalación del widget suportum-chat
 -- ─────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS projects (
     id          TEXT PRIMARY KEY,           -- UUID v4
@@ -384,7 +384,7 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 
 -- ─────────────────────────────────────────────────────────────────
--- USUARIOS — scoped a un proyecto
+-- USUARIOS: scoped a un proyecto
 -- ─────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS users (
     id          TEXT PRIMARY KEY,
@@ -401,7 +401,7 @@ CREATE TABLE IF NOT EXISTS users (
 );
 
 -- ─────────────────────────────────────────────────────────────────
--- MENSAJES — scoped a proyecto (room_id es local al proyecto)
+-- MENSAJES: scoped a proyecto (room_id es local al proyecto)
 -- ─────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS messages (
     id           TEXT PRIMARY KEY,
@@ -414,7 +414,7 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 
 -- ─────────────────────────────────────────────────────────────────
--- ADJUNTOS (imágenes) — scoped a proyecto
+-- ADJUNTOS (imágenes): scoped a proyecto
 -- ─────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS attachments (
     id            TEXT PRIMARY KEY,
@@ -431,7 +431,7 @@ CREATE TABLE IF NOT EXISTS attachments (
 );
 
 -- ─────────────────────────────────────────────────────────────────
--- TICKETS — scoped a proyecto
+-- TICKETS: scoped a proyecto
 -- ─────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS tickets (
     id          TEXT PRIMARY KEY,
@@ -447,14 +447,14 @@ CREATE TABLE IF NOT EXISTS tickets (
 );
 
 -- ─────────────────────────────────────────────────────────────────
--- ÓRDENES — scoped a proyecto (tipo configurable por proyecto)
+-- ÓRDENES: scoped a proyecto (tipo configurable por proyecto)
 -- ─────────────────────────────────────────────────────────────────
 CREATE TABLE IF NOT EXISTS orders (
     id          TEXT PRIMARY KEY,
     project_id  TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
     type        TEXT NOT NULL,              -- configurable por proyecto en settings
     title       TEXT NOT NULL,
-    details     TEXT,                       -- JSON libre — schema propio del negocio
+    details     TEXT,                       -- JSON libre: schema propio del negocio
     status      TEXT NOT NULL DEFAULT 'pending', -- pending | active | taken | completed | cancelled
     client_id   TEXT NOT NULL REFERENCES users(id),
     agent_id    TEXT REFERENCES users(id),
@@ -480,11 +480,11 @@ CREATE INDEX IF NOT EXISTS idx_projects_api_key     ON projects(api_key);  -- lo
 
 ---
 
-### 3.5 Autenticación JWT — Scoped a Proyecto
+### 3.5 Autenticación JWT: Scoped a Proyecto
 
 - **Access token**: 15 min, en header `Authorization: Bearer <token>`
 - **Refresh token**: 7 días, cookie `HttpOnly; Secure; SameSite=Strict`
-- El JWT payload incluye `project_id` — todo token está ligado a un proyecto específico
+- El JWT payload incluye `project_id`: todo token está ligado a un proyecto específico
 - Socket.IO: el access token se envía en `auth: { token }` en el handshake junto al namespace del proyecto
 
 ```python
@@ -498,7 +498,7 @@ CREATE INDEX IF NOT EXISTS idx_projects_api_key     ON projects(api_key);  -- lo
 ```
 
 ```python
-# app/sockets/events.py — connect scoped a namespace (= api_key del proyecto)
+# app/sockets/events.py: connect scoped a namespace (= api_key del proyecto)
 @sio.on("connect", namespace="*")
 async def on_connect(sid, environ, auth, namespace):
     api_key = namespace.lstrip("/") or None
@@ -524,7 +524,7 @@ async def on_connect(sid, environ, auth, namespace):
 
 ---
 
-### 3.6 Rooms / Canales — Scoped a Proyecto
+### 3.6 Rooms / Canales: Scoped a Proyecto
 
 Las rooms son locales al namespace del proyecto. No hay conflicto entre proyectos
 porque cada uno opera en su propio namespace de Socket.IO.
@@ -616,7 +616,7 @@ server {
         proxy_http_version     1.1;
         proxy_set_header       Upgrade $http_upgrade;
         proxy_set_header       Connection "upgrade";
-        proxy_read_timeout     86400s;   # 24h — mantener WebSocket vivo
+        proxy_read_timeout     86400s;   # 24h: mantener WebSocket vivo
         proxy_send_timeout     86400s;
     }
 }
@@ -627,12 +627,12 @@ server {
 ### 3.9 Variables de Entorno
 
 > ⚠️ **Regla de entorno**: Solo 2 archivos de entorno en todo el proyecto:
-> - **`.env`** — valores reales de producción y desarrollo local. **NUNCA subir al repo** (en `.gitignore`).
-> - **`.env.example`** — mismas variables pero con valores en blanco. **Sí se sube al repo** como referencia.
+> - **`.env`**: valores reales de producción y desarrollo local. **NUNCA subir al repo** (en `.gitignore`).
+> - **`.env.example`**: mismas variables pero con valores en blanco. **Sí se sube al repo** como referencia.
 > No existe `.env.local`, `.env.production`, `.env.development` ni ningún otro archivo adicional.
 
 ```env
-# .env.example — backend (valores en blanco — copiar a .env y completar)
+# .env.example: backend (valores en blanco: copiar a .env y completar)
 
 PROJECT_NAME=
 API_VERSION=
@@ -651,7 +651,7 @@ MAX_IMAGE_DIMENSION_PX=
 ```
 
 ```env
-# .env — backend local (NO subir al repo)
+# .env: backend local (NO subir al repo)
 
 PROJECT_NAME=suportum-api
 API_VERSION=1.0.0
@@ -669,7 +669,7 @@ MAX_IMAGE_DIMENSION_PX=1920
 ```
 
 ```env
-# .env — backend producción VPS (NO subir al repo)
+# .env: backend producción VPS (NO subir al repo)
 
 PROJECT_NAME=suportum-api
 API_VERSION=1.0.0
@@ -696,14 +696,14 @@ MAX_IMAGE_DIMENSION_PX=1920
 
 | Decisión | Elección | Razón |
 |---|---|---|
-| Formatos aceptados | JPEG, PNG, GIF, WebP | Formatos web estándar — no videos |
+| Formatos aceptados | JPEG, PNG, GIF, WebP | Formatos web estándar: no videos |
 | Formato de salida | **WebP** | 25–35% menor tamaño que JPEG a igual calidad visual |
 | Compresión | **Pillow** (PIL) | Librería estándar Python, wheel ARM64 disponible |
 | Almacenamiento | **Filesystem** (no SQLite BLOB) | SQLite no está optimizado para archivos binarios grandes |
 | Metadatos | **SQLite** (`attachments` table) | ID, URL, dimensiones, tamaño post-compresión |
-| Servir archivos | **FastAPI StaticFiles** mount | Sin Nginx extra — Nginx ya proxea `/uploads/*` al FastAPI |
+| Servir archivos | **FastAPI StaticFiles** mount | Sin Nginx extra: Nginx ya proxea `/uploads/*` al FastAPI |
 | Validación MIME | **magic bytes** (`python-magic`) | No confiar en la extensión del archivo |
-| Estructura de directorios | `UPLOAD_DIR/chat/<room_id>/<year>/<month>/` | Organizado por sala y fecha — evita directorios con millones de archivos |
+| Estructura de directorios | `UPLOAD_DIR/chat/<room_id>/<year>/<month>/` | Organizado por sala y fecha: evita directorios con millones de archivos |
 
 #### Estructura de directorios en disco
 
@@ -728,7 +728,7 @@ UPLOAD_DIR/               ← configurable via .env (relativo al working dir del
 #### Dependencias
 
 ```bash
-# Sin versión — pip resuelve la última estable
+# Sin versión: pip resuelve la última estable
 pip install Pillow
 
 # Validación MIME por magic bytes:
@@ -766,13 +766,13 @@ POST /api/v1/upload/{room_id}
 #### Auto-init al arrancar (cero fricción)
 
 ```python
-# app/core/startup.py — se ejecuta al levantar el servidor
+# app/core/startup.py: se ejecuta al levantar el servidor
 from pathlib import Path
 from contextlib import asynccontextmanager
 from app.core.config import settings
 
 async def on_startup():
-    """Crea todo lo necesario si no existe — local y producción."""
+    """Crea todo lo necesario si no existe: local y producción."""
     # Directorio de datos (SQLite)
     Path(settings.DATABASE_URL).parent.mkdir(parents=True, exist_ok=True)
     # Directorio de uploads de imágenes
@@ -816,12 +816,12 @@ app.mount("/uploads", StaticFiles(directory=settings.UPLOAD_DIR), name="uploads"
 
 #### Reglas de seguridad
 
-- MIME validado por **magic bytes** — nunca por extensión del archivo
-- Nombre en disco: **UUID v4 generado por el servidor** — el nombre original va sólo en metadata
+- MIME validado por **magic bytes**: nunca por extensión del archivo
+- Nombre en disco: **UUID v4 generado por el servidor**: el nombre original va sólo en metadata
 - El directorio de uploads debe estar **fuera del código fuente** del repositorio
 - En producción añadir a `.gitignore`: `uploads/` y `data/`
 - Nunca ejecutar ni interpretar el archivo subido
-- **Sin soporte para video** — rechazar con `415` cualquier tipo `video/*`, `audio/*` o archivos no listados en `ALLOWED_MIME`
+- **Sin soporte para video**: rechazar con `415` cualquier tipo `video/*`, `audio/*` o archivos no listados en `ALLOWED_MIME`
 
 ---
 
@@ -844,7 +844,7 @@ Toda respuesta de error HTTP tiene este shape exacto:
 }
 ```
 
-El campo `code` es una constante en `SCREAMING_SNAKE_CASE` — el cliente puede ramificar su lógica por código sin depender de mensajes localizables.
+El campo `code` es una constante en `SCREAMING_SNAKE_CASE`: el cliente puede ramificar su lógica por código sin depender de mensajes localizables.
 
 #### Catálogo de códigos de error
 
@@ -856,7 +856,7 @@ El campo `code` es una constante en `SCREAMING_SNAKE_CASE` — el cliente puede 
 | 401 | `AUTH_MISSING_TOKEN` | No se envió token |
 | 401 | `AUTH_TOKEN_EXPIRED` | Token de acceso expirado |
 | 401 | `AUTH_TOKEN_INVALID` | Token malformado o firma inválida |
-| 401 | `AUTH_REFRESH_EXPIRED` | Refresh token expirado — re-login obligatorio |
+| 401 | `AUTH_REFRESH_EXPIRED` | Refresh token expirado: re-login obligatorio |
 | 403 | `FORBIDDEN` | Recurso existe pero el usuario no tiene permiso |
 | 403 | `FORBIDDEN_ROOM` | Usuario no pertenece a ese room |
 | 404 | `NOT_FOUND` | Recurso no encontrado (genérico) |
@@ -868,7 +868,7 @@ El campo `code` es una constante en `SCREAMING_SNAKE_CASE` — el cliente puede 
 | 415 | `UPLOAD_TYPE_NOT_SUPPORTED` | Tipo de archivo no aceptado (video, audio, etc.) |
 | 422 | `UPLOAD_CORRUPT` | Archivo no se puede procesar como imagen |
 | 429 | `RATE_LIMITED` | Demasiadas peticiones en ventana de tiempo |
-| 500 | `INTERNAL_ERROR` | Error interno — sin detalle interno expuesto |
+| 500 | `INTERNAL_ERROR` | Error interno: sin detalle interno expuesto |
 | 503 | `SERVICE_UNAVAILABLE` | Dependencia temporalmente no disponible |
 
 #### Implementación del handler global
@@ -944,7 +944,7 @@ def _code_to_message(code: str) -> str:
 ```
 
 ```python
-# app/main.py — registrar los handlers globales
+# app/main.py: registrar los handlers globales
 
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
@@ -962,14 +962,14 @@ app.add_exception_handler(Exception, unhandled_exception_handler)
 #### Cómo lanzar errores desde los endpoints
 
 ```python
-# Correcto — lanzar con código semántico como detail
+# Correcto: lanzar con código semántico como detail
 from fastapi import HTTPException
 
 raise HTTPException(status_code=413, detail="UPLOAD_TOO_LARGE")
 raise HTTPException(status_code=415, detail="UPLOAD_TYPE_NOT_SUPPORTED")
 raise HTTPException(status_code=403, detail="FORBIDDEN_ROOM")
 
-# Nunca hacer esto — expone detalles internos
+# Nunca hacer esto: expone detalles internos
 raise HTTPException(status_code=500, detail=str(e))          # ❌
 raise HTTPException(status_code=400, detail=repr(exc))       # ❌
 return {"error": traceback.format_exc()}                      # ❌
@@ -983,21 +983,21 @@ Los eventos de error de Socket.IO siguen el mismo contrato:
 # Emitir error al cliente sin exponer detalles internos
 await sio.emit("error", {"code": "FORBIDDEN_ROOM", "message": "No tienes acceso a este chat."}, to=sid)
 
-# En el evento connect — rechazar con código semántico
+# En el evento connect: rechazar con código semántico
 raise socketio.exceptions.ConnectionRefusedError({"code": "AUTH_TOKEN_INVALID", "message": "Token inválido."})
 ```
 
 #### Reglas de logging
 
-- **`logger.exception()`** — siempre para errores 5xx con traceback completo (solo en servidor)
-- **`logger.warning()`** — errores 4xx (el cliente hizo algo incorrecto)
+- **`logger.exception()`**: siempre para errores 5xx con traceback completo (solo en servidor)
+- **`logger.warning()`**: errores 4xx (el cliente hizo algo incorrecto)
 - **Nunca** loguear: passwords, tokens JWT, datos personales (email, nombre), contenido de mensajes
 - El formato de log debe incluir: timestamp, nivel, método HTTP, path, código de error, request_id (sin PII)
 
 ```python
 # Formato recomendado para el logger
 logging.basicConfig(
-    format="%(asctime)s [%(levelname)s] %(name)s — %(message)s",
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
     level=logging.INFO if settings.ENVIRONMENT == "production" else logging.DEBUG,
 )
 ```
@@ -1006,14 +1006,14 @@ logging.basicConfig(
 
 
 
-> **React (latest) + Tailwind CSS v4 + Socket.IO Client — un único paquete npm publicable**
+> **React (latest) + Tailwind CSS v4 + Socket.IO Client: un único paquete npm publicable**
 >
 > El frontend es **un solo producto**: el paquete `suportum-chat`. No hay una app de dashboard separada.
 > La interfaz que ve el usuario depende exclusivamente de su **rol** (`client`, `agent`, `admin`).
 
 ---
 
-### 3.12 Project Onboarding API — Setup Wizard
+### 3.12 Project Onboarding API: Setup Wizard
 
 > Cuando un developer instala el paquete `suportum-chat` por primera vez, el widget
 > detecta que no tiene `apiKey` configurado y despliega un **Setup Wizard** paso a paso.
@@ -1037,7 +1037,7 @@ Paso 4: El widget muestra el api_key al developer para guardar
   → El widget se reinicia ya autenticado como admin
 ```
 
-#### Endpoints de Setup (sin auth — solo disponibles si el proyecto aún no existe)
+#### Endpoints de Setup (sin auth: solo disponibles si el proyecto aún no existe)
 
 ```
 POST   /api/v1/setup/create
@@ -1095,7 +1095,7 @@ async def create_project(data: SetupRequest) -> SetupResponse:
 
 #### Rate limiting del endpoint de setup
 
-El endpoint `POST /api/v1/setup/create` es público — protegerlo de abuso:
+El endpoint `POST /api/v1/setup/create` es público: protegerlo de abuso:
 - Máximo 3 proyectos creados por IP en 24 horas
 - Rate limiter implementado con `asyncio` + dict en memoria (sin Redis)
 - En producción, Nginx también puede limitar: `limit_req_zone $binary_remote_addr rate=5r/m`
@@ -1127,7 +1127,7 @@ UPLOAD_DIR/
 
 ---
 
-### 3.13 Capa de Seguridad — Aislamiento Multi-Tenant
+### 3.13 Capa de Seguridad: Aislamiento Multi-Tenant
 
 > Esta sección es la **referencia de seguridad completa** del backend.
 > Los agentes implementadores deben leerla antes de escribir cualquier endpoint o evento Socket.IO.
@@ -1140,13 +1140,13 @@ UPLOAD_DIR/
 | # | Vector | Riesgo | Mitigación |
 |---|---|---|---|
 | 1 | Endpoint REST sin filtro `project_id` | Fuga de datos entre proyectos | Guard `get_scoped_project()` obligatorio |
-| 2 | IDOR — acceso por UUID directo | Usuario de P1 lee recurso de P2 | Toda query: `WHERE id=? AND project_id=?` |
+| 2 | IDOR: acceso por UUID directo | Usuario de P1 lee recurso de P2 | Toda query: `WHERE id=? AND project_id=?` |
 | 3 | JWT de proyecto A usado en proyecto B | Acceso cruzado de proyectos | `verify_token()` valida `project_id` del JWT vs contexto del request |
-| 4 | Socket.IO — namespace sin validar | Conexión a proyecto ajeno | Namespace = `api_key` → validado en `on_connect` |
+| 4 | Socket.IO: namespace sin validar | Conexión a proyecto ajeno | Namespace = `api_key` → validado en `on_connect` |
 | 5 | Admin de proyecto A accede a proyecto B | Escalada horizontal de privilegios | `admin` = admin de su proyecto, nunca global |
 | 6 | CORS abierto + cookie cross-site | Session hijacking | Cookie `SameSite=None; Secure` + CORS con `allow_credentials` + origins por proyecto |
 | 7 | Setup slug enumeration | Descubrimiento de proyectos | `check-slug` no distingue entre "no existe" y "prohibido" |
-| 8 | SQL injection | Acceso/destrucción de BD | Parámetros `?` siempre — nunca f-string en SQL |
+| 8 | SQL injection | Acceso/destrucción de BD | Parámetros `?` siempre: nunca f-string en SQL |
 | 9 | Path traversal en uploads | Leer/escribir archivos del servidor | UUID como nombre en disco + `safe_join()` antes de servir |
 | 10 | Headers HTTP sin seguridad | XSS, clickjacking, sniffing | Middleware de security headers en FastAPI |
 | 11 | Tokens de larga vida comprometidos | Impersonación persistente | Access 15min + revocación via cambio de `SECRET_KEY` del proyecto |
@@ -1154,7 +1154,7 @@ UPLOAD_DIR/
 
 ---
 
-#### Guard `get_scoped_project()` — el corazón del aislamiento
+#### Guard `get_scoped_project()`: el corazón del aislamiento
 
 Todos los endpoints que manejan datos de un proyecto reciben este `Depends()`.
 **Nunca implementar un endpoint sin él** si accede a datos de usuarios, mensajes, tickets u órdenes.
@@ -1234,7 +1234,7 @@ async def list_tickets(scope: dict = Depends(require_agent_or_admin)):
 async def get_ticket(ticket_id: str, scope: dict = Depends(require_any)):
     project_id = scope["project"]["id"]
 
-    # ← SIEMPRE id + project_id en el WHERE — previene IDOR
+    # ← SIEMPRE id + project_id en el WHERE: previene IDOR
     ticket = await db.fetchone(
         "SELECT * FROM tickets WHERE id = ? AND project_id = ?",
         (ticket_id, project_id)
@@ -1246,16 +1246,16 @@ async def get_ticket(ticket_id: str, scope: dict = Depends(require_any)):
 
 ---
 
-#### IDOR — Regla absoluta de queries
+#### IDOR: Regla absoluta de queries
 
 > **Ley del doble filtro**: toda query que busca un recurso por ID debe incluir SIEMPRE
 > `AND project_id = ?`. Una query con solo `WHERE id = ?` es un bug de seguridad garantizado.
 
 ```python
-# ❌ NUNCA — IDOR vulnerable
+# ❌ NUNCA: IDOR vulnerable
 row = await db.fetchone("SELECT * FROM messages WHERE id = ?", (msg_id,))
 
-# ✅ SIEMPRE — IDOR protegido
+# ✅ SIEMPRE: IDOR protegido
 row = await db.fetchone(
     "SELECT * FROM messages WHERE id = ? AND project_id = ?",
     (msg_id, project_id)
@@ -1281,7 +1281,7 @@ async def verify_token(token: str, expected_project_id: str) -> dict:
     return payload
 ```
 
-En REST, el `project_id` viene del JWT (no de la URL) — no hay posibilidad de sustitución.
+En REST, el `project_id` viene del JWT (no de la URL): no hay posibilidad de sustitución.
 
 ---
 
@@ -1300,7 +1300,7 @@ mystore.com  →  chat.azanolabs.com/api   (cross-origin)
 impediría que el browser lo envíe en requests cross-origin. Solución:
 
 ```python
-# app/core/auth.py — refresh token cookie para uso cross-origin
+# app/core/auth.py: refresh token cookie para uso cross-origin
 
 def set_refresh_cookie(response: Response, token: str):
     response.set_cookie(
@@ -1315,7 +1315,7 @@ def set_refresh_cookie(response: Response, token: str):
 ```
 
 ```python
-# app/main.py — CORS con credentials habilitado
+# app/main.py: CORS con credentials habilitado
 
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -1330,13 +1330,13 @@ app.add_middleware(
 )
 ```
 
-> ⚠️ `allow_origins=["*"]` con `allow_credentials=True` está prohibido por el spec CORS —
+> ⚠️ `allow_origins=["*"]` con `allow_credentials=True` está prohibido por el spec CORS , 
 > los browsers lo rechazarán. Solución: usar un middleware custom que lee el header `Origin`
 > de la request y lo devuelve en `Access-Control-Allow-Origin` si está en la lista o si
 > el proyecto lo tiene permitido.
 
 ```python
-# app/core/cors.py — CORS dinámico (leer Origin y echarlo si está permitido)
+# app/core/cors.py: CORS dinámico (leer Origin y echarlo si está permitido)
 
 from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.requests import Request
@@ -1373,7 +1373,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
         response.headers["X-Frame-Options"] = "DENY"
         response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
         response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
-        # No añadir X-XSS-Protection — es obsoleto y puede crear vulnerabilidades
+        # No añadir X-XSS-Protection: es obsoleto y puede crear vulnerabilidades
         return response
 ```
 
@@ -1382,10 +1382,10 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 #### Prevención de SQL Injection
 
 ```python
-# ✅ SIEMPRE — parámetros posicionales
+# ✅ SIEMPRE: parámetros posicionales
 await db.execute("SELECT * FROM users WHERE email = ? AND project_id = ?", (email, project_id))
 
-# ❌ NUNCA — interpolación de strings en SQL
+# ❌ NUNCA: interpolación de strings en SQL
 await db.execute(f"SELECT * FROM users WHERE email = '{email}'")   # SQLi garantizado
 await db.execute("SELECT * FROM users WHERE email = '%s'" % email)  # SQLi garantizado
 ```
@@ -1397,7 +1397,7 @@ Regla: si ves una f-string, `.format()` o `%` dentro de una query SQL → bug cr
 #### Path Traversal en Uploads
 
 ```python
-# app/api/v1/upload.py — servir archivos de manera segura
+# app/api/v1/upload.py: servir archivos de manera segura
 
 from pathlib import Path
 
@@ -1413,7 +1413,7 @@ def safe_upload_path(upload_dir: str, project_id: str, room_id: str, filename: s
     return target
 ```
 
-El nombre del archivo en disco siempre es el UUID generado por el servidor — no el nombre original.
+El nombre del archivo en disco siempre es el UUID generado por el servidor: no el nombre original.
 
 ---
 
@@ -1429,7 +1429,7 @@ El nombre del archivo en disco siempre es el UUID generado por el servidor — n
 @router.delete("/users/{user_id}")
 async def delete_user(user_id: str, scope: dict = Depends(require_admin)):
     project_id = scope["project"]["id"]
-    # Doble filtro: user_id + project_id — un admin no puede borrar usuarios de otro proyecto
+    # Doble filtro: user_id + project_id: un admin no puede borrar usuarios de otro proyecto
     result = await db.execute(
         "DELETE FROM users WHERE id = ? AND project_id = ?",
         (user_id, project_id)
@@ -1440,7 +1440,7 @@ async def delete_user(user_id: str, scope: dict = Depends(require_admin)):
 
 ---
 
-#### API Key — Rotación
+#### API Key: Rotación
 
 ```python
 # app/api/v1/projects.py
@@ -1456,13 +1456,13 @@ async def rotate_api_key(scope: dict = Depends(require_admin)):
         (new_key, now_iso(), project_id)
     )
     # Tras rotar, todos los widgets conectados con el namespace viejo
-    # serán rechazados en el próximo reconnect — comportamiento intencional.
+    # serán rechazados en el próximo reconnect: comportamiento intencional.
     return {"api_key": new_key, "warning": "Actualiza apiKey en todos los sitios donde instalaste el widget."}
 ```
 
 ---
 
-#### Rate Limiting — Implementación en memoria
+#### Rate Limiting: Implementación en memoria
 
 Sin Redis, usando el event loop asyncio + dict en memoria:
 
@@ -1508,7 +1508,7 @@ async def on_message(sid, data, namespace):
     # ...
 ```
 
-> ⚠️ Este rate limiter vive en memoria del proceso — se resetea al reiniciar el servidor.
+> ⚠️ Este rate limiter vive en memoria del proceso: se resetea al reiniciar el servidor.
 > Es suficiente para el volumen actual. Si en el futuro hay múltiples workers o servidores,
 > se necesitaría Redis o SQLite con TTL.
 
@@ -1524,10 +1524,10 @@ async def on_message(sid, data, namespace):
 
 El widget NO necesita SSR. Es 100% client-side: el usuario se autentica, el JWT llega al widget, el widget lee el rol y renderiza la interfaz correspondiente.
 
-**Estructura del monorepo (solo para desarrollo — el output es UN paquete):**
+**Estructura del monorepo (solo para desarrollo: el output es UN paquete):**
 
 ```
-suportum/  (monorepo pnpm workspaces — solo para desarrollo)
+suportum/  (monorepo pnpm workspaces: solo para desarrollo)
 ├── packages/
 │   └── suportum-chat/          # ← El único producto: paquete npm publicable
 │       └── src/
@@ -1538,13 +1538,13 @@ suportum/  (monorepo pnpm workspaces — solo para desarrollo)
 
 ---
 
-### 4.1 Arquitectura del Paquete — `suportum-chat`
+### 4.1 Arquitectura del Paquete: `suportum-chat`
 
 Un único paquete. Una única importación. La interfaz adapta **todo** según el rol del usuario autenticado.
 
 ```
 packages/suportum-chat/src/
-├── atoms/                        # Primitivos — sin lógica de negocio
+├── atoms/                        # Primitivos: sin lógica de negocio
 │   ├── Button.tsx
 │   ├── Input.tsx
 │   ├── Badge.tsx
@@ -1615,7 +1615,7 @@ packages/suportum-chat/src/
 
 ---
 
-### 4.2 Role-Based UI — El núcleo del widget
+### 4.2 Role-Based UI: El núcleo del widget
 
 El rol se lee del JWT al autenticarse. El widget renderiza completamente distinto según el rol, desde el mismo componente raíz.
 
@@ -1649,35 +1649,35 @@ export function SuportumChat(props: SuportumChatProps) {
 | Módulo | client | agent | admin |
 |---|---|---|---|
 | Chat con soporte / responder chats | ✅ | ✅ | ✅ |
-| Ver mis órdenes propias | ✅ | — | — |
-| Solicitar apertura de chat directo | ✅ | — | — |
-| Abrir chat directo a un cliente específico | — | ✅ | ✅ |
-| Bandeja de conversaciones asignadas | — | ✅ | ✅ |
-| Board kanban de órdenes (global) | — | ✅ | ✅ |
-| Gestión de tickets asignados | — | ✅ | ✅ |
-| Panel expandible de órdenes + dashboard | — | ✅ | ✅ |
-| Gestión de usuarios (CRUD) | — | — | ✅ |
-| Configuración de temas / tenant | — | — | ✅ |
-| Todos los tickets (no solo asignados) | — | — | ✅ |
+| Ver mis órdenes propias | ✅ |: |: |
+| Solicitar apertura de chat directo | ✅ |: |: |
+| Abrir chat directo a un cliente específico |: | ✅ | ✅ |
+| Bandeja de conversaciones asignadas |: | ✅ | ✅ |
+| Board kanban de órdenes (global) |: | ✅ | ✅ |
+| Gestión de tickets asignados |: | ✅ | ✅ |
+| Panel expandible de órdenes + dashboard |: | ✅ | ✅ |
+| Gestión de usuarios (CRUD) |: |: | ✅ |
+| Configuración de temas / tenant |: |: | ✅ |
+| Todos los tickets (no solo asignados) |: |: | ✅ |
 
 ---
 
-### 4.3 API del Componente — Props de `<SuportumChat />`
+### 4.3 API del Componente: Props de `<SuportumChat />`
 
 ```tsx
 import { SuportumChat } from 'suportum-chat'
 
-// Primer uso — sin apiKey → muestra Setup Wizard para crear el proyecto
+// Primer uso: sin apiKey → muestra Setup Wizard para crear el proyecto
 <SuportumChat apiUrl="https://chat.azanolabs.com" />
 
-// Uso normal — apiKey obtenido en el Setup Wizard
+// Uso normal: apiKey obtenido en el Setup Wizard
 <SuportumChat
   apiUrl="https://chat.azanolabs.com"
   apiKey="sproj_4f3a..."           // ← OBLIGATORIO después del setup
   position="bottom-right"          // 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'
   offset={{ x: 24, y: 24 }}        // px desde el borde (default: 24)
   theme="dark-dragon"              // tema inicial (default: 'dark-dragon')
-  userToken="jwt..."               // si el sitio host ya tiene sesión — omite el login
+  userToken="jwt..."               // si el sitio host ya tiene sesión: omite el login
   defaultOpen={false}              // abrir el panel al cargar (default: false)
   buttonLabel="Soporte"            // label accesible del botón flotante
   onSetupComplete={(apiKey) => {}} // callback tras completar el wizard
@@ -1699,11 +1699,11 @@ pnpm add -D tsup@latest
 ```
 
 ---
-### 4.5 Sistema de Diseño — "Dragon UI"
+### 4.5 Sistema de Diseño: "Dragon UI"
 
 Inspirado en los módulos de la cápsula Dragon de SpaceX: interfaz oscura, mínima, funcional, con densidad de información alta pero sin ruido visual.
 
-#### Iconografía — Lucide React
+#### Iconografía: Lucide React
 
 **SIEMPRE usar Lucide React** para todos los iconos del proyecto. No usar otras librerías de iconos.
 
@@ -1728,18 +1728,18 @@ Iconos clave del widget:
 | Settings | `Settings2` | `import { Settings2 } from 'lucide-react'` |
 | Tema/paleta | `Palette` | `import { Palette } from 'lucide-react'` |
 
-Todos los iconos de Lucide aceptan `size`, `strokeWidth`, `className` y `color` como props — aprovechar `className` con clases de Tailwind para control total.
+Todos los iconos de Lucide aceptan `size`, `strokeWidth`, `className` y `color` como props: aprovechar `className` con clases de Tailwind para control total.
 
 ---
 
-#### ⚠️ iOS Safari — Lectura obligatoria antes de escribir estilos
+#### ⚠️ iOS Safari: Lectura obligatoria antes de escribir estilos
 
 **Antes de crear cualquier archivo CSS, componente con estilos, o definir variables de tema, el agente DEBE leer y aplicar el documento `context-iphone-bugs.md`** ubicado en la raíz del repositorio.
 
 Reglas críticas que aplican a este proyecto:
 
 ```css
-/* ❌ NUNCA — rompe iOS Safari < 16 */
+/* ❌ NUNCA: rompe iOS Safari < 16 */
 html, body { overflow-x: clip; }
 
 /* ✅ SIEMPRE */
@@ -1794,7 +1794,7 @@ Inputs del chat: **font-size mínimo 16px** (`text-base` en Tailwind) para evita
 
 ---
 
-#### Tailwind v4 — `@theme` y convenciones
+#### Tailwind v4: `@theme` y convenciones
 
 Tailwind v4 usa `@theme` en el CSS en lugar de `tailwind.config.js`. Los tokens del sistema de diseño se declaran ahí.
 
@@ -1850,7 +1850,7 @@ Tailwind v4 usa `@theme` en el CSS en lugar de `tailwind.config.js`. Los tokens 
 
 Con `@theme`, los tokens son accesibles directamente como clases de Tailwind:
 ```tsx
-// En JSX — los tokens @theme generan clases automáticamente
+// En JSX: los tokens @theme generan clases automáticamente
 <div className="bg-bg-surface text-text-primary border-border-default">
   <span className="text-accent font-mono">STATUS: ACTIVE</span>
 </div>
@@ -1876,7 +1876,7 @@ document.documentElement.classList.add(`theme-${theme}`)
 
 ---
 
-#### Diseño Atómico — Reglas de clasificación
+#### Diseño Atómico: Reglas de clasificación
 
 | Nivel | Qué contiene | Ejemplos |
 |---|---|---|
@@ -1892,7 +1892,7 @@ Reglas estrictas:
 
 ---
 
-### 4.6 ThemeProvider — Implementación
+### 4.6 ThemeProvider: Implementación
 
 ```typescript
 // atoms/ThemeProvider.tsx (en el paquete suportum-chat)
@@ -1930,7 +1930,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 }
 
 function applyTheme(theme: Theme) {
-  // Aplica como clase en <html> — compatible con Tailwind @theme overrides
+  // Aplica como clase en <html>: compatible con Tailwind @theme overrides
   const root = document.documentElement
   root.className = root.className
     .split(' ')
@@ -1975,10 +1975,10 @@ En mobile: el panel expandible se convierte en una bottom sheet con scroll horiz
 
 ---
 
-### 4.8 Socket.IO — Hooks de React
+### 4.8 Socket.IO: Hooks de React
 
 El socket se conecta al **namespace del proyecto** (`/{apiKey}`).
-Un socket por sesión de usuario — singleton compartido dentro del widget.
+Un socket por sesión de usuario: singleton compartido dentro del widget.
 
 ```typescript
 // hooks/useSocket.ts
@@ -2006,7 +2006,7 @@ export function useSocket(token: string | null, apiKey: string) {
       })
 
       globalSocket.on('error', (err: { code: string; message: string }) => {
-        // Errores emitidos por el servidor — nunca exponen internos
+        // Errores emitidos por el servidor: nunca exponen internos
         console.warn('[suportum] socket error:', err.code)
       })
 
@@ -2018,7 +2018,7 @@ export function useSocket(token: string | null, apiKey: string) {
     socketRef.current = globalSocket
 
     return () => {
-      // No desconectar en unmount — el socket es compartido por toda la sesión del widget
+      // No desconectar en unmount: el socket es compartido por toda la sesión del widget
     }
   }, [token, apiKey])
 
@@ -2060,21 +2060,21 @@ Al expirar: POST /api/v1/auth/refresh → nuevo access_token
 > Cambiar solo `VITE_API_URL` y `VITE_SOCKET_URL` para alternar entre local y producción.
 
 ```env
-# .env.example — frontend apps/demo (valores en blanco — copiar a .env y completar)
+# .env.example: frontend apps/demo (valores en blanco: copiar a .env y completar)
 
 VITE_API_URL=
 VITE_SOCKET_URL=
 ```
 
 ```env
-# .env — frontend local (NO subir al repo)
+# .env: frontend local (NO subir al repo)
 
 VITE_API_URL=http://localhost:8001
 VITE_SOCKET_URL=http://localhost:8001
 ```
 
 ```env
-# .env — frontend producción (NO subir al repo)
+# .env: frontend producción (NO subir al repo)
 
 VITE_API_URL=https://chat.azanolabs.com
 VITE_SOCKET_URL=https://chat.azanolabs.com
@@ -2084,7 +2084,7 @@ VITE_SOCKET_URL=https://chat.azanolabs.com
 
 ---
 
-### 4.11 Seguridad Frontend — Blindaje de UI contra Manipulación de Sesión
+### 4.11 Seguridad Frontend: Blindaje de UI contra Manipulación de Sesión
 
 > **Principio fundamental**: el frontend nunca es la última línea de defensa.
 > Toda decisión de acceso real la toma el backend. El frontend solo interpreta
@@ -2103,11 +2103,11 @@ VITE_SOCKET_URL=https://chat.azanolabs.com
 | Copiar token de otro usuario del mismo proyecto | Acceso como ese usuario | Token válido → backend lo acepta para ESE usuario (no es un bug, es el flujo normal) |
 | Usar token expirado | - | `401 AUTH_TOKEN_EXPIRED` → flujo de refresh; si falla → logout |
 | Usar `api_key` de otro proyecto en el namespace | Namespace válido pero token de otro proyecto | `verify_token()` rechaza cross-project → `ConnectionRefusedError` |
-| Inyectar `project_id` falso en headers | - | El backend ignora headers de proyecto — toma `project_id` solo del JWT firmado |
+| Inyectar `project_id` falso en headers | - | El backend ignora headers de proyecto: toma `project_id` solo del JWT firmado |
 
 ---
 
-#### Fuente de verdad del rol — siempre el backend
+#### Fuente de verdad del rol: siempre el backend
 
 El JWT contiene el rol, pero **el frontend nunca confía ciegamente en él para renderizar UI protegida**.
 Al montar el widget se llama a `/auth/me` para confirmar el rol con el servidor:
@@ -2165,7 +2165,7 @@ export function useSessionVerifier() {
       })
       .catch((err) => {
         // 401 o 403 → el token fue manipulado o expiró
-        // clearSession borra todo el estado — el widget muestra LoginView
+        // clearSession borra todo el estado: el widget muestra LoginView
         clearSession()
       })
   }, [token])
@@ -2174,7 +2174,7 @@ export function useSessionVerifier() {
 
 ---
 
-#### Guard de vistas por rol — nunca renderizar sin verificación
+#### Guard de vistas por rol: nunca renderizar sin verificación
 
 ```typescript
 // components/templates/WidgetShell.tsx
@@ -2215,11 +2215,11 @@ export function WidgetShell({ apiKey, apiUrl }: WidgetShellProps) {
 
 > Si alguien edita el store de Zustand en DevTools para cambiar `role` a `"admin"`,
 > la próxima request de datos que haga `AdminView` recibirá `403 FORBIDDEN` del backend
-> y el componente mostrará el estado de error — no datos reales de otro rol.
+> y el componente mostrará el estado de error: no datos reales de otro rol.
 
 ---
 
-#### Cliente HTTP centralizado — interceptor de errores de auth
+#### Cliente HTTP centralizado: interceptor de errores de auth
 
 Todo fetch pasa por un único cliente. Los errores `401` y `403` se manejan globalmente:
 
@@ -2261,7 +2261,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (response.status === 403) {
     const body = await response.json().catch(() => ({}))
-    // No limpiar sesión — el usuario existe pero no tiene permiso para esto
+    // No limpiar sesión: el usuario existe pero no tiene permiso para esto
     throw new ApiError(body?.error?.code ?? 'FORBIDDEN', 403)
   }
 
@@ -2308,7 +2308,7 @@ export const apiClient = {
 
 ---
 
-#### Componentes con datos protegidos — manejo de 403
+#### Componentes con datos protegidos: manejo de 403
 
 Cada componente que carga datos de rol elevado debe manejar el `403` explícitamente:
 
@@ -2345,7 +2345,7 @@ export function UserList() {
 ```
 
 ```typescript
-// molecules/ForbiddenPlaceholder.tsx — UI cuando el backend niega acceso
+// molecules/ForbiddenPlaceholder.tsx: UI cuando el backend niega acceso
 
 import { ShieldOff } from 'lucide-react'
 
@@ -2366,12 +2366,12 @@ export function ForbiddenPlaceholder() {
 #### Qué NO guardar en localStorage / sessionStorage
 
 ```typescript
-// ❌ NUNCA guardar en localStorage — persiste entre sesiones, accesible por JS
+// ❌ NUNCA guardar en localStorage: persiste entre sesiones, accesible por JS
 localStorage.setItem('access_token', token)   // cualquier script puede leerlo
 localStorage.setItem('role', 'admin')          // modificable trivialmente en DevTools
 
 // ✅ Access token: memoria del proceso (Zustand sin persistencia)
-// El store se pierde al cerrar la pestaña — el usuario hace login de nuevo.
+// El store se pierde al cerrar la pestaña: el usuario hace login de nuevo.
 // Esto es intencional: tokens de 15min + refresh cookie HttpOnly.
 
 // ✅ Si se necesita persistir sesión entre recargas de página:
@@ -2381,7 +2381,7 @@ localStorage.setItem('role', 'admin')          // modificable trivialmente en De
 ```
 
 ```typescript
-// hooks/useAutoRefreshOnMount.ts — recuperar sesión al recargar sin localStorage
+// hooks/useAutoRefreshOnMount.ts: recuperar sesión al recargar sin localStorage
 
 import { useEffect } from 'react'
 import { useAuthStore } from '../store/authStore'
@@ -2404,7 +2404,7 @@ export function useAutoRefreshOnMount() {
         setVerified()
       })
       .catch(() => {
-        // No hay cookie válida — mostrar login. Comportamiento normal.
+        // No hay cookie válida: mostrar login. Comportamiento normal.
       })
   }, [])
 }
@@ -2412,10 +2412,10 @@ export function useAutoRefreshOnMount() {
 
 ---
 
-#### Socket.IO — seguridad ante desconexiones y eventos no autorizados
+#### Socket.IO: seguridad ante desconexiones y eventos no autorizados
 
 ```typescript
-// hooks/useSocket.ts — manejo de errores de auth en socket
+// hooks/useSocket.ts: manejo de errores de auth en socket
 
 globalSocket.on('connect_error', (err) => {
   // Si el error contiene código de auth → limpiar sesión
@@ -2425,7 +2425,7 @@ globalSocket.on('connect_error', (err) => {
       useAuthStore.getState().clearSession()
     }
   } catch {
-    // Error de red — no limpiar sesión, dejar que reconnect lo intente
+    // Error de red: no limpiar sesión, dejar que reconnect lo intente
   }
 })
 
@@ -2452,7 +2452,7 @@ globalSocket.on('error', (err: { code: string }) => {
 Usuario edita DevTools / localStorage
           │
           ▼
-Zustand store (en memoria — no persistido)
+Zustand store (en memoria: no persistido)
   role="admin" editado manualmente
           │
           ▼
@@ -2476,24 +2476,24 @@ WidgetShell: isVerified=false → muestra Spinner
 
 ---
 
-### 4.12 Mobile First — Reglas Críticas
+### 4.12 Mobile First: Reglas Críticas
 
-El widget y el dashboard deben verse y funcionar **perfectamente en mobile**. Mobile no es una adaptación — es la experiencia base.
+El widget y el dashboard deben verse y funcionar **perfectamente en mobile**. Mobile no es una adaptación: es la experiencia base.
 
 **Breakpoints:**
 
 ```
-Mobile   (default)   < 640px  — widget full screen al abrir, sin sidebar
-Tablet   (sm:)       640px+   — sidebar colapsable como drawer
-Desktop  (lg:)       1024px+  — sidebar fija + panel expandible visible
-Wide     (xl:)       1280px+  — panel de órdenes a 3 columnas
+Mobile   (default)   < 640px : widget full screen al abrir, sin sidebar
+Tablet   (sm:)       640px+  : sidebar colapsable como drawer
+Desktop  (lg:)       1024px+ : sidebar fija + panel expandible visible
+Wide     (xl:)       1280px+ : panel de órdenes a 3 columnas
 ```
 
 **Reglas obligatorias para mobile:**
 
 ```tsx
-// ✅ Widget abierto en mobile — ocupa pantalla completa
-// En mobile NO hay panel flotante — es full screen con fixed positioning
+// ✅ Widget abierto en mobile: ocupa pantalla completa
+// En mobile NO hay panel flotante: es full screen con fixed positioning
 <div className="
   fixed inset-0          /* mobile: full screen */
   lg:fixed lg:bottom-6 lg:right-6 lg:inset-auto lg:w-96 lg:h-[600px]
@@ -2505,12 +2505,12 @@ Wide     (xl:)       1280px+  — panel de órdenes a 3 columnas
 /* ✅ Altura correcta en mobile (iOS Safari) */
 .widget-mobile-open {
   height: 100vh;      /* fallback */
-  height: 100dvh;     /* iOS 15.4+ — dynamic viewport height */
+  height: 100dvh;     /* iOS 15.4+: dynamic viewport height */
 }
 ```
 
 ```tsx
-// ✅ Input del chat — mínimo 16px para evitar auto-zoom en iOS
+// ✅ Input del chat: mínimo 16px para evitar auto-zoom en iOS
 <input
   className="text-base ..."  /* text-base = 16px. NUNCA text-sm (14px) en inputs */
   type="text"
@@ -2518,7 +2518,7 @@ Wide     (xl:)       1280px+  — panel de órdenes a 3 columnas
 ```
 
 ```tsx
-// ✅ Touch targets — mínimo 44x44px en mobile (Apple HIG)
+// ✅ Touch targets: mínimo 44x44px en mobile (Apple HIG)
 <button className="min-h-11 min-w-11 ...">  {/* 44px = h-11 */}
 ```
 
@@ -2535,7 +2535,7 @@ Wide     (xl:)       1280px+  — panel de órdenes a 3 columnas
 [Next.js - Vercel]
      │
      │  HTTPS REST (auth, tickets, orders, users)
-     │  WSS WebSocket (Socket.IO — chat, typing, realtime orders)
+     │  WSS WebSocket (Socket.IO: chat, typing, realtime orders)
      ▼
 [Cloudflare]
      │ Solo IPs Cloudflare en NSG
@@ -2552,12 +2552,12 @@ Wide     (xl:)       1280px+  — panel de órdenes a 3 columnas
      └── Socket.IO events: connect, disconnect, chat_message, typing, order_update
      │
      ▼
-[SQLite WAL — /home/opc/projects/suportum/data/suportum.db]
+[SQLite WAL: /home/opc/projects/suportum/data/suportum.db]
 ```
 
 ---
 
-## 6. Eventos Socket.IO — Contrato Backend/Frontend
+## 6. Eventos Socket.IO: Contrato Backend/Frontend
 
 ### Cliente → Servidor
 
@@ -2588,24 +2588,24 @@ Wide     (xl:)       1280px+  — panel de órdenes a 3 columnas
 
 | Fase | Alcance | Sub-plan |
 |---|---|---|
-| **F01 — Foundation** | Setup VPS backend, schema DB, auth JWT, health check | `f01-foundation.md` |
-| **F02 — Chat Core** | Chat general, chat directo, Socket.IO, typing indicators | `f02-chat-core.md` |
-| **F03 — Tickets** | CRUD tickets, asignación de agentes, estados | `f03-tickets.md` |
-| **F04 — Orders** | CRUD órdenes, board expandible, estado en tiempo real | `f04-orders.md` |
-| **F05 — Users** | Gestión de usuarios, roles, invitaciones | `f05-users.md` |
-| **F06 — Themes** | ThemeProvider, temas configurables, persistencia | `f06-themes.md` |
-| **F07 — Polish** | Mobile UX final, accesibilidad, performance audit | `f07-polish.md` |
+| **F01: Foundation** | Setup VPS backend, schema DB, auth JWT, health check | `f01-foundation.md` |
+| **F02: Chat Core** | Chat general, chat directo, Socket.IO, typing indicators | `f02-chat-core.md` |
+| **F03: Tickets** | CRUD tickets, asignación de agentes, estados | `f03-tickets.md` |
+| **F04: Orders** | CRUD órdenes, board expandible, estado en tiempo real | `f04-orders.md` |
+| **F05: Users** | Gestión de usuarios, roles, invitaciones | `f05-users.md` |
+| **F06: Themes** | ThemeProvider, temas configurables, persistencia | `f06-themes.md` |
+| **F07: Polish** | Mobile UX final, accesibilidad, performance audit | `f07-polish.md` |
 
 ---
 
-## 8. Desarrollo Local — Windows
+## 8. Desarrollo Local: Windows
 
 > **Objetivo**: poder probar backend y frontend en vivo desde Windows con el mínimo de fricción.
 > Sin Docker, sin servicios externos. Cambiar sólo las variables de entorno para pasar de local a producción.
 
 ### ¿Por qué no se necesita Docker?
 
-- **SQLite** es un archivo en disco — no hay servidor de base de datos que levantar.
+- **SQLite** es un archivo en disco: no hay servidor de base de datos que levantar.
 - **Python + uvicorn** corre nativamente en Windows con `--reload`.
 - **pnpm dev** (Vite) corre nativamente en Windows.
 - No hay Redis, no hay colas, no hay servicios adicionales.
@@ -2616,7 +2616,7 @@ Wide     (xl:)       1280px+  — panel de órdenes a 3 columnas
 ### Prerrequisitos (instalar una sola vez)
 
 ```powershell
-# Python 3.11+ (descargar de python.org — elegir "Add to PATH")
+# Python 3.11+ (descargar de python.org: elegir "Add to PATH")
 python --version   # debe mostrar 3.11+
 
 # Node.js LTS (descargar de nodejs.org)
@@ -2641,12 +2641,12 @@ python -m venv .venv
 # 2. Activar (Windows PowerShell)
 .\.venv\Scripts\Activate.ps1
 
-# 3. Instalar dependencias (sin versiones — pip resuelve la última estable)
+# 3. Instalar dependencias (sin versiones: pip resuelve la última estable)
 pip install fastapi[standard] python-socketio aiosqlite python-jose passlib gunicorn uvicorn
 
 # 4. Copiar y completar el archivo de entorno
 Copy-Item .env.example .env
-# Editar .env con tu editor — cambiar SECRET_KEY por un valor aleatorio
+# Editar .env con tu editor: cambiar SECRET_KEY por un valor aleatorio
 
 # 5. Generar requirements.txt (DESPUÉS de instalar, no antes)
 pip freeze > requirements.txt
@@ -2695,12 +2695,12 @@ pnpm dev
 
 ---
 
-### Archivos de entorno — Regla de dos archivos
+### Archivos de entorno: Regla de dos archivos
 
 | Archivo | Se sube al repo | Propósito |
 |---|---|---|
 | `.env.example` | ✅ Sí | Plantilla con variables en blanco. Referencia para developers y agentes. |
-| `.env` | ❌ No (gitignore) | Valores reales — local o producción. Nunca exponer. |
+| `.env` | ❌ No (gitignore) | Valores reales: local o producción. Nunca exponer. |
 
 **Nunca crear** `.env.local`, `.env.development`, `.env.production` ni archivos adicionales.
 
@@ -2719,7 +2719,7 @@ suportum-chat/
 
 ### Cambiar de local a producción
 
-Solo editar `.env` — el código no cambia:
+Solo editar `.env`: el código no cambia:
 
 ```env
 # .env local
@@ -2754,7 +2754,7 @@ Browser: http://localhost:5173
 
 ---
 
-### .gitignore — entradas obligatorias
+### .gitignore: entradas obligatorias
 
 ```gitignore
 # Entornos
@@ -2770,7 +2770,7 @@ __pycache__/
 *.db-shm
 data/
 
-# Uploads de imágenes (generados en runtime — no versionar)
+# Uploads de imágenes (generados en runtime: no versionar)
 uploads/
 
 # Node
@@ -2796,7 +2796,7 @@ El desarrollo sigue el patrón **Orchestrer → Implementer → Reviewer**:
 | **Implementer** | Escribe el código de la feature completa. Reporta DONE / NEEDS_CONTEXT / BLOCKED. **No se autoaprueba.** | Invocado por el Orchestrer |
 | **Reviewer** | Valida checkpoints. Reporta APPROVED / REJECTED con issues precisos. **No edita código.** | Invocado después del Implementer |
 
-### Arquitectura Agnóstica — Dos CLIs soportados
+### Arquitectura Agnóstica: Dos CLIs soportados
 
 El proyecto tiene configuración agentica para **dos CLIs** simultáneamente:
 
@@ -2805,7 +2805,7 @@ El proyecto tiene configuración agentica para **dos CLIs** simultáneamente:
 | **Claude CLI** (`claude`) | `CLAUDE.md` (raíz) | `.claude/agents/orchestrer.md`, `implementer.md`, `reviewer.md` |
 | **GitHub Copilot** (`gh copilot`) | `.github/copilot-instructions.md` | `.github/agents/orchestrer.md`, `implementer.md`, `reviewer.md` |
 
-Los agentes de ambos CLIs tienen el **mismo comportamiento** — solo difieren en el formato del frontmatter YAML (Claude Code usa `tools:`, Copilot lo ignora pero lee el resto).
+Los agentes de ambos CLIs tienen el **mismo comportamiento**: solo difieren en el formato del frontmatter YAML (Claude Code usa `tools:`, Copilot lo ignora pero lee el resto).
 
 ### Archivos del Harness
 
@@ -2813,8 +2813,8 @@ Los agentes de ambos CLIs tienen el **mismo comportamiento** — solo difieren e
 suportum-chat/
 ├── CLAUDE.md                          # Instrucciones raíz para Claude CLI (Orchestrer role)
 ├── .claude/
-│   ├── AGENTS.md                      # Mapa del proyecto — leer primero en cada sesión
-│   ├── CHECKPOINTS.md                 # Criterios de done por feature — el Reviewer lo usa siempre
+│   ├── AGENTS.md                      # Mapa del proyecto: leer primero en cada sesión
+│   ├── CHECKPOINTS.md                 # Criterios de done por feature: el Reviewer lo usa siempre
 │   ├── feature_list.json              # Estado machine-readable de features
 │   ├── init.ps1                       # Verificación del harness antes de iniciar sesión
 │   ├── agents/
@@ -2831,7 +2831,7 @@ suportum-chat/
 │       ├── implementer.md             # Agente implementer (GitHub Copilot)
 │       └── reviewer.md                # Agente reviewer (GitHub Copilot)
 └── features/
-    ├── fundation-suportum-plan.md    # Este archivo — plan madre
+    ├── fundation-suportum-plan.md    # Este archivo: plan madre
     ├── f01-foundation.md              # Sub-plan F01 (crear cuando se inicie F01)
     ├── f02-chat-core.md               # Sub-plan F02 (crear cuando se inicie F02)
     └── ...

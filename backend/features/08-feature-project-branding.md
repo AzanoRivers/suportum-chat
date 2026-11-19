@@ -1,4 +1,4 @@
-# 08 — Project Branding (logo del proyecto) — Backend
+# 08: Project Branding (logo del proyecto): Backend
 
 > **Feature ID:** b08
 > **Contraparte:** `frontend/features/08-feature-project-branding.md` (f08)
@@ -10,7 +10,7 @@
 Cada proyecto puede tener su propio logo (branding), persistido como URL en `project.settings.logo_url`.
 Este spec cubre la parte backend: endpoints de upload/delete del logo y el campo opcional
 `logo_data` en el setup inicial. La parte frontend (UI, componentes, i18n) vive en el spec
-hermano `f08` — no duplicar lógica de UI acá.
+hermano `f08`: no duplicar lógica de UI acá.
 
 ## 2. Endpoints REST (`app/api/v1/projects.py`)
 
@@ -30,18 +30,18 @@ Reutilizar el patrón del endpoint `/upload/{room_id}` (feature b05):
 
 - Body: `multipart/form-data` con `file: UploadFile`.
 - Validaciones:
-  - MIME: `image/jpeg`, `image/png`, `image/gif`, `image/webp` (NO `image/svg+xml` — ver Riesgos).
+  - MIME: `image/jpeg`, `image/png`, `image/gif`, `image/webp` (NO `image/svg+xml`: ver Riesgos).
   - Tamaño: ≤ `MAX_LOGO_SIZE_MB` (2 MB).
   - Dimensiones: ≤ `MAX_LOGO_DIMENSION_PX` (512x512 px).
 - Procesamiento:
-  1. `require_admin` — validar rol.
+  1. `require_admin`: validar rol.
   2. Leer archivo con límite de tamaño.
   3. Validar MIME por magic bytes.
   4. Comprimir a WebP (`asyncio.to_thread`, reutilizar `compress_to_webp` de b05).
   5. Generar path seguro con `safe_branding_path(project_id)`.
   6. Eliminar logo anterior si existe (buscar patrón `branding/logo-*.webp` en el dir del proyecto).
   7. Guardar el nuevo archivo.
-  8. Actualizar `project.settings.logo_url` (merge JSON, igual que `PATCH /projects/me` de b06 — nunca reemplazar el settings completo).
+  8. Actualizar `project.settings.logo_url` (merge JSON, igual que `PATCH /projects/me` de b06: nunca reemplazar el settings completo).
 - Respuesta éxito (200): `{ "logo_url": "/uploads/{project_id}/branding/logo-abc123.webp" }`.
 - Errores:
   - `413 UPLOAD_TOO_LARGE`
@@ -92,7 +92,7 @@ campo opcional `logo_data: Optional[str]` (data URI base64). Falta implementarlo
 MAX_LOGO_SIZE_MB: int = 2
 MAX_LOGO_DIMENSION_PX: int = 512
 ```
-(Ya están declarados en `config.py` actual — verificar que siguen ahí, no se tocaron en el hotfix de paths).
+(Ya están declarados en `config.py` actual: verificar que siguen ahí, no se tocaron en el hotfix de paths).
 
 `.env.example`:
 ```bash
@@ -114,11 +114,11 @@ MAX_LOGO_DIMENSION_PX=512
 
 - [ ] `require_admin` en `POST`/`DELETE /me/logo`.
 - [ ] `get_scoped_project()` garantiza que el admin solo toca su propio proyecto (IDOR).
-- [ ] `safe_branding_path()` usa el mismo `_sanitize_segment` que `safe_upload_path()` — sin path traversal vía `project_id`.
-- [ ] **NO aceptar `image/svg+xml`** — un SVG puede llevar `<script>` embebido (XSS). Solo JPEG/PNG/GIF/WebP, validado por magic bytes.
-- [ ] Si `logo_data` del setup falla la validación, no debe filtrar detalles internos en el error — solo loggear server-side.
+- [ ] `safe_branding_path()` usa el mismo `_sanitize_segment` que `safe_upload_path()`: sin path traversal vía `project_id`.
+- [ ] **NO aceptar `image/svg+xml`**: un SVG puede llevar `<script>` embebido (XSS). Solo JPEG/PNG/GIF/WebP, validado por magic bytes.
+- [ ] Si `logo_data` del setup falla la validación, no debe filtrar detalles internos en el error: solo loggear server-side.
 
-## 8. Desarrollo — Pasos
+## 8. Desarrollo: Pasos
 
 1. Agregar `MAX_LOGO_SIZE_MB` / `MAX_LOGO_DIMENSION_PX` a `config.py` + `.env.example` (verificar si ya existen).
 2. Agregar `safe_branding_path()` en `app/core/upload.py`.
@@ -126,7 +126,7 @@ MAX_LOGO_DIMENSION_PX=512
 4. Implementar `DELETE /projects/me/logo` en `app/api/v1/projects.py`.
 5. Implementar el manejo de `logo_data` en el handler de `POST /api/v1/setup` (`app/api/v1/setup.py`).
 6. Verificar que `app/main.py` sirve `/uploads/{project_id}/branding/...` (el mount de `StaticFiles` ya es recursivo, no debería requerir cambios).
-7. Tests: `backend/tests/test_logo.py` — upload válido, MIME inválido, tamaño excedido, IDOR cross-tenant, delete sin logo previo.
+7. Tests: `backend/tests/test_logo.py`: upload válido, MIME inválido, tamaño excedido, IDOR cross-tenant, delete sin logo previo.
 8. Verificar: `python -c "from app.main import socket_app; print('OK')"`.
 
 ## 9. Riesgos y mitigaciones
@@ -136,7 +136,7 @@ MAX_LOGO_DIMENSION_PX=512
 | Path traversal vía `project_id` | `safe_branding_path()` con `_sanitize_segment` (igual que `safe_upload_path`) |
 | SVG con JS embebido (XSS) | No aceptar `image/svg+xml`; validar MIME por magic bytes, nunca por extensión |
 | `logo_data` base64 muy grande en el setup | Validar tamaño decodificado antes de procesar, mismo límite que el endpoint de logo |
-| Eliminar logo anterior falla (archivo lockeado) | `try/except` + log warning — no debe romper el upload del nuevo logo |
+| Eliminar logo anterior falla (archivo lockeado) | `try/except` + log warning: no debe romper el upload del nuevo logo |
 | `StaticFiles` no sirve `branding/` | Confirmar que el mount en `main.py` es recursivo (ya cubre subdirectorios) |
 
 ## 10. Criterios de Aprobación (Done)

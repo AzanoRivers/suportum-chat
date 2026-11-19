@@ -4,8 +4,11 @@ import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { useI18n } from '../i18n'
 import { useChat, type CommandResult } from '../hooks/useChat'
 import { useBanNotice } from '../hooks/useBanState'
+import { useAssignees } from '../hooks/useAssignees'
+import { useTicketStore } from '../store/ticketStore'
 import { formatNumericDateTime } from '../lib/dateFormat'
-import { getAvailableCommands } from '../lib/chatCommands'
+import { getAvailableCommands, isAssignAvailable } from '../lib/machines/composerMachine'
+import { assignResultMessage } from '../lib/assignees'
 import { useAuthStore } from '../store/authStore'
 import { useVirtualKeyboard } from '../hooks/useVirtualKeyboard'
 import { ChatHeader } from './ChatHeader'
@@ -73,6 +76,18 @@ export function ChatPanel({
   const notice = banNotice ?? composerNotice
   const commands = useMemo(() => getAvailableCommands(role, roomId), [role, roomId])
 
+  // Lista de /assign: solo si el comando esta disponible aqui (admin en un chat de Soporte). Quien tiene ya el
+  // ticket sale de la tienda de tickets, que ticket:updated mantiene al dia.
+  const assignAvailable = useMemo(() => isAssignAvailable(commands), [commands])
+  const assignees = useAssignees(assignAvailable)
+  const assignedId = useTicketStore((s) => s.tickets.find((tk) => `ticket:${tk.id}` === roomId)?.agent_id ?? null)
+  const assigneeSource = useMemo(
+    () => (assignAvailable
+      ? { list: assignees.list, status: assignees.status, assignedId, onRequest: assignees.request, onRetry: assignees.retry }
+      : undefined),
+    [assignAvailable, assignees.list, assignees.status, assignedId, assignees.request, assignees.retry],
+  )
+
   // El resultado de un comando se muestra unos segundos sobre el input.
   useEffect(() => {
     if (!commandResult) return
@@ -83,6 +98,7 @@ export function ChatPanel({
 
   const commandFeedback: Feedback | null = useMemo(() => {
     if (!commandResult) return null
+    if (commandResult.command === 'assign') return assignResultMessage(commandResult, t)
     if (commandResult.command === 'ban' || commandResult.command === 'unban') {
       return moderationFeedback(commandResult, t)
     }
@@ -121,11 +137,13 @@ export function ChatPanel({
         <ComposerNotice text={notice} />
       ) : (
         <MessageInput
+          roomId={roomId}
           onSend={sendMessage}
           onSendImage={sendImage}
           onTyping={handleTyping}
           disabled={!isConnected}
           commands={commands}
+          assignee={assigneeSource}
         />
       )}
     </div>

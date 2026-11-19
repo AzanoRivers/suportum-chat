@@ -1,11 +1,13 @@
 """
 Comandos de chat (/comando texto) ejecutados en el servidor.
 
-El registro COMMANDS es la unica fuente de verdad: para agregar un comando basta
-con declararlo ahi. La autorizacion se valida siempre aqui con el rol del JWT de la
-sesion, nunca con lo que declare el cliente. Si quien escribe no esta autorizado, o
-el comando no existe o no trae texto, resolve_command devuelve None y el mensaje se
-envia literal como cualquier otro.
+El registro COMMANDS es el catalogo: para agregar un comando basta con declararlo ahi, con su lista ordenada de
+`steps` (nombres de pasos de validacion, definidos en app/core/machines/command_machine.py; el orden declarado
+es el orden de los codigos de error). El recorrido de un comando (received, resolved o literal, authorized,
+validated, executed, rejected) lo decide la maquina de comandos; este modulo solo guarda el catalogo y los
+parsers puros de argumentos. La autorizacion se valida siempre en el servidor con el rol del JWT de la
+sesion, nunca con lo que declare el cliente. Si quien escribe no esta autorizado, o el comando no existe o no
+trae texto, resolve_command devuelve None y el mensaje se envia literal como cualquier otro.
 
 Comandos actuales (solo admin):
   /test <texto>       mensaje como si lo hubiera escrito un usuario normal
@@ -18,9 +20,11 @@ Los diferidos sirven para probar el aviso de mensaje nuevo con el widget minimiz
       /ban ana spam          permanente (sin dias)
       /ban ana 7 spam        7 dias
   /unban <usuario>        quita el bloqueo
+  /assign <usuario>       asigna el chat de Soporte actual a un admin o agente (usuario o correo, una sola
+      palabra). No envia mensaje. Solo sirve dentro de un chat de Soporte
 """
 from dataclasses import dataclass
-from typing import Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.bans import MAX_BAN_DAYS
 
@@ -46,6 +50,13 @@ class ChatCommand:
     # vez de enviarse como texto literal. Para moderacion: un "/ban" a medias no debe
     # publicarse en el chat.
     argument_optional: bool = False
+    # Pasos de validacion en orden (nombres del registro de command_machine). El primero que falla rechaza el
+    # comando con su codigo de error.
+    steps: Tuple[str, ...] = ()
+    # Donde funciona: "any" (cualquier sala) o "ticket" (solo dentro de un chat de Soporte).
+    room_kind: str = "any"
+    # Argumentos tal como se muestran en la ayuda.
+    usage: str = ""
 
 
 # user_id con prefijo "sim:" nunca coincide con un id real (uuid), asi el mensaje no
@@ -55,18 +66,62 @@ SIMULATED_IDENTITIES: Dict[str, SimulatedIdentity] = {
     "admin": SimulatedIdentity(user_id="sim:admin", username="Test Admin", role="admin"),
 }
 
+_MESSAGE_STEPS = ("owner_room_open",)
+_DELAYED_STEPS = ("owner_room_open", "delivery_capacity")
+
 COMMANDS: Dict[str, ChatCommand] = {
     c.name: c
     for c in (
-        ChatCommand(name="test", admin_only=True, simulate_as="user"),
-        ChatCommand(name="testadmin", admin_only=True, simulate_as="admin"),
-        ChatCommand(name="testnotify", admin_only=True, simulate_as="user", delayed=True),
-        ChatCommand(name="testnotifyadmin", admin_only=True, simulate_as="admin", delayed=True),
-        ChatCommand(name="changestatus", admin_only=True, action=True),
-        ChatCommand(name="ban", admin_only=True, action=True, argument_optional=True),
-        ChatCommand(name="unban", admin_only=True, action=True, argument_optional=True),
+        ChatCommand(name="test", admin_only=True, simulate_as="user", steps=_MESSAGE_STEPS, usage="<text>"),
+        ChatCommand(name="testadmin", admin_only=True, simulate_as="admin", steps=_MESSAGE_STEPS, usage="<text>"),
+        ChatCommand(
+            name="testnotify", admin_only=True, simulate_as="user", delayed=True, steps=_DELAYED_STEPS,
+            usage="<seconds> <text>",
+        ),
+        ChatCommand(
+            name="testnotifyadmin", admin_only=True, simulate_as="admin", delayed=True, steps=_DELAYED_STEPS,
+            usage="<seconds> <text>",
+        ),
+        ChatCommand(
+            name="changestatus", admin_only=True, action=True, room_kind="ticket", usage="<status>",
+            steps=("require_ticket_room", "require_valid_status", "ticket_allows_set_status"),
+        ),
+        ChatCommand(
+            name="ban", admin_only=True, action=True, argument_optional=True, usage="<user> [days] <reason>",
+            steps=(
+                "require_active_admin", "require_ban_args", "require_reason", "require_reason_length",
+                "resolve_target_user", "require_not_admin_target",
+            ),
+        ),
+        ChatCommand(
+            name="unban", admin_only=True, action=True, argument_optional=True, usage="<user>",
+            steps=("require_active_admin", "require_single_token", "resolve_target_user", "require_target_banned"),
+        ),
+        ChatCommand(
+            name="assign", admin_only=True, action=True, argument_optional=True, room_kind="ticket", usage="<user>",
+            steps=(
+                "require_active_admin", "require_ticket_room", "require_ticket_exists", "require_single_token",
+                "resolve_target_user", "ticket_allows_assign",
+            ),
+        ),
     )
 }
+
+
+def catalog() -> List[Dict[str, Any]]:
+    """Catalogo serializable de comandos (nombre, solo admin, tipo de sala, argumentos, pasos), en orden."""
+    return [
+        {
+            "name": c.name,
+            "admin_only": c.admin_only,
+            "room": c.room_kind,
+            "usage": c.usage,
+            "action": c.action,
+            "delayed": c.delayed,
+            "steps": list(c.steps),
+        }
+        for c in COMMANDS.values()
+    ]
 
 
 # Espera maxima de un comando diferido.
@@ -122,35 +177,37 @@ def parse_unban_args(argument: str) -> Optional[str]:
     return parts[0] if len(parts) == 1 else None
 
 
+def parse_assign_args(argument: str) -> Optional[str]:
+    """Usuario de "/assign <usuario>", o None si falta o sobran palabras (exactamente un token)."""
+    parts = argument.split()
+    return parts[0] if len(parts) == 1 else None
+
+
+def split_slash(content: str) -> Optional[Tuple[str, str]]:
+    """
+    Separa "/nombre argumentos" en (nombre en minusculas, argumentos sin espacios sobrantes). Retorna None si el
+    texto no tiene la forma de un comando. El nombre va pegado a la barra: "/ test hola" es texto normal. No mira
+    si el comando existe ni quien lo escribe: eso lo deciden las guardas de la maquina de comandos.
+    """
+    text = content.strip()
+    if len(text) < 2 or text[0] != "/" or text[1].isspace():
+        return None
+    parts = text[1:].split(None, 1)
+    if not parts:
+        return None
+    return parts[0].lower(), (parts[1].strip() if len(parts) > 1 else "")
+
+
 def resolve_command(content: str, role: str) -> Optional[Tuple[ChatCommand, str]]:
     """
     Si `content` es un comando valido y `role` puede usarlo, retorna (comando, texto).
     En cualquier otro caso retorna None (el mensaje se trata como texto normal).
+    La decision es el paso `received a resolved` de la maquina de comandos (si no aplica, el destino es `literal`).
     """
-    text = content.strip()
-    # El nombre va pegado a la barra: "/ test hola" es texto normal.
-    if len(text) < 2 or text[0] != "/" or text[1].isspace():
-        return None
+    # Import diferido: command_machine importa este modulo para leer el catalogo.
+    from app.core.machines.command_machine import resolve
 
-    parts = text[1:].split(None, 1)
-    if not parts:
-        return None
-
-    command = COMMANDS.get(parts[0].lower())
-    if command is None:
-        return None
-    if command.admin_only and role != "admin":
-        return None
-
-    argument = parts[1].strip() if len(parts) > 1 else ""
-    if not argument:
-        # Sin texto no hay nada que enviar: se trata como texto normal, salvo los comandos de
-        # moderacion, que se resuelven para responder con el error de uso.
-        return (command, "") if command.argument_optional else None
-    # Diferido con segundos o texto invalidos: no es comando, se envia literal.
-    if command.delayed and parse_delay(argument) is None:
-        return None
-    return command, argument
+    return resolve(content, role)
 
 
 def simulated_identity(key: Optional[str]) -> Optional[SimulatedIdentity]:

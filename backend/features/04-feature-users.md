@@ -1,4 +1,4 @@
-# 04 — Users Backend
+# 04: Users Backend
 
 ## 1. Objetivo
 CRUD de usuarios scoped al proyecto: listar, crear, actualizar rol, desactivar.
@@ -61,7 +61,7 @@ DELETE /users/{id}             # admin: desactivar (is_active=0), no borrar fís
 ## 4. Queries
 
 ```python
-# Listar usuarios del proyecto — nunca cruzar proyectos
+# Listar usuarios del proyecto: nunca cruzar proyectos
 users = await db.fetchall(
     "SELECT id, project_id, email, username, role, is_active, created_at, updated_at "
     "FROM users WHERE project_id = ? ORDER BY created_at DESC",
@@ -99,7 +99,7 @@ if new_password:
 - [ ] Al cambiar password: `hash_password()` siempre, nunca guardar plain text
 - [ ] `role = "admin"` solo admin puede asignar a otro usuario
 
-## 7. Desarrollo — Pasos
+## 7. Desarrollo: Pasos
 
 1. Implementar `app/api/v1/users.py`
 2. Añadir helper `now_iso()` en `app/core/utils.py`

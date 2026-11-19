@@ -1,82 +1,94 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ConnectionGate } from './ConnectionGate'
+import { TicketFilters } from './TicketFilters'
 import { Ticket as TicketIcon } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { Spinner } from '../atoms/Spinner'
-import { TicketRow } from '../molecules/TicketRow'
+import { TicketCard } from '../molecules/TicketCard'
 import { useTickets } from '../hooks/useTickets'
-import { ALL_TICKET_STATUSES, isFinalStatus, useTicketStore, type TicketStatus } from '../store/ticketStore'
+import { filterTickets, sortTickets } from '../lib/ticketView'
+import { useTicketStore } from '../store/ticketStore'
+import { useTicketViewStore } from '../store/ticketViewStore'
 
 interface TicketListProps {
   apiUrl: string
   apiKey: string
 }
 
-// Gestion para el staff: todos los chats de Soporte con filtro por estado.
-// Los chats se crean desde la app Soporte, no desde aqui.
-const DEFAULT_STATUSES: TicketStatus[] = ALL_TICKET_STATUSES.filter((s) => !isFinalStatus(s))
+// Duracion de la entrada escalonada completa: pasado ese tiempo las tarjetas ya no se animan.
+const INTRO_MS = 900
+// Se recuerda entre montajes (abrir un ticket y volver) para que la entrada solo ocurra en la primera carga.
+// A proposito no se reinicia entre sesiones: la entrada es solo para el primer vistazo del modulo.
+let introPlayed = false
 
+// Gestion para el staff: todos los chats de Soporte como tarjetas en grilla, con filtros por estado y orden.
+// Los chats se crean desde la app Soporte, no desde aqui.
 function TicketListContent({ apiUrl, apiKey }: TicketListProps) {
   const { t } = useI18n()
   const { tickets, isLoading, selectTicket } = useTickets(apiUrl, apiKey)
+  const activeStatuses = useTicketViewStore((s) => s.activeStatuses)
+  const sortField = useTicketViewStore((s) => s.sortField)
+  const sortDirection = useTicketViewStore((s) => s.sortDirection)
+  const resetFilters = useTicketViewStore((s) => s.resetFilters)
+  const [intro, setIntro] = useState(!introPlayed)
 
-  const [activeStatuses, setActiveStatuses] = useState<TicketStatus[]>(DEFAULT_STATUSES)
+  const visible = useMemo(
+    () => sortTickets(filterTickets(tickets, activeStatuses), sortField, sortDirection),
+    [tickets, activeStatuses, sortField, sortDirection],
+  )
 
-  const toggleStatus = (status: TicketStatus) => {
-    setActiveStatuses((prev) =>
-      prev.includes(status) ? prev.filter((s) => s !== status) : [...prev, status],
-    )
-  }
+  useEffect(() => {
+    if (!intro || isLoading || tickets.length === 0) return
+    const timer = setTimeout(() => {
+      introPlayed = true
+      setIntro(false)
+    }, INTRO_MS)
+    return () => clearTimeout(timer)
+  }, [intro, isLoading, tickets.length])
 
-  const filtered =
-    activeStatuses.length === 0
-      ? tickets
-      : tickets.filter((ticket) => activeStatuses.includes(ticket.status))
+  const hasTickets = tickets.length > 0
 
   return (
-    <div className="flex flex-col h-full bg-(--color-bg-base) overflow-hidden">
-      {/* Status filter */}
-      <div className="flex gap-1 px-3 py-2 bg-(--color-bg-surface) border-b border-(--color-border-subtle) flex-none flex-wrap">
-        {ALL_TICKET_STATUSES.map((status) => (
-          <button
-            key={status}
-            type="button"
-            onClick={() => toggleStatus(status)}
-            className={[
-              'px-2 py-0.5 rounded-full text-xs font-medium transition-colors',
-              activeStatuses.includes(status)
-                ? 'bg-(--color-accent) text-(--color-bg-base)'
-                : 'bg-(--color-bg-elevated) text-(--color-text-muted) border border-(--color-border-default)',
-            ].join(' ')}
-          >
-            {t(`tickets.status.${status}`)}
-          </button>
-        ))}
-      </div>
+    <div className="tickets-view">
+      <TicketFilters shown={visible.length} total={tickets.length} />
 
-      {/* List */}
-      <div className="flex-1 overflow-y-auto smooth-scroll">
+      <div className="tickets-scroll smooth-scroll">
         {isLoading && (
-          <div className="flex items-center justify-center py-8">
+          <div className="tickets-state">
             <Spinner size="md" />
           </div>
         )}
 
-        {!isLoading && filtered.length === 0 && (
-          <div className="flex flex-col items-center justify-center py-10 gap-3 text-(--color-text-muted)">
+        {!isLoading && !hasTickets && (
+          <div className="tickets-state">
             <TicketIcon size={32} strokeWidth={1.5} />
-            <span className="text-sm">{t('tickets.empty')}</span>
+            <span className="tickets-state__text">{t('tickets.empty')}</span>
           </div>
         )}
 
-        {!isLoading &&
-          filtered.map((ticket) => (
-            <TicketRow
-              key={ticket.id}
-              ticket={ticket}
-              onClick={() => selectTicket(ticket)}
-            />
-          ))}
+        {!isLoading && hasTickets && visible.length === 0 && (
+          <div className="tickets-state">
+            <TicketIcon size={32} strokeWidth={1.5} />
+            <span className="tickets-state__text">{t('tickets.noMatch')}</span>
+            <button type="button" className="tickets-link tickets-link--solid" onClick={resetFilters}>
+              {t('tickets.filters.clearAll')}
+            </button>
+          </div>
+        )}
+
+        {!isLoading && visible.length > 0 && (
+          <div className="tickets-grid">
+            {visible.map((ticket, index) => (
+              <TicketCard
+                key={ticket.id}
+                ticket={ticket}
+                index={index}
+                animate={intro}
+                onClick={() => selectTicket(ticket)}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   )

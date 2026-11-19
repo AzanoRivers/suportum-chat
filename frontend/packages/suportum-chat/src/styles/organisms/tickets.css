@@ -1,0 +1,533 @@
+/* Lista de Tickets del staff: barra de filtros, panel plegable y grilla de tarjetas.
+   Los colores salen de los tokens; cada tarjeta y pildora toma --card-accent de .status-accent--<estado>.
+   Todo color-mix se declara en la regla del propio elemento (nunca en :root) para que siga al tema claro. */
+
+.tickets-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg-base);
+}
+
+/* ── Barra superior (siempre visible) ─────────────────────────── */
+.tickets-filters {
+  flex: none;
+  padding: 8px 12px;
+  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.tickets-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  row-gap: 4px;
+}
+.tickets-bar__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--ease-fast), background var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+.tickets-bar__toggle:hover { border-color: var(--color-accent); }
+.tickets-bar__toggle:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.tickets-bar__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--color-accent);
+  color: var(--color-text-on-accent, #fff);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.theme-light-clean .tickets-bar__badge { color: #fff; }
+.tickets-bar__chevron {
+  flex: none;
+  color: var(--color-text-muted);
+  transition: transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.tickets-bar__chevron--open { transform: rotate(180deg); }
+.tickets-bar__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+.tickets-bar__sort-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tickets-bar__count {
+  margin-left: auto;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* ── Panel plegable ───────────────────────────────────────────── */
+.tickets-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 12px 0 6px;
+}
+.tickets-panel__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tickets-panel__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tickets-panel__label {
+  color: var(--color-text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.tickets-panel__actions { display: inline-flex; gap: 4px; }
+.tickets-panel__pills { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* Acciones de texto (Todos, Limpiar) y boton del estado vacio */
+.tickets-link {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.tickets-link:hover { background: var(--color-accent-dim); }
+.tickets-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.tickets-link--solid {
+  padding: 0 16px;
+  border: 1px solid var(--color-accent);
+}
+
+/* Pildora de estado (atomo StatusPill). Activa: tinte y borde del color del estado, texto legible en ambos temas. */
+.status-pill {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 22px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--ease-fast), border-color var(--ease-fast), color var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+.status-pill:hover { border-color: color-mix(in srgb, var(--card-accent, var(--color-accent)) 60%, var(--color-border-default)); }
+.status-pill:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.status-pill--active {
+  border-color: var(--card-accent, var(--color-accent));
+  background: color-mix(in srgb, var(--card-accent, var(--color-accent)) 22%, var(--color-bg-surface));
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+/* Control segmentado (molecula SegmentedControl) */
+.segmented {
+  display: flex;
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+}
+.segmented__option {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--ease-fast), color var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+.segmented__option:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.segmented__option--active {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+/* ── Grilla y tarjetas ────────────────────────────────────────── */
+.tickets-scroll {
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) var(--sb-track);
+}
+.tickets-grid {
+  display: grid;
+  /* Ancho util con el widget pequeno: panel 430 - bordes 2 - padding 16 - scrollbar ~15 = 397px.
+     Con minmax(150px, 1fr) y gap 8 caben 2 columnas (2*150+8=308 <= 397) y no 3 (3*150+16=466 > 397).
+     Expandido (840px, ~807px utiles) resultan 5 columnas. Sin media queries por viewport. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+}
+.tickets-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px 0;
+  color: var(--color-text-muted);
+}
+.tickets-state__text { font-size: 0.875rem; text-align: center; }
+
+@keyframes suportum-ticket-card-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.ticket-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--color-border-default);
+  border-top: 3px solid var(--card-accent, var(--color-border-strong));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 9%, var(--color-bg-surface));
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ease-fast), border-color var(--ease-fast), box-shadow var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+.ticket-card--enter {
+  animation: suportum-ticket-card-in 300ms ease-out both;
+  animation-delay: calc(var(--i, 0) * 45ms);
+}
+.ticket-card:hover {
+  background: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 16%, var(--color-bg-elevated));
+  border-color: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 45%, var(--color-border-default));
+  border-top-color: var(--card-accent, var(--color-border-strong));
+  box-shadow: 0 0 16px color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 16%, transparent);
+}
+.ticket-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+.ticket-card__head { display: flex; align-items: center; min-width: 0; overflow: hidden; }
+.ticket-card__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.ticket-people,
+.ticket-card__dates {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ticket-card__dates {
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.ticket-person,
+.ticket-card__date {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+  line-height: 1.3;
+}
+.ticket-card__date { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.ticket-person--empty .ticket-meta__text { font-style: italic; color: var(--color-text-muted); }
+.ticket-meta__icon { flex: none; color: var(--color-text-muted); }
+.ticket-meta__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ticket-card--enter { animation: none; }
+  .ticket-card,
+  .tickets-bar__chevron,
+  .ticket-detail__chevron,
+  .ticket-detail__toggle,
+  .ticket-detail__back-btn,
+  .status-pill,
+  .segmented__option { transition: none; }
+}
+
+/* Panel plegable "Status Ticket" del detalle (organismo TicketActions): pestana junto al campo de texto del chat.
+   Los colores por estado salen del mapa unico status-accent--<estado> (--card-accent), no se repiten aqui. */
+.ticket-actions {
+  flex: none;
+  padding: 0 12px;
+  border-top: 1px solid var(--color-border-default);
+  background: var(--color-bg-surface);
+}
+.ticket-actions__tab {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.ticket-actions__tab:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.ticket-actions__label { flex: none; }
+.ticket-actions__current {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin-left: auto;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+}
+.ticket-actions__dot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--card-accent, var(--color-accent));
+}
+.ticket-actions__chevron { flex: none; transition: transform var(--ease-fast); }
+.ticket-actions__chevron--open { transform: rotate(180deg); }
+.ticket-actions__panel {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 4px 0 12px;
+}
+.ticket-actions__section { display: flex; flex-direction: column; gap: 8px; }
+.ticket-actions__heading {
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.ticket-actions__pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.status-pill:disabled { cursor: default; }
+.status-pill:disabled:not(.status-pill--active) { opacity: 0.5; }
+.ticket-actions__assign {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.ticket-actions__assignee {
+  flex: 1 1 140px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+  font-size: 0.875rem;
+}
+.ticket-actions__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--ease-fast), background var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+.ticket-actions__btn:hover:not(:disabled) { border-color: var(--color-accent); }
+.ticket-actions__btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.ticket-actions__btn:disabled { cursor: default; opacity: 0.7; }
+.ticket-actions__error {
+  margin: 0;
+  color: var(--color-status-cancelled);
+  font-size: 0.8125rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ticket-actions__chevron,
+  .ticket-actions__btn { transition: none; }
+}
+
+/* Encabezado del detalle (organismo TicketDetail): Volver, barra compacta y panel plegable de datos.
+   Es flex: none y de alto natural, asi el chat de abajo conserva el resto. El acento sale de status-accent--<estado>. */
+.ticket-detail {
+  flex: none;
+  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border-default);
+}
+.ticket-detail__back {
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.ticket-detail__back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  cursor: pointer;
+  transition: color var(--ease-fast), background var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+.ticket-detail__back-btn:hover { color: var(--color-text-primary); background: var(--color-bg-elevated); }
+.ticket-detail__back-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.ticket-detail__bar {
+  display: flex;
+  flex-direction: column;
+  padding: 0 4px 8px 12px;
+  border-left: 3px solid var(--card-accent, var(--color-border-strong));
+  background: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 7%, var(--color-bg-surface));
+}
+.ticket-detail__main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.ticket-detail__main > :first-child { flex: none; }
+.ticket-detail__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.ticket-detail__toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: color var(--ease-fast), background var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+.ticket-detail__toggle:hover { color: var(--color-text-primary); background: var(--color-bg-elevated); }
+.ticket-detail__toggle:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.ticket-detail__chevron { transition: transform 260ms cubic-bezier(0.4, 0, 0.2, 1); }
+.ticket-detail__chevron--open { transform: rotate(180deg); }
+.ticket-detail__panel { padding: 4px 12px 10px 15px; border-top: 1px solid var(--color-border-subtle); }
+
+/* Cliente y agente (molecula TicketPeople): en columna dentro de la tarjeta, en fila en la barra del detalle. */
+.ticket-people--inline {
+  flex-direction: row;
+  flex-wrap: wrap;
+  column-gap: 14px;
+  row-gap: 2px;
+  padding-right: 8px;
+}
+.ticket-people--inline .ticket-person { flex: 0 1 auto; max-width: 100%; font-size: 0.75rem; }
+
+/* Lista etiqueta y valor (molecula DataList) */
+.data-list { display: flex; flex-direction: column; margin: 0; }
+.data-list__row {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.data-list__row:last-child { border-bottom: 0; }
+.data-list__label {
+  flex: none;
+  width: 96px;
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.data-list__value {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.data-list__text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.data-list__hint {
+  display: block;
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  font-variant-numeric: tabular-nums;
+}
+.data-list__mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.04em; }

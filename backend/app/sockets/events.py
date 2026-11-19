@@ -22,21 +22,20 @@ HISTORY_LOAD_MORE_RATE_WINDOW = 60
 from app.sockets.server import sio
 from app.core.auth import decode_token
 from app.core.project import get_project_by_api_key
-from app.core.bans import (
-    MAX_REASON_LENGTH, active_ban, ban_user, clean_reason, get_user_by_id, is_active_admin, is_banned_agent, unban_user,
-)
-from app.core.chat_commands import (
-    parse_ban_args, parse_delay, parse_unban_args, resolve_command, simulated_identity,
-)
+from app.core.bans import active_ban, ban_target, get_user_by_id, is_banned_agent, unban_target
+from app.core.chat_commands import parse_delay, resolve_command, simulated_identity
 from app.core.ids import new_message_id
 from app.core.history import HISTORY_PAGE_SIZE, fetch_history as _fetch_history
 from app.core.notifications import emit_ban_state, emit_message_notify
+from app.core.machines.command_machine import (  # noqa: F401  (MAX_PENDING_DELIVERIES se reexporta)
+    MAX_PENDING_DELIVERIES, CommandContext, complete, evaluate, rejection_extras,
+)
+from app.core.machines.facts import load_command_facts
 from app.core.tickets import (
-    STAFF_STATUS_ORDER,
+    assign_ticket,
     is_room_closed_for_sender,
     register_room_message,
     set_ticket_status,
-    ticket_id_from_room,
 )
 from app.core.rate_limit import check_rate_limit
 from app.config import settings
@@ -381,21 +380,34 @@ async def on_message_send(namespace: str, sid: str, data: dict) -> None:
             command, content = resolved
             simulated_as = command.simulate_as
 
-    # Las acciones (/changestatus) no envian mensaje, asi que tampoco las frena el cierre del chat.
-    if command is not None and command.action:
-        await _run_action_command(sid, namespace, db, project_id, user_id, room_id, command.name, content)
-        return
-
-    # Un chat de Soporte resuelto/cerrado no admite mas mensajes de su dueno.
-    if await is_room_closed_for_sender(db, project_id, room_id, user_id):
+    if command is not None:
+        # Recorrido del comando por la maquina (app/core/machines/command_machine.py): se cargan los hechos que
+        # sus pasos necesitan y el primer paso que falla lo rechaza. Las acciones (/changestatus) no envian
+        # mensaje, asi que tampoco las frena el cierre del chat: no declaran el paso owner_room_open.
+        facts = await load_command_facts(
+            db, project_id, user_id, role, room_id, command, content, len(_pending_deliveries),
+        )
+        plan = evaluate(facts)
+        if not plan.ok:
+            if command.action:
+                await _emit_command_result(
+                    sid, namespace, command.name, False, code=plan.code, **rejection_extras(facts, plan.code),
+                )
+            else:
+                await _emit_error(sid, plan.code, namespace)
+            return
+        if command.action:
+            await _execute_action_command(sid, namespace, db, project_id, user_id, room_id, facts)
+            logger.debug("command %s state=%s", command.name, complete(plan))
+            return
+    # Un chat de Soporte resuelto/cerrado no admite mas mensajes de su dueno (evento owner_message de la maquina del
+    # ticket; los comandos de mensaje ya lo comprobaron en sus pasos).
+    elif await is_room_closed_for_sender(db, project_id, room_id, user_id):
         await _emit_error(sid, "TICKET_CLOSED", namespace)
         return
 
     if command is not None and command.delayed:
         seconds, content = parse_delay(content) or (0, content)
-        if len(_pending_deliveries) >= MAX_PENDING_DELIVERIES:
-            await _emit_error(sid, "RATE_LIMITED", namespace)
-            return
         task = asyncio.ensure_future(
             _deliver_later(seconds, namespace, project_id, room_id, user_id, role, content, content_type, simulated_as)
         )
@@ -415,56 +427,43 @@ async def _emit_command_result(sid: str, namespace: str, command: str, ok: bool,
     await sio.emit("command:result", {"command": command, "ok": ok, **extra}, to=sid, namespace=namespace)
 
 
-async def _run_action_command(
-    sid: str, namespace: str, db, project_id: str, user_id: str, room_id: str, name: str, argument: str,
+async def _execute_action_command(
+    sid: str, namespace: str, db, project_id: str, actor_id: str, room_id: str, ctx: CommandContext,
 ) -> None:
-    """Ejecuta un comando de accion. El rol ya fue validado por resolve_command."""
-    if name in ("ban", "unban"):
-        await _run_moderation_command(sid, namespace, db, project_id, user_id, name, argument)
+    """
+    Ejecuta los efectos de un comando de accion que la maquina de comandos ya valido (estado `validated`). Las reglas
+    y el orden de errores no viven aqui: ver command_machine.py. Un fallo inesperado de un efecto (p. ej. una carrera
+    con otra peticion) se informa con el mismo codigo que daria la validacion.
+    """
+    command = ctx.command
+    if command is None:
         return
-    if name != "changestatus":
-        return
-    ticket_id = ticket_id_from_room(room_id)
-    if ticket_id is None:
-        await _emit_command_result(sid, namespace, name, False, code="NOT_A_SUPPORT_CHAT")
-        return
-    status = argument.strip().lower()
-    if status not in STAFF_STATUS_ORDER:
-        await _emit_command_result(sid, namespace, name, False, code="INVALID_STATUS", statuses=list(STAFF_STATUS_ORDER))
-        return
-    ticket = await set_ticket_status(db, project_id, ticket_id, status, user_id)
-    if ticket is None:
-        await _emit_command_result(sid, namespace, name, False, code="TICKET_NOT_FOUND")
-        return
-    await _emit_command_result(sid, namespace, name, True, status=status)
-    logger.info("changestatus project=%s ticket=%s status=%s", project_id, ticket_id, status)
+    name = command.name
+    target = ctx.target
 
-
-async def _run_moderation_command(
-    sid: str, namespace: str, db, project_id: str, actor_id: str, name: str, argument: str,
-) -> None:
-    """/ban <usuario> [dias] <motivo> y /unban <usuario>."""
-    # resolve_command valido el rol con el que el socket se conecto. Para moderar se vuelve a leer de la base: un
-    # admin degradado o desactivado despues de conectarse pierde el poder al instante, no al reconectar.
-    if not await is_active_admin(db, project_id, actor_id):
-        await _emit_command_result(sid, namespace, name, False, code="FORBIDDEN")
+    if name == "changestatus":
+        status = ctx.argument.strip().lower()
+        ticket = await set_ticket_status(db, project_id, ctx.ticket_id or "", status, actor_id, ctx.role)
+        if ticket is None:
+            await _emit_command_result(sid, namespace, name, False, code="TICKET_NOT_FOUND")
+            return
+        await _emit_command_result(sid, namespace, name, True, status=status)
+        logger.info("changestatus project=%s ticket=%s status=%s", project_id, ctx.ticket_id, status)
         return
-    if name == "ban":
-        parsed = parse_ban_args(argument)
-        if parsed is None:
-            await _emit_command_result(sid, namespace, name, False, code="INVALID_ARGS")
+
+    if name == "assign" and target is not None:
+        if await assign_ticket(db, project_id, ctx.ticket_id or "", target[0]) is None:
+            await _emit_command_result(sid, namespace, name, False, code="TICKET_NOT_FOUND")
             return
-        ref, days, reason = parsed
-        cleaned = clean_reason(reason)
-        if cleaned is None:
-            await _emit_command_result(sid, namespace, name, False, code="REASON_REQUIRED")
-            return
-        if len(cleaned) > MAX_REASON_LENGTH:
-            await _emit_command_result(sid, namespace, name, False, code="REASON_TOO_LONG", max_length=MAX_REASON_LENGTH)
-            return
-        outcome = await ban_user(db, project_id, actor_id, ref, days, "command", reason)
+        await _emit_command_result(sid, namespace, name, True, user=target[1], role=target[2])
+        logger.info("assign admin=%s project=%s room=%s role=%s", actor_id, project_id, room_id, target[2])
+        return
+
+    if name == "ban" and target is not None and ctx.ban_args is not None:
+        _ref, days, reason = ctx.ban_args
+        outcome = await ban_target(db, project_id, actor_id, target, days, "command", reason)
         if not outcome.ok:
-            await _emit_command_result(sid, namespace, name, False, code=outcome.code, user=outcome.username or ref)
+            await _emit_command_result(sid, namespace, name, False, code=outcome.code, user=outcome.username or _ref)
             return
         # Si esta conectado, su cliente bloquea el campo de texto al instante.
         await emit_ban_state(sio, namespace, True, outcome.until, room="user:" + outcome.user_id)
@@ -477,17 +476,16 @@ async def _run_moderation_command(
         )
         return
 
-    ref_only = parse_unban_args(argument)
-    if ref_only is None:
-        await _emit_command_result(sid, namespace, name, False, code="INVALID_ARGS")
-        return
-    outcome = await unban_user(db, project_id, actor_id, ref_only)
-    if not outcome.ok:
-        await _emit_command_result(sid, namespace, name, False, code=outcome.code, user=outcome.username or ref_only)
-        return
-    await emit_ban_state(sio, namespace, False, None, room="user:" + outcome.user_id)
-    await _emit_command_result(sid, namespace, name, True, user=outcome.username)
-    logger.info("unban admin=%s project=%s user=%s", actor_id, project_id, outcome.user_id)
+    if name == "unban" and target is not None:
+        outcome = await unban_target(db, project_id, actor_id, target)
+        if not outcome.ok:
+            await _emit_command_result(
+                sid, namespace, name, False, code=outcome.code, user=outcome.username or (ctx.single_token or ""),
+            )
+            return
+        await emit_ban_state(sio, namespace, False, None, room="user:" + outcome.user_id)
+        await _emit_command_result(sid, namespace, name, True, user=outcome.username)
+        logger.info("unban admin=%s project=%s user=%s", actor_id, project_id, outcome.user_id)
 
 
 # ---------------------------------------------------------------------------
@@ -508,7 +506,6 @@ async def on_ban_state(namespace: str, sid: str, data: Optional[dict] = None) ->
 
 # Entregas diferidas (/testnotify): se guarda referencia para que no las recoja el GC.
 _pending_deliveries: set = set()
-MAX_PENDING_DELIVERIES = 20
 
 
 async def _deliver_message(

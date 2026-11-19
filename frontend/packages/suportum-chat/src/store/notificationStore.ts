@@ -18,6 +18,8 @@ interface NotificationState {
   /** La app Soporte esta abierta: sus tarjetas ya muestran los avisos, el icono no los repite. */
   supportOpen: boolean
   addUnread: (roomId: string) => void
+  /** Llego un aviso de mensaje: se cuenta como sin leer salvo que el usuario ya este viendo esa sala. Devuelve si se conto. */
+  notifyIncoming: (roomId: string) => boolean
   markRead: (roomId: string) => void
   setActiveRoom: (roomId: string | null) => void
   setSupportOpen: (open: boolean) => void
@@ -31,8 +33,13 @@ const DIRECT_ROOM_PREFIX = 'direct:'
 
 const EMPTY = { unreadRooms: {}, supportIconDot: false, generalIconDot: false, usersIconDot: false, usersOpen: false, activeRoomId: null, supportOpen: false }
 
-export const useNotificationStore = create<NotificationState>((set) => ({
+export const useNotificationStore = create<NotificationState>((set, get) => ({
   ...EMPTY,
+  notifyIncoming: (roomId) => {
+    if (get().activeRoomId === roomId) return false
+    get().addUnread(roomId)
+    return true
+  },
   addUnread: (roomId) =>
     set((s) => ({
       unreadRooms: { ...s.unreadRooms, [roomId]: true as const },

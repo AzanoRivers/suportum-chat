@@ -2,7 +2,9 @@ import { useEffect } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { useTicketStore, type Ticket } from '../store/ticketStore'
 import { useSocket } from './useSocket'
-import { apiClient } from '../lib/api'
+import { apiClient, ApiError } from '../lib/api'
+
+export type TicketActionResult = { ok: true } | { ok: false; code: string }
 
 // Gestion de tickets para el staff (agent/admin). Los chats de Soporte propios del
 // usuario viven en useSupport.
@@ -39,13 +41,25 @@ export function useTickets(apiUrl: string, apiKey: string) {
     }
   }
 
-  const assignTicket = async (ticketId: string): Promise<void> => {
-    if (!userId) return
+  const assignTicket = async (ticketId: string): Promise<TicketActionResult> => {
+    if (!userId) return { ok: false, code: 'FORBIDDEN' }
     try {
       const updated = await apiClient.patch<{ ticket: Ticket }>(`/api/v1/tickets/${ticketId}`, { agent_id: userId })
       updateTicket(updated.ticket)
-    } catch {
-      // No se pudo asignar: se mantiene la asignacion actual.
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, code: err instanceof ApiError ? err.code : 'NETWORK_ERROR' }
+    }
+  }
+
+  // Quita al agente asignado (DELETE). Sin throw: devuelve el codigo de error para mostrarlo inline.
+  const unassignTicket = async (ticketId: string): Promise<TicketActionResult> => {
+    try {
+      const updated = await apiClient.delete<{ ticket: Ticket }>(`/api/v1/tickets/${ticketId}/agent`)
+      updateTicket(updated.ticket)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, code: err instanceof ApiError ? err.code : 'NETWORK_ERROR' }
     }
   }
 
@@ -55,6 +69,7 @@ export function useTickets(apiUrl: string, apiKey: string) {
     selectedTicket,
     updateTicketStatus,
     assignTicket,
+    unassignTicket,
     selectTicket,
   }
 }

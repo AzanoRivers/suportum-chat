@@ -1,4 +1,4 @@
-# 03 — Tickets Frontend
+# 03: Tickets Frontend
 
 ## 1. Objetivo
 UI de gestión de tickets con vistas diferentes por rol: cliente ve sus tickets, agente ve los asignados,
@@ -7,15 +7,15 @@ admin ve todos. Cambios de estado en tiempo real via Socket.IO.
 ## 2. Componentes a Implementar
 
 ### Molecules
-- `TicketRow` — fila de ticket en lista: título, status badge, prioridad, agente asignado, fecha
-- `PriorityBadge` — badge de prioridad: `low|normal|high|urgent` con colores distintos
-- `TicketStatusBadge` — badge de estado con colores Dragon UI
+- `TicketRow`: fila de ticket en lista: título, status badge, prioridad, agente asignado, fecha
+- `PriorityBadge`: badge de prioridad: `low|normal|high|urgent` con colores distintos
+- `TicketStatusBadge`: badge de estado con colores Dragon UI
 
 ### Organisms
-- `TicketList` — lista filtrable con loading/empty states
-- `TicketDetail` — vista de detalle de un ticket: info + chat del ticket + botones de acción
-- `TicketCreateForm` — modal/panel para crear ticket nuevo (client/agent/admin)
-- `TicketActions` — botones de transición de estado según rol
+- `TicketList`: lista filtrable con loading/empty states
+- `TicketDetail`: vista de detalle de un ticket: info + chat del ticket + botones de acción
+- `TicketCreateForm`: modal/panel para crear ticket nuevo (client/agent/admin)
+- `TicketActions`: botones de transición de estado según rol
 
 ### Templates
 - Integrar `ClientTickets` en `ClientView`
@@ -48,7 +48,7 @@ export function useTickets(apiUrl: string, apiKey: string) {
 }
 ```
 
-## 5. UI/UX — Lista de Tickets
+## 5. UI/UX: Lista de Tickets
 
 ### Maquetación Desktop (dentro del panel agent/admin)
 ```
@@ -59,7 +59,7 @@ export function useTickets(apiUrl: string, apiKey: string) {
 ├──────────────────────────────────────────┤
 │ ┌────────────────────────────────────┐   │
 │ │ [OPEN] No puedo acceder al sistema │   │
-│ │ Client: andres  Agente: —  [urgent]│   │
+│ │ Client: andres  Agente::  [urgent]│   │
 │ │ Hace 2 horas                       │   │
 │ └────────────────────────────────────┘   │
 │ ┌────────────────────────────────────┐   │
@@ -111,9 +111,9 @@ export function useTickets(apiUrl: string, apiKey: string) {
 ## 7. TicketCreateForm
 
 Campos:
-- `title` (requerido, max 200 chars) — tipo `Input`
-- `description` (opcional) — `<textarea>` con `text-base`
-- `priority` — `Select` o botones de selección visual
+- `title` (requerido, max 200 chars): tipo `Input`
+- `description` (opcional): `<textarea>` con `text-base`
+- `priority`: `Select` o botones de selección visual
 
 Validación client-side antes de enviar:
 - `title` no vacío
@@ -156,10 +156,10 @@ socket.on('ticket:updated', ({ ticket }) => {
 })
 ```
 
-## 10. Mobile — Lista de Tickets
+## 10. Mobile: Lista de Tickets
 
 En mobile, la lista de tickets se muestra como tarjetas apiladas en scroll vertical.
-No hay tabla — solo `TicketRow` apiladas con touch targets adecuados.
+No hay tabla: solo `TicketRow` apiladas con touch targets adecuados.
 
 ```tsx
 // Mobile: cada row es un botón de 56px mínimo de altura
@@ -168,7 +168,7 @@ No hay tabla — solo `TicketRow` apiladas con touch targets adecuados.
 </button>
 ```
 
-## 11. Desarrollo — Pasos
+## 11. Desarrollo: Pasos
 
 1. Implementar `store/ticketStore.ts`
 2. Implementar `hooks/useTickets.ts`

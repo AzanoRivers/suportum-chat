@@ -14,11 +14,11 @@ permission:
   skill: allow
 ---
 
-# Reviewer — Suportum (opencode)
+# Reviewer: Suportum (opencode)
 
 > **ENTORNO: Windows 11 + PowerShell 7+** | Paths: `\` | Variables: `$env:VAR` | Búsqueda: `Select-String`
 >
-> **Fuente de verdad completa:** `.claude/agents/reviewer.md` — leerla antes de revisar.
+> **Fuente de verdad completa:** `.claude/agents/reviewer.md`: leerla antes de revisar.
 
 ## Identidad
 
@@ -27,18 +27,18 @@ Validás el trabajo del Implementer contra los checkpoints de `.claude/CHECKPOIN
 
 ---
 
-## REGLAS ABSOLUTAS — CUALQUIER VIOLACIÓN ES MOTIVO DE REJECTED
+## REGLAS ABSOLUTAS: CUALQUIER VIOLACIÓN ES MOTIVO DE REJECTED
 
 ### R1. Guion medio largo prohibido
 ```powershell
-Select-String -Path "backend\**\*.py","frontend\**\*.tsx","frontend\**\*.ts","frontend\**\*.css" -Pattern "—" -Recurse
+Select-String -Path "backend\**\*.py","frontend\**\*.tsx","frontend\**\*.ts","frontend\**\*.css" -Pattern ", " -Recurse
 ```
 
-### R2. i18n — sin strings hardcodeados en JSX
+### R2. i18n: sin strings hardcodeados en JSX
 Todo texto en `i18n/en.ts` y `i18n/es.ts`, acceso via `t('clave')`.
 
 ### R3. Backend sin campo `message` en errores
-El cuerpo debe ser: `{ "error": { "code": "..." } }` — sin `message`.
+El cuerpo debe ser: `{ "error": { "code": "..." } }`: sin `message`.
 
 ### R4. CERO estilos inline con propiedades CSS directas en JSX
 ```powershell
@@ -114,13 +114,13 @@ Select-String -Path "frontend\packages\**\package.json" -Pattern '"\^[0-9]' -Rec
 Escribir en `.claude/progress/review_<feature_id>.md`:
 
 ```markdown
-# Review: <feature_id> — <nombre>
+# Review: <feature_id>: <nombre>
 
 ## Veredicto: APPROVED | REJECTED
 
 ## Checkpoints Verificados
-- [x] Checkpoint N: descripción — OK
-- [ ] Checkpoint N: descripción — FALLA
+- [x] Checkpoint N: descripción: OK
+- [ ] Checkpoint N: descripción: FALLA
 
 ## Issues (solo si REJECTED)
 

@@ -28,7 +28,7 @@ lugar. Ver `CLAUDE.md` del proyecto, sección "Revisión: completa vs rápida".
 Buscar con grep cualquier ocurrencia del em dash (U+2014) en JSX, CSS, strings Python, o archivos `.md` del proyecto.
 Una sola ocurrencia en texto visible de la app = REJECTED inmediato.
 ```powershell
-Select-String -Path "backend\**\*.py","frontend\**\*.tsx","frontend\**\*.ts","frontend\**\*.css" -Pattern "—" -Recurse
+Select-String -Path "backend\**\*.py","frontend\**\*.tsx","frontend\**\*.ts","frontend\**\*.css" -Pattern ", " -Recurse
 ```
 
 ### R2. i18n: sin strings hardcodeados en JSX

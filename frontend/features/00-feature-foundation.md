@@ -1,4 +1,4 @@
-﻿# 00 — Foundation Frontend
+﻿# 00: Foundation Frontend
 
 ## 1. Objetivo
 Setup completo del monorepo pnpm: paquete `suportum-chat` + app `demo` de desarrollo.
@@ -35,7 +35,7 @@ frontend/
             └── App.tsx
 ```
 
-## 3. Demo App — Página de Prueba Local
+## 3. Demo App: Página de Prueba Local
 
 La app `demo` no es solo un entorno vacío: simula el sitio web del cliente donde se embebe el widget.
 Al correr `pnpm dev`, debe abrirse una página que represente fielmente ese contexto.
@@ -61,7 +61,7 @@ Inspirado en el sitio AzanoLabs (`azanolabs-web`):
 - Posición: `bottom-right` (default)
 - Visible desde el primer frame: el botón flotante aparece sobre el fondo
 
-### 3.2 Implementación — `apps/demo/src/App.tsx`
+### 3.2 Implementación: `apps/demo/src/App.tsx`
 
 ```tsx
 import { SupportWidget } from 'suportum-chat'
@@ -179,7 +179,7 @@ VITE_API_URL=http://localhost:8001
 VITE_API_KEY=tu-clave-de-api
 ```
 
-### 3.5 Paso de Setup — Logo PNG
+### 3.5 Paso de Setup: Logo PNG
 
 ```powershell
 # Desde la raíz del monorepo (suportum-chat/)
@@ -246,7 +246,7 @@ export default defineConfig({
   dts: true,
   external: ['react', 'react-dom'],
   clean: true,
-  injectStyle: true,        // CSS embebido en el bundle JS — cero imports extra
+  injectStyle: true,        // CSS embebido en el bundle JS: cero imports extra
   minify: true,
   sourcemap: false,
   treeshake: true,
@@ -307,14 +307,14 @@ Props: `size: 'sm'|'md'`, `label?`
 ## 6. `styles/globals.css`
 Ver archivo ya creado. Incluye `@import "tailwindcss"` y `@theme {}` con todos los tokens Dragon UI.
 
-## 7. UI/UX — Dragon UI Principios
+## 7. UI/UX: Dragon UI Principios
 
 ### Paleta de colores
 ```
 Fondo base:    #0a0a0f   (casi negro azulado)
 Superficie:    #111118   (cards, panels)
 Elevado:       #1a1a24   (modales, dropdowns)
-Acento:        #00d4ff   (cian eléctrico — único color de acento)
+Acento:        #00d4ff   (cian eléctrico: único color de acento)
 ```
 
 ### Tipografía
@@ -336,7 +336,7 @@ Acento:        #00d4ff   (cian eléctrico — único color de acento)
 [●] Soporte        ← botón flotante bottom-right, 48x48px
 ```
 
-### Widget abierto — Mobile (full screen)
+### Widget abierto: Mobile (full screen)
 ```
 ┌─────────────────────────┐
 │ Soporte              [×] │  ← header 48px
@@ -349,7 +349,7 @@ Acento:        #00d4ff   (cian eléctrico — único color de acento)
 └─────────────────────────┘
 ```
 
-### Widget abierto — Desktop (panel flotante)
+### Widget abierto: Desktop (panel flotante)
 ```
 ┌────────────────────┐
 │ Soporte        [×] │  48px header
@@ -362,7 +362,7 @@ Acento:        #00d4ff   (cian eléctrico — único color de acento)
 └────────────────────┘
 ```
 
-## 9. Mobile-First — Reglas Críticas
+## 9. Mobile-First: Reglas Críticas
 
 ```tsx
 // Widget abierto: full screen en mobile, flotante en desktop
@@ -381,7 +381,7 @@ Acento:        #00d4ff   (cian eléctrico — único color de acento)
 }
 ```
 
-## 10. Desarrollo — Pasos
+## 10. Desarrollo: Pasos
 
 1. Crear `pnpm-workspace.yaml` ✓
 2. Crear `packages/suportum-chat/package.json` y `tsup.config.ts`

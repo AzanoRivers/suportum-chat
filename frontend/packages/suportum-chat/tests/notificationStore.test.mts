@@ -38,3 +38,33 @@ test('leer la sala quita su aviso', () => {
   store().markRead('direct:a:b')
   assert.equal(store().unreadRooms['direct:a:b'], undefined)
 })
+
+// --- aviso de General con el widget oculto ---
+
+test('notifyIncoming: con otra sala a la vista (o ninguna) cuenta y deja el punto de General', () => {
+  store().setActiveRoom('ticket:t1')
+  assert.equal(store().notifyIncoming('general'), true)
+  assert.equal(store().generalIconDot, true)
+  store().reset()
+  assert.equal(store().notifyIncoming('general'), true)
+  assert.equal(store().generalIconDot, true)
+})
+
+test('notifyIncoming: la sala que se esta viendo no cuenta', () => {
+  store().setActiveRoom('general')
+  assert.equal(store().notifyIncoming('general'), false)
+  assert.equal(store().generalIconDot, false)
+})
+
+test('General visto y widget minimizado o cerrado: soltar la sala activa antes de ocultar deja el punto', () => {
+  store().setActiveRoom('general')
+  // El widget empieza a minimizarse: la sala deja de contar como vista aunque React aun no desmonte el chat.
+  store().setActiveRoom(null)
+  assert.equal(store().notifyIncoming('general'), true)
+  assert.equal(store().generalIconDot, true)
+  // El punto sigue ahi al restaurar (el launcher lo lee del store) hasta abrir General.
+  assert.equal(store().unreadRooms.general, true)
+  store().setActiveRoom('general')
+  store().markRead('general')
+  assert.equal(store().generalIconDot, false)
+})

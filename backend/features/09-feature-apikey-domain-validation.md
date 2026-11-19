@@ -1,10 +1,10 @@
-# 09 — Validación de API Key + Dominio — Backend
+# 09: Validación de API Key + Dominio: Backend
 
 > **Feature ID:** b09
 > **Contraparte:** `frontend/features/09-feature-apikey-domain-validation.md` (f09)
 > **Dependencias:** b00 (Foundation), b06 (Project API)
 > **Rama sugerida:** `feature/b09-apikey-domain-validation`
-> **Origen:** bug encontrado en sesión de debugging (2026-09-26) — el widget decidía
+> **Origen:** bug encontrado en sesión de debugging (2026-09-26): el widget decidía
 > setup-vs-login mirando solo si `apiKey` no estaba vacío, sin validar nada contra el
 > backend. Pegar una key de otro ambiente (ej. producción) contra un backend con DB
 > vacía mostraba el login en vez de la pantalla correcta.
@@ -34,13 +34,13 @@ itere todos los `*.sql` de `migrations/` en orden alfabético y los ejecute con
 `domain` almacena solo el **hostname** (sin protocolo ni puerto), ej. `soporte.miempresa.com`
 o `localhost`. Ver sección 4 sobre extracción.
 
-## 3. Endpoint (`app/api/v1/projects.py`, o un router nuevo `verify.py` si `projects.py` ya requiere JWT en todos sus otros endpoints — este es público, pre-login)
+## 3. Endpoint (`app/api/v1/projects.py`, o un router nuevo `verify.py` si `projects.py` ya requiere JWT en todos sus otros endpoints: este es público, pre-login)
 
 ```
 GET /api/v1/projects/verify?api_key=sproj_xxx
 ```
 
-Público, sin JWT (se llama antes de tener sesión). Response 200 siempre — no es un
+Público, sin JWT (se llama antes de tener sesión). Response 200 siempre: no es un
 error HTTP, es una consulta de estado (mismo criterio que `GET /setup/check-slug` en
 `SlugCheckResponse`, que devuelve `{ available: bool }` en vez de un error).
 
@@ -106,12 +106,12 @@ async def verify_project(api_key: str, request: Request):
 ```
 
 Notas:
-- **Sin excepción para localhost/dev** — mismo trato siempre (decisión explícita del usuario,
+- **Sin excepción para localhost/dev**: mismo trato siempre (decisión explícita del usuario,
   2026-09-26). Si en dev necesitás cambiar de "dominio" (ej. `localhost:5173` vs `127.0.0.1:5173`),
-  el hostname difiere (`localhost` vs `127.0.0.1`) y se re-bindea o bloquea igual que en prod —
+  el hostname difiere (`localhost` vs `127.0.0.1`) y se re-bindea o bloquea igual que en prod , 
   es comportamiento esperado, no un bug.
 - **Fail closed:** si no se puede determinar el dominio del request (sin `Origin` ni `Referer`),
-  nunca se asume `ready` — se trata como `domain_mismatch`.
+  nunca se asume `ready`: se trata como `domain_mismatch`.
 - El puerto y el protocolo se ignoran a propósito (solo se compara `hostname`), para no romper
   el bind en dev cuando cambia el puerto de Vite entre sesiones.
 
@@ -135,9 +135,9 @@ resuelve en el primer `verify` posterior (mismo mecanismo de self-heal de la sec
 
 ## 6. Seguridad
 
-- [ ] El endpoint es público (sin JWT) — no debe filtrar nada del proyecto salvo el `status`.
+- [ ] El endpoint es público (sin JWT): no debe filtrar nada del proyecto salvo el `status`.
       Nunca devolver `name`, `id` real, ni nada del proyecto en esta respuesta.
-- [ ] Rate limiting: reusar el limiter de b07 sobre este endpoint — es un vector de
+- [ ] Rate limiting: reusar el limiter de b07 sobre este endpoint: es un vector de
       enumeración de api_keys válidas (probar keys al voleo y ver si da `not_found` vs otra cosa).
 - [ ] `extract_request_domain` nunca debe hacer trust ciego del header sin parsear con
       `urlparse().hostname` (un header `Origin: evil.com` crudo sin parsear podría compararse
@@ -145,7 +145,7 @@ resuelve en el primer `verify` posterior (mismo mecanismo de self-heal de la sec
 - [ ] No usar el `Host` header como fuente de dominio (ese es el host del backend, no del sitio
       que embebe el widget).
 
-## 7. Desarrollo — Pasos
+## 7. Desarrollo: Pasos
 
 1. Crear `backend/migrations/002_add_project_domain.sql`.
 2. Generalizar `run_migrations()` en `app/database.py` para iterar todos los `migrations/*.sql`

@@ -16,7 +16,7 @@ verificacion exhaustiva contra el spec y checkpoints, mas una correccion de esti
 
 - `backend/app/core/upload.py` - unico cambio real de esta sesion: elimine un em dash (R1) en un
   comentario de `compress_to_webp` (linea 69: "WebP soporta alpha : preservar canal de
-  transparencia" en vez de "—"). El resto del archivo (`safe_branding_path`, `detect_mime`,
+  transparencia" en vez de ", "). El resto del archivo (`safe_branding_path`, `detect_mime`,
   `compress_to_webp`, `ALLOWED_MIMES`) ya estaba implementado correctamente segun el spec.
 
 Archivos verificados sin necesidad de cambios (ya cumplian el spec):

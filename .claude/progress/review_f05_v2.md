@@ -1,15 +1,15 @@
-# Review f05 User Management Frontend — v2
+# Review f05 User Management Frontend: v2
 
 **Fecha**: 2026-06-09
 **Feature**: F05 - User Management Frontend
-**Revisión**: Segunda (v2) — post-fix del primer REJECTED
+**Revisión**: Segunda (v2): post-fix del primer REJECTED
 **Veredicto**: APPROVED
 
 ---
 
 ## Criterios Verificados
 
-### R_CSS — PASS
+### R_CSS: PASS
 
 Grep en los cinco archivos nuevos de f05:
 - `src/organisms/AdminUsers.tsx`
@@ -31,7 +31,7 @@ Nota: `bg-black/50` encontrado en `OrderCreateForm.tsx` (linea 40) es archivo pr
 
 ---
 
-### R_I18N — PASS
+### R_I18N: PASS
 
 **en.ts** (lineas 195-196):
 ```
@@ -51,7 +51,7 @@ createdAt: 'Creado',
 
 ---
 
-### R_TYPECHECK — PASS
+### R_TYPECHECK: PASS
 
 ```
 pnpm typecheck → tsc --noEmit
@@ -71,4 +71,4 @@ Todos los fixes aplicados por el Implementer son correctos:
 3. Los strings hardcodeados en `AdminUsers.tsx` y `UserDetail.tsx` fueron correctamente trasladados al sistema i18n en ambos idiomas (en/es).
 4. El compilador TypeScript no reporta errores.
 
-**APPROVED** — F05 User Management Frontend puede cerrarse como completada.
+**APPROVED**: F05 User Management Frontend puede cerrarse como completada.

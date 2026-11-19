@@ -1,14 +1,14 @@
-# Impl: f01_chat — Chat Core Backend
+# Impl: f01_chat: Chat Core Backend
 
 ## Estado: DONE
 
 ## Archivos Creados/Modificados
 
-- `app/sockets/rooms.py` (CREADO) — validate_room_access con logica por tipo de room
-- `app/sockets/events.py` (CREADO) — todos los handlers Socket.IO con namespace="*"
-- `app/api/v1/messages.py` (CREADO) — endpoint REST GET /messages/{room_id}
-- `app/api/v1/router.py` (MODIFICADO) — se agrego el messages router
-- `app/main.py` (MODIFICADO) — se agrego import de app.sockets.events
+- `app/sockets/rooms.py` (CREADO): validate_room_access con logica por tipo de room
+- `app/sockets/events.py` (CREADO): todos los handlers Socket.IO con namespace="*"
+- `app/api/v1/messages.py` (CREADO): endpoint REST GET /messages/{room_id}
+- `app/api/v1/router.py` (MODIFICADO): se agrego el messages router
+- `app/main.py` (MODIFICADO): se agrego import de app.sockets.events
 
 ## Checkpoints Implementados
 
@@ -32,7 +32,7 @@
 
 2. `_fetch_username` y `_fetch_history` usan `db: object` como tipo en lugar de `aiosqlite.Connection` porque get_db() retorna la conexion directamente y el tipo correcto ya esta en el modulo. Se usa anotacion generica para evitar importacion circular potencial. No hay impacto funcional.
 
-3. `direct:open` hace enter_room al initiator en el servidor, pero el target solo recibira el evento "room:opened" si ya esta en el room (o si otro proceso lo agrega). El spec indica emitir al room, no buscar el sid del target — esto es correcto: el target recibe el evento si esta en el room, y si no lo esta, lo recibira cuando haga join.
+3. `direct:open` hace enter_room al initiator en el servidor, pero el target solo recibira el evento "room:opened" si ya esta en el room (o si otro proceso lo agrega). El spec indica emitir al room, no buscar el sid del target: esto es correcto: el target recibe el evento si esta en el room, y si no lo esta, lo recibira cuando haga join.
 
 4. Session["rooms"] se inicializa con ["general"] en on_connect, ya que el auto-join a general se hace siempre. Esto garantiza que on_disconnect emite typing stop a general tambien.
 

@@ -33,3 +33,6 @@
   --color-accent-dim:   #0066cc22;
   --color-accent-hover: #0055bb;
 }
+
+/* Badge de admin arcoiris sobre fondo claro: el amarillo y el cian del degradado quedan palidos, se oscurecen un poco. */
+.theme-light-clean .badge--role-admin { filter: saturate(1.2) brightness(0.78); }

@@ -1,0 +1,11 @@
+/* Mapa unico de estado de ticket a color de acento (--card-accent). Lo usan las tarjetas de Soporte, las tarjetas
+   y las pildoras de la lista de Tickets. Se declara en el propio elemento: el var() se resuelve alli y por eso
+   sigue al tema activo (claro u oscuro) sin redeclarar nada. */
+.status-accent--pending    { --card-accent: var(--color-status-pending); }
+.status-accent--open       { --card-accent: var(--color-accent); }
+.status-accent--processing { --card-accent: var(--color-status-taken); }
+.status-accent--priority   { --card-accent: var(--color-status-priority); }
+.status-accent--error      { --card-accent: var(--color-status-cancelled); }
+.status-accent--refund     { --card-accent: var(--color-status-refund); }
+.status-accent--resolved   { --card-accent: var(--color-status-completed); }
+.status-accent--closed     { --card-accent: var(--color-status-closed); }

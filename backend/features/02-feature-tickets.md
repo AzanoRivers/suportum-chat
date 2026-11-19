@@ -1,4 +1,4 @@
-# 02 — Tickets Backend
+# 02: Tickets Backend
 
 ## 1. Objetivo
 CRUD completo de tickets: creación por clientes, asignación a agentes, máquina de estados,
@@ -39,7 +39,7 @@ DELETE /tickets/{id}               # solo admin
 ```
 Cada campo es opcional. Validar transición de estado antes de actualizar.
 
-## 4. Socket.IO — Notificaciones
+## 4. Socket.IO: Notificaciones
 Al cambiar estado o asignar agente, emitir a los rooms relevantes:
 ```python
 await sio.emit(
@@ -52,7 +52,7 @@ await sio.emit(
 await sio.emit("ticket:updated", { "ticket": ticket_dict }, room="orders:board", namespace=f"/{api_key}")
 ```
 
-## 5. Queries — Siempre con project_id
+## 5. Queries: Siempre con project_id
 
 ```python
 # Crear
@@ -75,7 +75,7 @@ elif role == "client":
     query += " AND t.client_id = ?"
     params.append(user_id)
 
-# Get by id — SIEMPRE doble filtro
+# Get by id: SIEMPRE doble filtro
 ticket = await db.fetchone(
     "SELECT * FROM tickets WHERE id = ? AND project_id = ?",
     (ticket_id, project_id)
@@ -96,11 +96,11 @@ ticket = await db.fetchone(
 - [ ] `get_scoped_project()` en todos los endpoints
 - [ ] Client solo lee sus propios tickets (`client_id = user_id`)
 - [ ] Agent solo lee tickets asignados a él o sin asignar
-- [ ] Transiciones de estado válidas — rechazar con `400 INVALID_TRANSITION`
+- [ ] Transiciones de estado válidas: rechazar con `400 INVALID_TRANSITION`
 - [ ] Doble filtro en GET `/{id}`: `id + project_id`
 - [ ] Antes de asignar `agent_id`, verificar que el usuario existe y pertenece al proyecto con role `agent`
 
-## 8. Desarrollo — Pasos
+## 8. Desarrollo: Pasos
 
 1. Implementar `app/api/v1/tickets.py` con los 5 endpoints
 2. Añadir transición de estado como función helper `validate_transition(current, new)`

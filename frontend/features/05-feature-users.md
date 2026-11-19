@@ -1,4 +1,4 @@
-# 05 — User Management Frontend
+# 05: User Management Frontend
 
 ## 1. Objetivo
 Panel de gestión de usuarios para el admin: listar, crear, editar rol, desactivar.
@@ -7,16 +7,16 @@ Agents ven su propio perfil. Clients ven su propio perfil básico.
 ## 2. Componentes a Implementar
 
 ### Molecules
-- `UserRow` — fila de usuario: avatar, username, email, rol badge, estado, acciones
-- `RoleBadge` — badge con colores: client (gris), agent (cian), admin (dorado)
-- `UserActions` — botones de acción por fila: editar, desactivar
+- `UserRow`: fila de usuario: avatar, username, email, rol badge, estado, acciones
+- `RoleBadge`: badge con colores: client (gris), agent (cian), admin (dorado)
+- `UserActions`: botones de acción por fila: editar, desactivar
 
 ### Organisms
-- `AdminUsers` — tabla/lista de usuarios con filtros
-- `UserDetail` — panel lateral de detalle del usuario
-- `UserCreateForm` — modal para crear usuario (admin)
-- `UserEditForm` — modal para editar rol/estado (admin)
-- `ProfilePanel` — vista del propio perfil (todos los roles)
+- `AdminUsers`: tabla/lista de usuarios con filtros
+- `UserDetail`: panel lateral de detalle del usuario
+- `UserCreateForm`: modal para crear usuario (admin)
+- `UserEditForm`: modal para editar rol/estado (admin)
+- `ProfilePanel`: vista del propio perfil (todos los roles)
 
 ### Templates
 - Integrar `AdminUsers` en `AdminView`
@@ -35,7 +35,7 @@ interface UserState {
 }
 ```
 
-## 4. UI/UX — Admin Users
+## 4. UI/UX: Admin Users
 
 ### Lista Desktop
 ```
@@ -68,7 +68,7 @@ Campos:
 
 Validación client-side + manejo de errores `EMAIL_TAKEN` y `USERNAME_TAKEN` del backend.
 
-## 6. ProfilePanel — Todos los Roles
+## 6. ProfilePanel: Todos los Roles
 
 ```
 ┌────────────────────────────┐
@@ -100,7 +100,7 @@ export function useUsers(apiUrl: string) {
 }
 ```
 
-## 8. Mobile — Lista de Usuarios
+## 8. Mobile: Lista de Usuarios
 
 En mobile, la lista de usuarios es una lista de tarjetas (no tabla):
 ```
@@ -115,11 +115,11 @@ Touch target mínimo: `min-h-14` por item.
 ## 9. Seguridad Frontend
 
 - [ ] Solo el admin ve los botones de crear/editar/desactivar usuarios
-- [ ] Un user no puede elevarse a sí mismo — el select de rol no existe en el ProfilePanel
+- [ ] Un user no puede elevarse a sí mismo: el select de rol no existe en el ProfilePanel
 - [ ] `PATCH /users/{id}` solo se llama desde `UserEditForm` (admin) o `ProfilePanel` (propio perfil)
 - [ ] Password en `ProfilePanel`: confirmación de contraseña coincide antes de enviar
 
-## 10. Desarrollo — Pasos
+## 10. Desarrollo: Pasos
 
 1. Implementar `store/userStore.ts`
 2. Implementar `hooks/useUsers.ts`

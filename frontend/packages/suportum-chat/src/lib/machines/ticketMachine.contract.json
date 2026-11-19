@@ -1,0 +1,330 @@
+{
+  "name": "ticket",
+  "initial": "new",
+  "states": [
+    {
+      "name": "new",
+      "final": false
+    },
+    {
+      "name": "pending",
+      "final": false
+    },
+    {
+      "name": "open",
+      "final": false
+    },
+    {
+      "name": "processing",
+      "final": false
+    },
+    {
+      "name": "priority",
+      "final": false
+    },
+    {
+      "name": "error",
+      "final": false
+    },
+    {
+      "name": "refund",
+      "final": true
+    },
+    {
+      "name": "resolved",
+      "final": true
+    },
+    {
+      "name": "closed",
+      "final": true
+    }
+  ],
+  "events": [
+    "precheck_create",
+    "create",
+    "staff_reply",
+    "owner_message",
+    "manage",
+    "set_status",
+    "staff_assign",
+    "assign",
+    "unassign"
+  ],
+  "transitions": [
+    {
+      "source": "new",
+      "event": "precheck_create",
+      "target": "STAY",
+      "guards": [
+        "not_banned"
+      ],
+      "label": "validates the ban before the form"
+    },
+    {
+      "source": "new",
+      "event": "create",
+      "target": "pending",
+      "guards": [
+        "not_banned",
+        "under_limit"
+      ],
+      "label": "create a chat"
+    },
+    {
+      "source": "pending",
+      "event": "staff_reply",
+      "target": "open",
+      "guards": [
+        "is_staff_reply"
+      ],
+      "label": "first staff reply opens the chat"
+    },
+    {
+      "source": [
+        "closed",
+        "error",
+        "open",
+        "pending",
+        "priority",
+        "processing",
+        "refund",
+        "resolved"
+      ],
+      "event": "staff_reply",
+      "target": "STAY",
+      "guards": [
+        "is_staff_reply"
+      ],
+      "label": "later staff replies change nothing"
+    },
+    {
+      "source": [
+        "closed",
+        "refund",
+        "resolved"
+      ],
+      "event": "owner_message",
+      "target": "STAY",
+      "guards": [
+        "owner_cannot_write_when_final"
+      ],
+      "label": "the owner cannot write in a final chat"
+    },
+    {
+      "source": [
+        "error",
+        "new",
+        "open",
+        "pending",
+        "priority",
+        "processing"
+      ],
+      "event": "owner_message",
+      "target": "STAY",
+      "guards": [],
+      "label": "the owner writes"
+    },
+    {
+      "source": "ANY",
+      "event": "manage",
+      "target": "STAY",
+      "guards": [
+        "is_staff",
+        "exists",
+        "visible_to_actor"
+      ],
+      "label": "staff access to the ticket"
+    },
+    {
+      "source": "ANY",
+      "event": "set_status",
+      "target": {
+        "computed": "_status_from_payload"
+      },
+      "guards": [
+        "is_staff",
+        "exists",
+        "visible_to_actor",
+        "status_is_settable"
+      ],
+      "label": "staff sets a status"
+    },
+    {
+      "source": [
+        "closed",
+        "refund",
+        "resolved"
+      ],
+      "event": "staff_assign",
+      "target": "STAY",
+      "guards": [
+        "is_staff",
+        "exists",
+        "visible_to_actor",
+        "agent_assigns_self",
+        "target_is_valid_account",
+        "target_not_banned",
+        "target_not_owner",
+        "ticket_is_final"
+      ],
+      "label": "assign from PATCH (blocked: final)"
+    },
+    {
+      "source": [
+        "error",
+        "new",
+        "open",
+        "pending",
+        "priority",
+        "processing"
+      ],
+      "event": "staff_assign",
+      "target": "STAY",
+      "guards": [
+        "is_staff",
+        "exists",
+        "visible_to_actor",
+        "agent_assigns_self",
+        "target_is_valid_account",
+        "target_not_banned",
+        "target_not_owner",
+        "not_already_assigned"
+      ],
+      "label": "assign from PATCH"
+    },
+    {
+      "source": [
+        "closed",
+        "refund",
+        "resolved"
+      ],
+      "event": "assign",
+      "target": "STAY",
+      "guards": [
+        "is_admin",
+        "exists",
+        "has_target",
+        "target_is_staff",
+        "target_is_active",
+        "target_not_banned",
+        "target_not_owner",
+        "ticket_is_final"
+      ],
+      "label": "assign with /assign (blocked: final)"
+    },
+    {
+      "source": [
+        "error",
+        "new",
+        "open",
+        "pending",
+        "priority",
+        "processing"
+      ],
+      "event": "assign",
+      "target": "STAY",
+      "guards": [
+        "is_admin",
+        "exists",
+        "has_target",
+        "target_is_staff",
+        "target_is_active",
+        "target_not_banned",
+        "target_not_owner",
+        "not_already_assigned"
+      ],
+      "label": "assign with /assign"
+    },
+    {
+      "source": [
+        "closed",
+        "refund",
+        "resolved"
+      ],
+      "event": "unassign",
+      "target": "STAY",
+      "guards": [
+        "is_staff",
+        "exists",
+        "visible_to_actor",
+        "is_assigned",
+        "assignee_or_admin",
+        "ticket_is_final"
+      ],
+      "label": "unassign (blocked: final)"
+    },
+    {
+      "source": [
+        "error",
+        "new",
+        "open",
+        "pending",
+        "priority",
+        "processing"
+      ],
+      "event": "unassign",
+      "target": "STAY",
+      "guards": [
+        "is_staff",
+        "exists",
+        "visible_to_actor",
+        "is_assigned",
+        "assignee_or_admin"
+      ],
+      "label": "unassign"
+    }
+  ],
+  "meta": {
+    "statuses": [
+      "pending",
+      "open",
+      "processing",
+      "priority",
+      "error",
+      "refund",
+      "resolved",
+      "closed"
+    ],
+    "final": [
+      "refund",
+      "resolved",
+      "closed"
+    ],
+    "active": [
+      "pending",
+      "open",
+      "processing",
+      "priority",
+      "error"
+    ],
+    "settable": [
+      "open",
+      "processing",
+      "priority",
+      "error",
+      "refund",
+      "resolved",
+      "closed"
+    ],
+    "staff_reply": {
+      "pending": "open",
+      "open": "open",
+      "processing": "processing",
+      "priority": "priority",
+      "error": "error",
+      "refund": "refund",
+      "resolved": "resolved",
+      "closed": "closed"
+    },
+    "owner_can_write": {
+      "pending": true,
+      "open": true,
+      "processing": true,
+      "priority": true,
+      "error": true,
+      "refund": false,
+      "resolved": false,
+      "closed": false
+    }
+  }
+}

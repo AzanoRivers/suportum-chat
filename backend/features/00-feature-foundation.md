@@ -1,4 +1,4 @@
-﻿# 00 — Foundation Backend
+﻿# 00: Foundation Backend
 
 ## 1. Objetivo
 Levantar el backend completo en local y VPS: FastAPI + Socket.IO + SQLite WAL, multi-tenant,
@@ -12,7 +12,7 @@ El VPS corre Python 3.9. Todo el codigo debe ser compatible:
 - `match` statements prohibidos → usar `if/elif`
 - Genericos built-in como `list[str]` y `dict[str, str]` son validos desde 3.9
 
-### Directorios de datos — temporal por plataforma
+### Directorios de datos: temporal por plataforma
 Los datos no van en el directorio del proyecto sino en el temp del sistema:
 - **Windows dev:** `%TEMP%\suportum\data\suportum.db` y `%TEMP%\suportum\uploads\`
 - **Linux VPS:** `/tmp/suportum/data/suportum.db` y `/tmp/suportum/uploads/`
@@ -27,8 +27,8 @@ El `.env` puede sobreescribir `DATABASE_URL` y `UPLOAD_DIR` para rutas absolutas
 - Campos: `SECRET_KEY`, `DATABASE_URL`, `UPLOAD_DIR`, `CORS_ORIGINS`, `ENVIRONMENT`, `PORT`
 
 ### 2.2 `app/database.py`
-- `get_db()` — conexión aiosqlite singleton con WAL + foreign keys
-- `run_migrations()` — ejecuta `migrations/001_initial.sql` (idempotente con `IF NOT EXISTS`)
+- `get_db()`: conexión aiosqlite singleton con WAL + foreign keys
+- `run_migrations()`: ejecuta `migrations/001_initial.sql` (idempotente con `IF NOT EXISTS`)
 
 ### 2.3 `app/core/startup.py`
 - `on_startup()`: crea dirs `data/` y `uploads/`, corre `run_migrations()`
@@ -92,13 +92,13 @@ response.set_cookie(
 ### 4.3 Rate limit setup
 `check_rate_limit(f"setup:{ip}", max_requests=3, window_seconds=86400)`
 
-## 5. Desarrollo — Pasos
+## 5. Desarrollo: Pasos
 
 1. Instalar deps: `pip install fastapi[standard] python-socketio aiosqlite python-jose passlib gunicorn uvicorn`
 2. Copiar `.env.example` → `.env`, completar `SECRET_KEY` con 64 bytes hex
 3. Implementar en orden: `config.py` → `database.py` → `core/auth.py` → `core/project.py` → `core/guards.py`
 4. Implementar `startup.py` y verificar que crear dirs es idempotente
-5. Implementar `setup.py` (endpoints públicos — probar con curl/httpie)
+5. Implementar `setup.py` (endpoints públicos: probar con curl/httpie)
 6. Implementar `auth.py` (login, refresh, me)
 7. Montar todo en `main.py`
 8. Verificar: `python -c "from app.main import socket_app; print('OK')"`

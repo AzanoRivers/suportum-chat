@@ -1,4 +1,4 @@
-# 06 — Themes Frontend
+# 06: Themes Frontend
 
 ## 1. Objetivo
 Sistema de temas configurables: ThemeProvider ya implementado en F00, aquí se implementa
@@ -8,15 +8,15 @@ y el tema `light-clean` alternativo.
 ## 2. Componentes a Implementar
 
 ### Atoms (extensión)
-- `ThemeProvider` ya existe — verificar que aplica correctamente
-- `ColorSwatch` — preview de un color del tema
+- `ThemeProvider` ya existe: verificar que aplica correctamente
+- `ColorSwatch`: preview de un color del tema
 
 ### Molecules
-- `ThemeCard` — tarjeta de preview de un tema (miniatura del widget con los colores del tema)
-- `ThemeSelector` — grid de ThemeCards para seleccionar
+- `ThemeCard`: tarjeta de preview de un tema (miniatura del widget con los colores del tema)
+- `ThemeSelector`: grid de ThemeCards para seleccionar
 
 ### Organisms
-- `AdminSettings` — panel de configuración del proyecto: tema, idioma, nombre del proyecto, rotación de api_key
+- `AdminSettings`: panel de configuración del proyecto: tema, idioma, nombre del proyecto, rotación de api_key
 
 ## 3. Temas Disponibles
 
@@ -45,7 +45,7 @@ Los temas son clases CSS que sobreescriben los tokens `@theme`. Ver:
 └──────────────────────────────────────┘
 ```
 
-### ThemeCard — Preview con los colores del tema
+### ThemeCard: Preview con los colores del tema
 - Miniatura 120x80px que simula el aspecto del widget
 - Fondo usando los colores del tema correspondiente (inline styles con los valores hex)
 - No aplicar la clase del tema al ThemeCard mismo para no afectar al resto de la UI
@@ -134,7 +134,7 @@ useEffect(() => {
 }, [project])
 ```
 
-## 8. Rotar API Key — Confirmación
+## 8. Rotar API Key: Confirmación
 
 Rotar el api_key desconecta todos los widgets actuales. Requiere confirmación:
 
@@ -162,7 +162,7 @@ function RotateKeyButton({ onRotate }) {
 }
 ```
 
-## 9. Desarrollo — Pasos
+## 9. Desarrollo: Pasos
 
 1. Verificar `ThemeProvider` en F00 aplicando correctamente
 2. Implementar molecules: `ColorSwatch`, `ThemeCard`

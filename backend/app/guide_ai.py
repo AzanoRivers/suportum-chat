@@ -46,9 +46,9 @@ _GUIDE_AI = {
                     "admin_email": "string (required)",
                     "admin_username": "string (required)",
                     "admin_password": "string (required, min 8 chars)",
-                    "language": "string (optional) — 'en' or 'es'",
-                    "slug": "string (optional) — auto-generated from name if absent",
-                    "logo_data": "string (optional) — base64 data URI",
+                    "language": "string (optional): 'en' or 'es'",
+                    "slug": "string (optional): auto-generated from name if absent",
+                    "logo_data": "string (optional): base64 data URI",
                 },
                 "response": {
                     "api_key": "string",

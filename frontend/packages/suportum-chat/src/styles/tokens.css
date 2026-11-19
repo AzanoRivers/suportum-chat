@@ -48,6 +48,15 @@
   --glitch-red:  #ff2d55;
   --glitch-cyan: #00e5ff;
 
+  /* Degradado arcoiris de la marca. Unica lista de colores: lo usan .rainbow-brand y el badge de admin. Cierra en el
+     color inicial para que el desplazamiento (suportum-rainbow) no muestre un salto. */
+  --rainbow-gradient: linear-gradient(
+    90deg,
+    #6366f1, #22d3ee, #a855f7,
+    #22c55e, #eab308, #f97316,
+    #ec4899, #6366f1
+  );
+
   --color-text-on-accent: #000814;
   --color-toggle-knob:    #ffffff;
 

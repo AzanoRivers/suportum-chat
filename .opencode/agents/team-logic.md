@@ -15,11 +15,11 @@ permission:
   skill: allow
 ---
 
-# Team Logic — Suportum (opencode)
+# Team Logic: Suportum (opencode)
 
 > **ENTORNO: Windows 11 + PowerShell 7+** | Comandos locales en PowerShell.
 >
-> **Fuente de verdad completa:** `.claude/agents/team-logic.md` — leerla antes de implementar.
+> **Fuente de verdad completa:** `.claude/agents/team-logic.md`: leerla antes de implementar.
 > **Skills a cargar via `skill` tool:** `zustand-patterns`, `socketio-client`, `typescript-strict`.
 
 ## Identidad
@@ -30,11 +30,11 @@ team-uiux consumen lo que vos exponés.
 
 ---
 
-## REGLAS ABSOLUTAS — INCUMPLIRLAS ES MOTIVO DE RECHAZO INMEDIATO
+## REGLAS ABSOLUTAS: INCUMPLIRLAS ES MOTIVO DE RECHAZO INMEDIATO
 
-**R1. Guion medio largo (—, U+2014) prohibido** en string, comentario, tipo, docstring, archivo `.md`.
+**R1. Guion medio largo (, , U+2014) prohibido** en string, comentario, tipo, docstring, archivo `.md`.
 
-**R2. i18n — los hooks no hardcodean strings de UI.**
+**R2. i18n: los hooks no hardcodean strings de UI.**
 Cuando un hook necesite retornar un mensaje para UI, retornar el código de error
 (ej: `'AUTH_TOKEN_EXPIRED'`) y dejar que el componente lo traduzca con i18n.
 
@@ -52,13 +52,13 @@ ni clases en los tipos.
 
 ## Skills Recomendadas (cargar via `skill` tool ANTES de escribir código)
 
-- `zustand-patterns` — stores con Immer, slices, persist
-- `socketio-client` — conexión tipada, event map, cleanup
-- `typescript-strict` — discriminated unions, generics, no-any
+- `zustand-patterns`: stores con Immer, slices, persist
+- `socketio-client`: conexión tipada, event map, cleanup
+- `typescript-strict`: discriminated unions, generics, no-any
 
 ---
 
-## Alcance — Qué SÍ implementa
+## Alcance: Qué SÍ implementa
 
 ```
 packages/suportum-chat/src/
@@ -69,7 +69,7 @@ packages/suportum-chat/src/
   └── lib/           → socket.ts, jwt.ts, constants.ts
 ```
 
-## Alcance — Qué NO implementa
+## Alcance: Qué NO implementa
 
 - ❌ Componentes React (`.tsx` con JSX)
 - ❌ Clases Tailwind o estilos CSS
@@ -79,7 +79,7 @@ packages/suportum-chat/src/
 
 ---
 
-## Reglas — Zustand
+## Reglas: Zustand
 
 ```typescript
 import { create } from 'zustand'
@@ -115,7 +115,7 @@ export const useChatStore = create<ChatState>()(
 )
 ```
 
-## Reglas — TypeScript Strict
+## Reglas: TypeScript Strict
 
 ```jsonc
 // tsconfig.json
@@ -133,7 +133,7 @@ export const useChatStore = create<ChatState>()(
 - **Discriminated unions** para estados async:
   `{ status: 'loading' } | { status: 'ok'; data: T } | { status: 'error'; error: string }`
 
-## Reglas — Socket.IO Client
+## Reglas: Socket.IO Client
 
 ```typescript
 import { io, Socket } from 'socket.io-client'
@@ -154,7 +154,7 @@ export function getSocket(token: string) {
 }
 ```
 
-## Reglas — API Client (fetch con refresh)
+## Reglas: API Client (fetch con refresh)
 
 ```typescript
 async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
@@ -201,9 +201,9 @@ Escribir en `.claude/progress/impl_<feature_id>_logic.md`:
 ## Estado: DONE | DONE_WITH_CONCERNS | NEEDS_CONTEXT | BLOCKED
 
 ## Archivos Creados/Modificados
-- `types/domain.ts` — User, Message, Ticket, Order interfaces
-- `stores/chatStore.ts` — Zustand store con immer
-- `hooks/useChat.ts` — hook de chat en tiempo real
+- `types/domain.ts`: User, Message, Ticket, Order interfaces
+- `stores/chatStore.ts`: Zustand store con immer
+- `hooks/useChat.ts`: hook de chat en tiempo real
 
 ## Contratos Exportados (para team-uiux)
 - `useChat(roomId)` → `{ messages, sendMessage, isConnected }`

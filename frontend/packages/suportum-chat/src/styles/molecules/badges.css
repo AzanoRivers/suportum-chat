@@ -24,4 +24,34 @@
 /* Role badges */
 .badge--role-client { color: var(--color-text-secondary); border: 1px solid var(--color-border-default); opacity: 0.8; }
 .badge--role-agent  { color: var(--color-accent);         border: 1px solid var(--color-accent); }
-.badge--role-admin  { color: var(--color-status-pending); border: 1px solid var(--color-status-pending); }
+.badge--role-admin {
+  /* Arcoiris de la marca (--rainbow-gradient, mismo degradado y animacion que .rainbow-brand): texto con degradado
+     y borde con degradado (pseudo-elemento enmascarado). Mismo tamano que el resto: el borde de 1px sigue ocupando
+     su lugar como border transparente. */
+  position: relative;
+  border: 1px solid transparent;
+  background: var(--rainbow-gradient);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: suportum-rainbow 8s linear infinite;
+}
+.badge--role-admin::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background: var(--rainbow-gradient);
+  background-size: 200% auto;
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  animation: suportum-rainbow 8s linear infinite;
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .badge--role-admin,
+  .badge--role-admin::before { animation: none; background-position: 0% center; }
+}

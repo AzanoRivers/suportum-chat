@@ -1,4 +1,4 @@
-﻿# Suportum Backend — Contexto de Agentes
+﻿# Suportum Backend: Contexto de Agentes
 
 ## Stack
 - FastAPI + python-socketio (async_mode=asgi)
@@ -126,10 +126,10 @@ Sintaxis prohibida (Python 3.10+):
 
 Siempre importar desde `typing`: `from typing import Optional, Union, List, Dict, Tuple`
 
-## REGLAS ABSOLUTAS — NUNCA VIOLAR
+## REGLAS ABSOLUTAS: NUNCA VIOLAR
 
 ### Guion medio largo prohibido
-JAMAS usar el guion medio largo (—, em dash, U+2014) en ningún texto de la aplicación,
+JAMAS usar el guion medio largo (, , em dash, U+2014) en ningún texto de la aplicación,
 comentarios de código, docstrings, archivos `.md`, logs, o mensajes de error.
 No existe en español ni en inglés como puntuación correcta. Usar `:`, `,` o `.`.
 
@@ -144,17 +144,17 @@ Todos los códigos están documentados en `backend/README.md`.
 
 ## Reglas críticas para agentes implementadores
 
-1. **Toda query incluye `WHERE project_id = ?`** — sin excepción.
+1. **Toda query incluye `WHERE project_id = ?`**: sin excepción.
 2. **IDOR**: siempre `WHERE id = ? AND project_id = ?` al buscar por UUID.
-3. **Nunca f-strings en SQL** — solo parámetros posicionales `?`.
-4. **Nunca exponer detalles internos al cliente** — usar códigos `SCREAMING_SNAKE_CASE`.
-5. **Nunca hardcodear versiones de paquetes** — `pip install <pkg>` sin versión.
-6. **El JWT lleva `project_id`** — siempre validar con `get_scoped_project()`.
-7. **`--timeout 0` en Gunicorn** — WebSocket es long-lived.
+3. **Nunca f-strings en SQL**: solo parámetros posicionales `?`.
+4. **Nunca exponer detalles internos al cliente**: usar códigos `SCREAMING_SNAKE_CASE`.
+5. **Nunca hardcodear versiones de paquetes**: `pip install <pkg>` sin versión.
+6. **El JWT lleva `project_id`**: siempre validar con `get_scoped_project()`.
+7. **`--timeout 0` en Gunicorn**: WebSocket es long-lived.
 8. **ARM64**: verificar wheel disponible en PyPI antes de añadir dependencia nueva.
 
 ## Flujo de errores
-HTTP: `{ "error": { "code": "SCREAMING_SNAKE_CASE" } }` — sin campo `message`.
+HTTP: `{ "error": { "code": "SCREAMING_SNAKE_CASE" } }`: sin campo `message`.
 Socket.IO: `{ "code": "SCREAMING_SNAKE_CASE" }`.
 Catálogo completo de códigos en `backend/README.md`.
 

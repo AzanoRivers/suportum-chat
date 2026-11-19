@@ -1,13 +1,13 @@
-# iOS Safari Compatibility — Guía de Estándares
+# iOS Safari Compatibility: Guía de Estándares
 
 Aplica a proyectos con: **Astro**, **Next.js**, **React**, **Tailwind CSS v3/v4**.
 Síntoma clásico: página en blanco en iPhone, funciona en Android y desktop.
 
 ---
 
-## 1. Causa raíz más común — Página en blanco
+## 1. Causa raíz más común: Página en blanco
 
-### `overflow-x: clip` — NO soportado en iOS Safari < 16
+### `overflow-x: clip`: NO soportado en iOS Safari < 16
 
 ```css
 /* ❌ Rompe render en iOS Safari < 16 */
@@ -21,7 +21,7 @@ html, body { overflow-x: hidden; }
 
 ---
 
-## 2. `backdrop-filter` — Requiere prefijo `-webkit-`
+## 2. `backdrop-filter`: Requiere prefijo `-webkit-`
 
 iOS Safari requiere prefijo hasta versiones recientes.
 
@@ -56,7 +56,7 @@ Tailwind genera `backdrop-blur-*` → agrega ambos prefijos automáticamente via
 
 ---
 
-## 3. `clip-path` — Prefijo `-webkit-` para animaciones
+## 3. `clip-path`: Prefijo `-webkit-` para animaciones
 
 En iOS Safari antiguo, `clip-path` animado puede fallar sin prefijo:
 
@@ -71,7 +71,7 @@ clip-path: polygon(0 0, 100% 0, 100% 45%, 0 45%);
 
 ---
 
-## 4. `100vh` — Comportamiento distinto en iOS
+## 4. `100vh`: Comportamiento distinto en iOS
 
 iOS Safari incluye la barra de dirección en `100vh`. Al hacer scroll la barra se oculta, causando layout shift.
 
@@ -92,7 +92,7 @@ min-height: 100dvh; /* override donde sea soportado */
 
 ---
 
-## 5. Inputs — Auto-zoom en iOS
+## 5. Inputs: Auto-zoom en iOS
 
 iOS Safari hace zoom automático en inputs con `font-size < 16px`.
 
@@ -108,7 +108,7 @@ En Tailwind: inputs deben tener al menos `text-base` (16px). `text-sm` (14px) en
 
 ---
 
-## 6. `position: sticky` — No funciona dentro de `overflow: hidden`
+## 6. `position: sticky`: No funciona dentro de `overflow: hidden`
 
 ```css
 /* ❌ sticky no funciona si padre tiene overflow: hidden */
@@ -146,7 +146,7 @@ iOS Safari 12+ soporta sintaxis estándar. **No se necesitan prefijos** `-webkit
 
 ## 9. `overscroll-behavior`
 
-No soportado en iOS Safari. Ignorado silenciosamente — no rompe nada, pero el efecto no aplica.
+No soportado en iOS Safari. Ignorado silenciosamente: no rompe nada, pero el efecto no aplica.
 
 ---
 
@@ -165,7 +165,7 @@ No soportado en iOS Safari. Ignorado silenciosamente — no rompe nada, pero el 
 
 ---
 
-## Propiedades seguras — No requieren acción
+## Propiedades seguras: No requieren acción
 
 | Propiedad | Soporte iOS |
 |---|---|
@@ -185,22 +185,22 @@ No soportado en iOS Safari. Ignorado silenciosamente — no rompe nada, pero el 
 
 ## Nota sobre `build.target` y `browserslist`
 
-### `build.target: 'es2018'` en Vite — ⚠️ No recomendado con React 18+
+### `build.target: 'es2018'` en Vite: ⚠️ No recomendado con React 18+
 
 Vite **no transpila `node_modules`** (React, Next.js, etc.). Solo transpila tu código.
-React 18+ y React 19 usan internamente `?.`, `??`, y otras features ES2020+ — si el
+React 18+ y React 19 usan internamente `?.`, `??`, y otras features ES2020+: si el
 browser no las soporta, falla de todas formas aunque tu código esté en ES2018.
 Bajar el target puede generar bundles más grandes sin resolver el problema real.
 
 **Conclusión: No agregar. El problema de iOS era CSS, no JS.**
 
-### `browserslist` — Solo para CSS autoprefixing
+### `browserslist`: Solo para CSS autoprefixing
 
 | Framework | Efecto |
 |---|---|
 | Tailwind v3 + autoprefixer | Lee browserslist → agrega prefijos CSS automáticamente |
 | Tailwind v4 + Lightning CSS | Lee browserslist → agrega prefijos CSS automáticamente |
-| Vite `build.target` JS | **No** usa browserslist — son configuraciones separadas |
+| Vite `build.target` JS | **No** usa browserslist: son configuraciones separadas |
 
 Si agregas browserslist, solo afecta CSS. No toca JS ni node_modules.
 Útil si quieres autoprefixing automático en lugar de agregar `-webkit-` manualmente.
@@ -215,4 +215,4 @@ Si agregas browserslist, solo afecta CSS. No toca JS ni node_modules.
 ```
 
 > Con React 19 o Next.js 14+: agregar `browserslist` es seguro para CSS.
-> **No** combinar con `build.target: 'es2018'` — eso sí puede romper React 19.
+> **No** combinar con `build.target: 'es2018'`: eso sí puede romper React 19.

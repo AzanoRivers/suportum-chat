@@ -1,4 +1,4 @@
-# 08 — Project Branding (logo del proyecto) — Frontend
+# 08: Project Branding (logo del proyecto): Frontend
 
 > **Feature ID:** f08
 > **Contraparte:** `backend/features/08-feature-project-branding.md` (b08)
@@ -13,7 +13,7 @@ Cada proyecto puede tener su propio logo (branding). El logo:
 2. Si el usuario no sube logo, se usa el logo de AzanoLabs por defecto.
 3. Se muestra en 3 lugares: arriba de `LoginView`, arriba del `SetupWizard`, y en el header del widget (`ChatHeader`) una vez logueado.
 4. Es editable después por el admin desde `AdminSettings` (pestaña Settings).
-5. Se persiste como `project.settings.logo_url` (viene del backend, ver `b08`) — el frontend NO decide el path, solo consume la URL.
+5. Se persiste como `project.settings.logo_url` (viene del backend, ver `b08`): el frontend NO decide el path, solo consume la URL.
 
 La lógica de subida/compresión/validación vive en el backend (`b08`). Este spec cubre
 únicamente componentes, hooks, i18n y UX del lado frontend.
@@ -21,19 +21,19 @@ La lógica de subida/compresión/validación vive en el backend (`b08`). Este sp
 ## 2. Componentes a Implementar
 
 ### Atoms
-- `ProjectLogo` (nuevo) — recibe `src?: string | null` y renderiza con fallback al logo default (SVG inline de AzanoLabs).
+- `ProjectLogo` (nuevo): recibe `src?: string | null` y renderiza con fallback al logo default (SVG inline de AzanoLabs).
 
 ### Molecules
-- `LogoUploader` (nuevo) — input file + preview + botón "Eliminar".
+- `LogoUploader` (nuevo): input file + preview + botón "Eliminar".
 
 ### Organisms (modificar)
-- `SetupWizard` — paso 1: agregar input file + preview de logo.
-- `LoginView` / `RegisterView` — agregar `<ProjectLogo>` arriba del título.
-- `LoadingScreen` — mostrar `<ProjectLogo>` mientras carga.
-- `AdminSettings` — nueva sección "Branding".
+- `SetupWizard`: paso 1: agregar input file + preview de logo.
+- `LoginView` / `RegisterView`: agregar `<ProjectLogo>` arriba del título.
+- `LoadingScreen`: mostrar `<ProjectLogo>` mientras carga.
+- `AdminSettings`: nueva sección "Branding".
 
 ### Templates (modificar)
-- `ChatHeader` — slot de logo a la izquierda del título de room (si no hay logo, se mantiene el `MessageCircle` de Lucide default).
+- `ChatHeader`: slot de logo a la izquierda del título de room (si no hay logo, se mantiene el `MessageCircle` de Lucide default).
 
 ## 3. Archivos a crear/modificar
 
@@ -54,7 +54,7 @@ La lógica de subida/compresión/validación vive en el backend (`b08`). Este sp
 | `src/hooks/useProjectSettings.ts` | Modificar | Tipo `ProjectSettings` agrega `logo_url?: string \| null` |
 | `src/styles/globals.css` | Modificar | Clases `.project-logo-*`, `.logo-uploader-*`, `.login-logo-wrap` |
 | `src/i18n/en.ts` / `src/i18n/es.ts` | Modificar | Strings nuevas (ver sección 6) |
-| `apps/demo/src/App.tsx` | Verificar | No debería romperse — usa props públicas de `<SuportumChat>` |
+| `apps/demo/src/App.tsx` | Verificar | No debería romperse: usa props públicas de `<SuportumChat>` |
 
 ## 4. Contratos de interfaz
 
@@ -96,7 +96,7 @@ function useProjectBranding(apiUrl: string): {
 1. Usuario ingresa nombre del proyecto.
 2. Opcional: selecciona imagen de logo (preview en vivo, default AzanoLabs si no sube nada).
 3. Click "Siguiente" avanza al paso 2 (cuenta admin) manteniendo el logo en estado local (no se sube todavía).
-4. En el submit del paso 2 (creación real del proyecto), si hay logo seleccionado se envía como `logo_data` (base64 con data URI prefix) en el body de `POST /api/v1/setup` — el backend (`b08`) lo procesa server-side. Esto evita subir el archivo antes de que el proyecto exista.
+4. En el submit del paso 2 (creación real del proyecto), si hay logo seleccionado se envía como `logo_data` (base64 con data URI prefix) en el body de `POST /api/v1/setup`: el backend (`b08`) lo procesa server-side. Esto evita subir el archivo antes de que el proyecto exista.
 
 **LoginView / RegisterView:** `<ProjectLogo>` arriba del título (`t('auth.signIn')` / `t('auth.register')`). Sin logo → default.
 
@@ -107,31 +107,31 @@ function useProjectBranding(apiUrl: string): {
 ## 6. Strings i18n a agregar
 
 **`setup.*`:**
-- `setup.logoUpload` — "Project logo" / "Logo del proyecto"
-- `setup.logoUploadHint` — "Optional. PNG, JPG, GIF or WebP. Max 2 MB." / "Opcional. PNG, JPG, GIF o WebP. Máx 2 MB."
-- `setup.logoPreview` — "Preview" / "Vista previa"
-- `setup.logoRemove` — "Remove logo" / "Quitar logo"
-- `setup.logoDefault` — "Default logo will be used" / "Se usara el logo por defecto"
+- `setup.logoUpload`: "Project logo" / "Logo del proyecto"
+- `setup.logoUploadHint`: "Optional. PNG, JPG, GIF or WebP. Max 2 MB." / "Opcional. PNG, JPG, GIF o WebP. Máx 2 MB."
+- `setup.logoPreview`: "Preview" / "Vista previa"
+- `setup.logoRemove`: "Remove logo" / "Quitar logo"
+- `setup.logoDefault`: "Default logo will be used" / "Se usara el logo por defecto"
 
 **`auth.*`:**
-- `auth.brandSubtitle` — "Sign in to your project" / "Ingresa a tu proyecto"
+- `auth.brandSubtitle`: "Sign in to your project" / "Ingresa a tu proyecto"
 
 **`settings.*`:**
-- `settings.branding` — "Branding" / "Identidad de marca"
-- `settings.logo` — "Project logo" / "Logo del proyecto"
-- `settings.logoCurrent` — "Current logo" / "Logo actual"
-- `settings.logoUpload` — "Upload new logo" / "Subir nuevo logo"
-- `settings.logoUploadHint` — "PNG, JPG, GIF or WebP. Max 2 MB, 512x512 px." / "PNG, JPG, GIF o WebP. Máx 2 MB, 512x512 px."
-- `settings.logoRemove` — "Remove logo" / "Quitar logo"
-- `settings.logoUseDefault` — "Use default AzanoLabs logo" / "Usar logo AzanoLabs por defecto"
+- `settings.branding`: "Branding" / "Identidad de marca"
+- `settings.logo`: "Project logo" / "Logo del proyecto"
+- `settings.logoCurrent`: "Current logo" / "Logo actual"
+- `settings.logoUpload`: "Upload new logo" / "Subir nuevo logo"
+- `settings.logoUploadHint`: "PNG, JPG, GIF or WebP. Max 2 MB, 512x512 px." / "PNG, JPG, GIF o WebP. Máx 2 MB, 512x512 px."
+- `settings.logoRemove`: "Remove logo" / "Quitar logo"
+- `settings.logoUseDefault`: "Use default AzanoLabs logo" / "Usar logo AzanoLabs por defecto"
 
 **`errors.*`:**
-- `errors.UPLOAD_TOO_LARGE`, `errors.UPLOAD_TYPE_NOT_SUPPORTED`, `errors.UPLOAD_CORRUPT` — ya existen (de b05/f-upload), reusar.
-- `errors.LOGO_NOT_FOUND` — "No logo to remove." / "No hay logo para quitar." (nuevo)
+- `errors.UPLOAD_TOO_LARGE`, `errors.UPLOAD_TYPE_NOT_SUPPORTED`, `errors.UPLOAD_CORRUPT`: ya existen (de b05/f-upload), reusar.
+- `errors.LOGO_NOT_FOUND`: "No logo to remove." / "No hay logo para quitar." (nuevo)
 
 ## 7. Reglas críticas (no negociables)
 
-- **R1, R2, R3, R4** del harness — nunca violar.
+- **R1, R2, R3, R4** del harness: nunca violar.
 - **R4 (inline styles):** todo estilo nuevo en `globals.css`, nunca `style={{}}` salvo CSS custom properties dinámicas con prefijo `--` (no aplica en este feature).
 - **i18n:** todas las strings nuevas en `i18n/en.ts` e `i18n/es.ts`, nunca hardcodeadas en el JSX.
 - **iOS Safari:** inputs `text-base` (16px), touch targets ≥ 44px.
@@ -150,11 +150,11 @@ function useProjectBranding(apiUrl: string): {
 
 | Riesgo | Mitigación |
 |---|---|
-| El default logo no se ve en el bundle final de tsup | Usar SVG inline (no archivo externo importado) — más portable |
+| El default logo no se ve en el bundle final de tsup | Usar SVG inline (no archivo externo importado): más portable |
 | Cache del navegador muestra logo viejo tras reemplazo | Agregar `?v={uuid}` al URL del logo, o depender del `Cache-Control: no-cache` que devuelva el backend |
 | `logo_data` base64 muy grande en el submit del setup | Validar tamaño client-side antes de enviar (el backend igual re-valida) |
 
-## 10. Desarrollo — Pasos
+## 10. Desarrollo: Pasos
 
 1. Crear `assets/azanolabs-logo.svg`.
 2. Crear `atoms/ProjectLogo.tsx` + clases CSS.

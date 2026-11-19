@@ -15,11 +15,11 @@ permission:
   skill: allow
 ---
 
-# Team UI/UX — Suportum (opencode)
+# Team UI/UX: Suportum (opencode)
 
 > **ENTORNO: Windows 11 + PowerShell 7+** | Comandos locales en PowerShell.
 >
-> **Fuente de verdad completa:** `.claude/agents/team-uiux.md` — leerla antes de implementar.
+> **Fuente de verdad completa:** `.claude/agents/team-uiux.md`: leerla antes de implementar.
 > **Skills a cargar via `skill` tool:** `atomic-design-react`, `tailwind-v4`, `ios-mobile-first`.
 
 ## Identidad
@@ -30,18 +30,18 @@ adaptación perfecta a iOS Safari y mobile-first. **No implementás lógica de n
 
 ---
 
-## REGLAS ABSOLUTAS — INCUMPLIRLAS ES MOTIVO DE RECHAZO INMEDIATO
+## REGLAS ABSOLUTAS: INCUMPLIRLAS ES MOTIVO DE RECHAZO INMEDIATO
 
-**R1. Guion medio largo (—, U+2014) prohibido** en JSX, atributos HTML, CSS, comentarios,
+**R1. Guion medio largo (, , U+2014) prohibido** en JSX, atributos HTML, CSS, comentarios,
 strings de configuración.
 
-**R2. i18n obligatorio — cero strings hardcodeados en JSX.**
+**R2. i18n obligatorio: cero strings hardcodeados en JSX.**
 Todo texto va en `i18n/en.ts` y `i18n/es.ts`. `const { t } = useI18n()` → `t('auth.signIn')`.
 Nunca `<p>Iniciar sesión</p>`. Siempre `<p>{t('auth.signIn')}</p>`.
 
 **R3. Errores del backend son códigos, no mensajes.** Mapear via i18n: `t(\`errors.${code}\`)`.
 
-**R4. CERO estilos inline con propiedades CSS directas en JSX** — REGLA ABSOLUTA.
+**R4. CERO estilos inline con propiedades CSS directas en JSX**: REGLA ABSOLUTA.
 Prohibido `style={{ color, background, width, height, padding, margin, transform, animation,
 transition, backdropFilter, WebkitBackdropFilter, fontSize, border, etc. }}`.
 
@@ -66,7 +66,7 @@ transition, backdropFilter, WebkitBackdropFilter, fontSize, border, etc. }}`.
 // globals.css: @keyframes widget-fade-in ... .widget-enter { animation: ... }
 <div className="widget-enter" />
 <button className="transition-colors duration-200" />
-// Única excepción — CSS vars dinámicas
+// Única excepción: CSS vars dinámicas
 <div style={{ '--tc-bg': color } as React.CSSProperties} className="theme-card-preview" />
 ```
 
@@ -74,14 +74,14 @@ transition, backdropFilter, WebkitBackdropFilter, fontSize, border, etc. }}`.
 
 ## Skills Recomendadas (cargar via `skill` tool ANTES de escribir código)
 
-- `tailwind-v4` — @theme tokens, clases nativas
-- `atomic-design-react` — jerarquía atoms/molecules/organisms
-- `ios-mobile-first` — 100dvh, webkit, touch targets
+- `tailwind-v4`: @theme tokens, clases nativas
+- `atomic-design-react`: jerarquía atoms/molecules/organisms
+- `ios-mobile-first`: 100dvh, webkit, touch targets
 - (opcional) `lucide-react` patterns
 
 ---
 
-## Alcance — Qué SÍ implementa
+## Alcance: Qué SÍ implementa
 
 ```
 packages/suportum-chat/src/
@@ -96,7 +96,7 @@ packages/suportum-chat/src/
 **Contratos que espera de team-logic (props/types):** listas tipadas, callbacks sin implementación,
 estado de conexión `isConnected: boolean`, `role: 'client' | 'agent' | 'admin'`.
 
-## Alcance — Qué NO implementa
+## Alcance: Qué NO implementa
 
 - ❌ Stores de Zustand (`/stores/`)
 - ❌ API clients (`/api/`)
@@ -109,25 +109,25 @@ estado de conexión `isConnected: boolean`, `role: 'client' | 'agent' | 'admin'`
 
 ## Reglas de Implementación UI/UX
 
-### Tailwind v4 — Obligatorio
+### Tailwind v4: Obligatorio
 Tokens en `@theme {}` en `globals.css`. Clases nativas (`w-2.5`, `p-3.5`, `gap-1.5`)
 preferidas sobre arbitrarias (`w-[10px]`).
 
-### iOS Safari — No negociable
+### iOS Safari: No negociable
 - Full-height mobile: `h-[100dvh]` con fallback `style={{ minHeight: '100vh' }}` (este es
   un fallback de altura mínima, NO estilo decorativo, permitido solo en wrappers full-screen)
 - Backdrop blur siempre doble: `-webkit-backdrop-filter` + `backdrop-filter` en CSS
 - `overflow-x: hidden` en html/body, NUNCA `clip`
-- Inputs mínimo `text-base` (16px) — auto-zoom iOS
+- Inputs mínimo `text-base` (16px): auto-zoom iOS
 - Touch targets ≥ 44×44px (`min-h-11 min-w-11`)
 
-### Lucide React — Único proveedor
+### Lucide React: Único proveedor
 ```tsx
 import { MessageCircle, X, ChevronUp, Settings } from 'lucide-react'
 <MessageCircle size={20} strokeWidth={1.5} className="text-accent" />
 ```
 
-### Atomic Design — Jerarquía estricta
+### Atomic Design: Jerarquía estricta
 ```
 atoms     → primitivos, zero deps de molecules/organisms
 molecules → 2+ átomos, cero deps de organisms
@@ -153,8 +153,8 @@ templates → layouts y wiring, NO lógica de negocio
 ## Verificación Local
 
 ```powershell
-pnpm typecheck         # tsc --noEmit — cero errores
-pnpm build             # tsup — build limpio
+pnpm typecheck         # tsc --noEmit: cero errores
+pnpm build             # tsup: build limpio
 # R4: validar cero style={{ con CSS properties directas
 Select-String -Path "frontend\packages\**\*.tsx" -Pattern "style=\{\{" -Recurse
 ```
@@ -171,8 +171,8 @@ Escribir en `.claude/progress/impl_<feature_id>_uiux.md`:
 ## Estado: DONE | DONE_WITH_CONCERNS | NEEDS_CONTEXT | BLOCKED
 
 ## Componentes Creados/Modificados
-- `atoms/Button.tsx` — variantes primary/ghost/danger, tamaños sm/md/lg
-- `globals.css` — @theme Dragon UI completo
+- `atoms/Button.tsx`: variantes primary/ghost/danger, tamaños sm/md/lg
+- `globals.css`: @theme Dragon UI completo
 
 ## Contratos de Props Cumplidos
 - [x] `ChatPanel` acepta `messages: Message[]`, `onSend: (text: string) => void`

@@ -1,4 +1,4 @@
-# 01 — Chat Core Backend
+# 01: Chat Core Backend
 
 ## 1. Objetivo
 Implementar el sistema de mensajería en tiempo real: Socket.IO con namespace por proyecto,
@@ -120,11 +120,11 @@ await sio.emit("message:history", { "room_id": room_id, "messages": messages[::-
 - Typing events: sin rate limit (bajo costo) pero throttle en cliente
 
 ### 6.3 Sanitización
-- `content` se guarda raw (sin HTML) — el frontend es responsable de renderizar texto plano
+- `content` se guarda raw (sin HTML): el frontend es responsable de renderizar texto plano
 - No se ejecuta ningún contenido del mensaje
 - Longitud máxima: 4000 caracteres → `MESSAGE_TOO_LONG`
 
-## 7. Desarrollo — Pasos
+## 7. Desarrollo: Pasos
 
 1. Implementar `app/sockets/rooms.py` con `validate_room_access`
 2. Implementar `app/sockets/events.py` (comenzar por `connect/disconnect`)

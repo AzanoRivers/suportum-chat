@@ -1,11 +1,11 @@
-﻿# Historial de Sesiones — Suportum
+﻿# Historial de Sesiones: Suportum
 
 > Archivo append-only. El Orchestrer agrega una entrada al cerrar cada sesión.
 > No borrar ni editar entradas anteriores.
 
 ---
 
-## 2026-06-08 — f01 backend Foundation — APPROVED
+## 2026-06-08: f01 backend Foundation: APPROVED
 
 **Scope:** backend solamente
 **Archivos creados:** `app/core/auth.py`, `app/core/guards.py`, `app/core/project.py`, `app/core/project.py`, `app/api/v1/setup.py`, `app/api/v1/auth.py`, `app/models/setup.py`, `app/models/auth.py`
@@ -23,7 +23,7 @@
 
 ---
 
-## 2026-06-08 — f02 backend Chat Core — APPROVED
+## 2026-06-08: f02 backend Chat Core: APPROVED
 
 **Archivos creados:** `app/sockets/rooms.py`, `app/sockets/events.py`, `app/api/v1/messages.py`
 **Archivos modificados:** `app/api/v1/router.py`, `app/main.py`
@@ -34,7 +34,7 @@
 
 ---
 
-## 2026-06-08 — f03 backend Tickets — APPROVED
+## 2026-06-08: f03 backend Tickets: APPROVED
 
 **Archivos creados:** `app/api/v1/tickets.py`
 **Archivos modificados:** `app/api/v1/router.py`, `.env` (fix BOM UTF-8)
@@ -49,7 +49,7 @@
 
 ---
 
-## 2026-06-08 — f04 backend Orders — APPROVED
+## 2026-06-08: f04 backend Orders: APPROVED
 
 **Archivos creados:** `app/api/v1/orders.py`
 **Archivos modificados:** `app/api/v1/router.py`
@@ -65,7 +65,7 @@
 
 ---
 
-## 2026-06-08 — f05 backend Users — APPROVED
+## 2026-06-08: f05 backend Users: APPROVED
 
 **Archivos creados:** `app/api/v1/users.py`, `app/core/utils.py`
 **Archivos modificados:** `app/api/v1/router.py`
@@ -82,7 +82,7 @@
 
 ---
 
-## 2026-06-08 — f05 backend Upload Images — APPROVED
+## 2026-06-08: f05 backend Upload Images: APPROVED
 
 **Archivos creados:** `app/api/v1/upload.py`, `app/core/upload.py`
 **Archivos modificados:** `app/api/v1/router.py`, `requirements.txt` (Pillow agregado)
@@ -95,7 +95,7 @@
 
 ---
 
-## 2026-06-08 — f07 backend Polish — APPROVED
+## 2026-06-08: f07 backend Polish: APPROVED
 
 **Scope:** backend solamente
 **Archivos creados:** `app/core/logging_config.py`, `app/core/request_logger.py`
@@ -268,7 +268,7 @@
 
 ---
 
-## 2026-06-09 — f04 frontend Orders Board — APPROVED
+## 2026-06-09: f04 frontend Orders Board: APPROVED
 
 **Archivos creados:** `store/orderStore.ts`, `store/boardStore.ts`, `hooks/useOrders.ts`, `molecules/OrderStatusBadge.tsx`, `molecules/OrderCard.tsx`, `organisms/OrdersColumn.tsx`, `organisms/OrdersBoard.tsx`, `organisms/OrderDetail.tsx`, `organisms/OrderCreateForm.tsx`, `organisms/ClientOrders.tsx`
 **Archivos modificados:** `molecules/index.ts`, `organisms/index.ts`, `templates/AgentView.tsx`, `templates/AdminView.tsx`, `templates/ClientView.tsx`
@@ -286,7 +286,7 @@
 
 ---
 
-## 2026-06-09 — f07 frontend Polish & Mobile UX — APPROVED
+## 2026-06-09: f07 frontend Polish & Mobile UX: APPROVED
 
 **Archivos creados:** `hooks/useVirtualKeyboard.ts`, `hooks/useSwipeDown.ts`, `CHANGELOG.md`
 **Archivos modificados:** `templates/ChatButton.tsx`, `molecules/ImageAttachment.tsx`, `styles/globals.css`, `templates/FloatingWidget.tsx`, `organisms/ChatPanel.tsx`, `molecules/MessageBubble.tsx`
@@ -310,7 +310,7 @@
 
 ---
 
-## 2026-06-09 — f06 frontend Themes — APPROVED
+## 2026-06-09: f06 frontend Themes: APPROVED
 
 **Archivos creados:** `molecules/ThemeCard.tsx`, `hooks/useProjectSettings.ts`, `organisms/AdminSettings.tsx`
 **Archivos modificados:** `styles/globals.css` (@import light-clean.css), `molecules/index.ts`, `organisms/index.ts`, `templates/AdminView.tsx` (5to tab settings), `i18n/en.ts`, `i18n/es.ts`
@@ -331,9 +331,9 @@
 
 ---
 
-## 2026-06-09 — Gaps audit frontend (post f07) — APPROVED
+## 2026-06-09: Gaps audit frontend (post f07): APPROVED
 
-**Scope:** frontend solamente — 5 gaps identificados en audit completo post f07
+**Scope:** frontend solamente: 5 gaps identificados en audit completo post f07
 **Archivos creados:** `organisms/DirectChatList.tsx`
 **Archivos modificados:** `organisms/index.ts`, `templates/FloatingWidget.tsx`, `templates/WidgetShell.tsx`, `organisms/UserDetail.tsx`, `templates/AgentView.tsx`, `templates/AdminView.tsx`, `i18n/en.ts`, `i18n/es.ts`, `apps/demo/src/App.tsx`
 
@@ -358,7 +358,7 @@
 
 ---
 
-## 2026-06-09 — f05 frontend User Management — APPROVED
+## 2026-06-09: f05 frontend User Management: APPROVED
 
 **Archivos creados:** `store/userStore.ts`, `hooks/useUsers.ts`, `molecules/RoleBadge.tsx`, `molecules/UserActions.tsx`, `molecules/UserRow.tsx`, `organisms/AdminUsers.tsx`, `organisms/UserCreateForm.tsx`, `organisms/UserEditForm.tsx`, `organisms/UserDetail.tsx`, `organisms/ProfilePanel.tsx`
 **Archivos modificados:** `molecules/index.ts`, `organisms/index.ts`, `templates/AdminView.tsx`, `templates/AgentView.tsx`, `templates/ClientView.tsx`, `i18n/en.ts`, `i18n/es.ts`, `styles/globals.css`, `lib/api.ts`
@@ -379,7 +379,7 @@
 
 ---
 
-## 2026-09-26 — Reorganizacion de features + b08/b09/f08/f09 — APPROVED (las 4)
+## 2026-09-26: Reorganizacion de features + b08/b09/f08/f09: APPROVED (las 4)
 
 **Contexto de la sesion:** arranco como debugging de un bug de produccion (DB/uploads
 guardados en `tempfile.gettempdir()`, que en el VPS Linux resuelve a `/tmp` y se
@@ -402,11 +402,11 @@ resto de features (separadas por proyecto en `backend/features/` y
 - `.claude/CHECKPOINTS.md` actualizado con checkpoints especificos de F08 y F09, mas
   un checkpoint global nuevo (Python 3.9 en VPS: `Optional[X]`, nunca `X | None`).
 
-**b08 — Project Branding (backend) — APPROVED:**
+**b08: Project Branding (backend): APPROVED:**
 Ya estaba completamente implementado desde el commit foundation. Unico cambio: fix
 de un em dash preexistente en `app/core/upload.py`.
 
-**b09 — Validacion API Key + Dominio (backend) — APPROVED:**
+**b09: Validacion API Key + Dominio (backend): APPROVED:**
 **Archivos creados:** `backend/migrations/002_add_project_domain.sql`, `backend/app/core/domain.py`,
 `backend/tests/test_project_verify.py`
 **Archivos modificados:** `backend/app/database.py` (`run_migrations()` generalizado para
@@ -419,7 +419,7 @@ Decisiones clave: fail closed (sin Origin/Referer resoluble → `domain_mismatch
 nunca `ready`), sin bypass de localhost/dev (decision explicita del usuario), dominio
 comparado solo por hostname (sin protocolo/puerto).
 
-**f08 — Project Branding (frontend) — APPROVED (ronda 2, rechazado en ronda 1):**
+**f08: Project Branding (frontend): APPROVED (ronda 2, rechazado en ronda 1):**
 Ya estaba casi completo desde una sesion anterior. Ronda 1 rechazada por 3 issues:
 (1) logo default era un PNG de marca real en base64 (106 KB, triplicaba el bundle a
 310 KB) en vez del SVG inline que pedia el spec, (2) boton "Quitar logo" con touch
@@ -433,7 +433,7 @@ con `min-height/width: 44px`; `lib/api.ts` `request()` extendido para detectar
 `apiClient.postForm()`; `useProjectBranding.ts` reescrito para usarlo. Bundle bajo de
 310 KB a 206 KB ESM.
 
-**f09 — Validacion API Key + Dominio (frontend) — APPROVED:**
+**f09: Validacion API Key + Dominio (frontend): APPROVED:**
 **Archivos creados:** `molecules/ProjectNotFoundPlaceholder.tsx` (icono `PackageSearch`,
 sin boton de reset), `molecules/DomainBlockedPlaceholder.tsx` (icono `ShieldAlert`,
 copy "Houston, tenemos un problema... Los datos se ven raros.")
@@ -442,7 +442,7 @@ copy "Houston, tenemos un problema... Los datos se ven raros.")
 el 6to no estaba en la tabla resumen del spec original pero si en su seccion 6),
 `i18n/en.ts` y `es.ts`.
 **Regla de negocio critica implementada:** cuando `verify` devuelve `not_found`, el
-widget NO auto-redirige a Setup Wizard ni llama `onProjectReset()` — requiere
+widget NO auto-redirige a Setup Wizard ni llama `onProjectReset()`: requiere
 correccion manual de la key por parte de quien integro el widget. Error de red del
 propio `verify` usa `ErrorPlaceholder` generico (`errors.NETWORK_ERROR`, reusada de
 `LoginView.tsx`), nunca se confunde con `not_found` ni `blocked`.
@@ -555,3 +555,25 @@ Specs: `backend/features/12-feature-chat-alerts-and-status.md` y `frontend/featu
   `message:load_more`, `direct:open`, no se une a `general`), expulsion de las salas al bloquearlo y pantalla propia en el frontend.
 - Pendientes menores resueltos: el tokenizador de colores respeta el tope de 300 s y el texto obligatorio de `/testnotify`, y los `aria-label`
   fijos pasaron a i18n. Suite: 165 backend y 25 frontend (`pnpm test`).
+
+## Sesion 2026-11-18: tickets en tarjetas, /assign, maquinas de estados, desasignar y encabezado plegable
+
+Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
+
+- f13: Tickets en grid de tarjetas coloreadas por estado (mapa unico `status-accent.css`), barra de filtros plegable con pildoras por
+  estado, orden por creacion o actividad, tarjetas compactas (2 por fila en widget pequeno).
+- b14 y f14: comando `/assign` solo en chats de ticket, validaciones contra ambiguedad, tooltip con admins y agentes asignables
+  (`GET /tickets/assignees`).
+- b15 y f15: maquinas de estados reutilizables (motor puro, maquina del ticket, maquina de comandos, maquina del compositor) con
+  contrato JSON compartido backend y frontend verificado por tests.
+- b16 y f16: `DELETE /tickets/{id}/agent` (admin o el agente asignado), panel plegable "Status Ticket" con pildoras de color, badge de
+  admin arcoiris con `--rainbow-gradient` compartido. Carrera validar y UPDATE cerrada con `AND agent_id = ?` (codigo `TICKET_CHANGED`).
+- f17: encabezado plegable del detalle de ticket (estado, titulo, cliente, agente, panel cerrado por defecto).
+- b17: `PATCH /tickets/{id}` con `agent_id` aplica las mismas reglas que `/assign` (TARGET_BANNED, IS_TICKET_OWNER, TICKET_FINAL,
+  ALREADY_ASSIGNED). Decision: un PATCH con estado y agente sobre un ticket final devuelve `TICKET_FINAL` sin escribir.
+- Chat: borrador por sala en memoria (se borra al enviar y al cerrar sesion), altura del campo reiniciada. Punto de General: la
+  escucha de `message:notify` ahora tambien con el widget cerrado y la sala activa se suelta al empezar a minimizar. No se pudo
+  reproducir el bug original; dos huecos reales corregidos.
+- Limpieza: 0 em dash en todo el repo.
+- Verificacion: backend 2942 tests, frontend 242 tests, contrato al dia, typecheck y build limpios. Reviewer completo aprobo f15 y el
+  bloque b17, b16 y frontend. Pendiente: prueba manual visual del usuario.

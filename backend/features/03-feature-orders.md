@@ -1,4 +1,4 @@
-# 03 — Orders Backend
+# 03: Orders Backend
 
 ## 1. Objetivo
 CRUD de órdenes con máquina de estados, board en tiempo real via Socket.IO,
@@ -34,16 +34,16 @@ DELETE /orders/{id}                    # solo admin
 {
   "type": "string",             // tipo configurable por proyecto (ej: "boosting", "support")
   "title": "string",
-  "details": {}                 // JSON libre — schema definido por el proyecto
+  "details": {}                 // JSON libre: schema definido por el proyecto
 }
 ```
 
 ### Filtros de listado
-- `?status=pending,active` — múltiples separados por coma
-- `?agent_id=me` — órdenes asignadas al usuario actual
-- `?client_id=<uuid>` — solo admin/agent
+- `?status=pending,active`: múltiples separados por coma
+- `?agent_id=me`: órdenes asignadas al usuario actual
+- `?client_id=<uuid>`: solo admin/agent
 
-## 4. Socket.IO — Board en Tiempo Real
+## 4. Socket.IO: Board en Tiempo Real
 
 Al crear o actualizar una orden, emitir al room `orders:board` del namespace del proyecto:
 ```python
@@ -56,7 +56,7 @@ await sio.emit(
 ```
 
 El frontend agents/admins hacen `room:join` a `orders:board` para recibir actualizaciones en vivo.
-Los clients NO tienen acceso a `orders:board` — solo ven sus propias órdenes via REST.
+Los clients NO tienen acceso a `orders:board`: solo ven sus propias órdenes via REST.
 
 ## 5. Queries
 
@@ -78,7 +78,7 @@ params = [project_id]
 if role == "client":
     base += " AND o.client_id = ?"
     params.append(user_id)
-# agent/admin ven todas — pueden filtrar con ?status=
+# agent/admin ven todas: pueden filtrar con ?status=
 
 # SIEMPRE doble filtro al buscar por id
 order = await db.fetchone(
@@ -89,7 +89,7 @@ order = await db.fetchone(
 
 ## 6. `details` JSON
 - Se almacena como TEXT en SQLite (JSON serializado)
-- El servidor no valida el schema de `details` — es responsabilidad del cliente
+- El servidor no valida el schema de `details`: es responsabilidad del cliente
 - Se deserializa al leer: `json.loads(row["details"] or "{}")`
 - Tamaño máximo: 50 KB (rechazar con `413` si excede)
 
@@ -102,7 +102,7 @@ order = await db.fetchone(
 - [ ] `agent_id` solo puede asignarse si el usuario tiene rol `agent` o `admin`
 - [ ] Doble filtro `id + project_id` en todas las queries individuales
 
-## 8. Desarrollo — Pasos
+## 8. Desarrollo: Pasos
 
 1. Implementar `app/api/v1/orders.py` con los 5 endpoints
 2. Función helper `validate_order_transition(current, new, role, user_id, order)`

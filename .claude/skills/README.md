@@ -1,4 +1,4 @@
-﻿# Skills Directory — Suportum Harness
+﻿# Skills Directory: Suportum Harness
 
 Este directorio contiene skills para Claude Code que potencian los agentes especializados.
 Las skills siguen el estándar abierto **[Agent Skills (agentskills.io)](https://agentskills.io)**

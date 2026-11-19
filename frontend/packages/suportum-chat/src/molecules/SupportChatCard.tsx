@@ -19,7 +19,7 @@ interface SupportChatCardProps {
 const MAX_STAGGER = 8
 
 // Tarjeta del historial de Soporte: asunto, fecha y estado. El color del borde
-// izquierdo sigue al estado (clase de modificador). La unica propiedad inline es
+// izquierdo sigue al estado (clase status-accent--<estado>, ver styles/atoms/status-accent.css). La unica propiedad inline es
 // --i (custom property para escalonar la animacion de entrada).
 export function SupportChatCard({ chat, onClick, index = 0 }: SupportChatCardProps) {
   const { t } = useI18n() // locale solo hacia falta para la fecha de creacion
@@ -29,7 +29,7 @@ export function SupportChatCard({ chat, onClick, index = 0 }: SupportChatCardPro
     <button
       type="button"
       onClick={onClick}
-      className={['support-card', `support-card--${chat.status}`].join(' ')}
+      className={['support-card', `status-accent--${chat.status}`].join(' ')}
       style={{ '--i': Math.min(index, MAX_STAGGER) } as CSSProperties}
     >
       <span className="support-card__body">

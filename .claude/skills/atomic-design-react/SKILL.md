@@ -6,7 +6,7 @@ description: >
   Usar siempre que se creen o modifiquen componentes React.
 ---
 
-# Atomic Design — React (Suportum)
+# Atomic Design: React (Suportum)
 
 ## Jerarquía de importaciones (REGLA ESTRICTA)
 
@@ -54,10 +54,10 @@ src/
     ThemeProvider.tsx
 ```
 
-## Átomo — Contrato mínimo
+## Átomo: Contrato mínimo
 
 ```tsx
-// atoms/Button.tsx — SIN estado global, SIN imports de levels superiores
+// atoms/Button.tsx: SIN estado global, SIN imports de levels superiores
 import { ButtonHTMLAttributes } from 'react'
 import { Loader2 } from 'lucide-react'
 

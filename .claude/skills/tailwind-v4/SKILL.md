@@ -6,7 +6,7 @@ description: >
   escriben estilos Tailwind, globals.css, o tokens del design system.
 ---
 
-# Tailwind CSS v4 — Dragon UI Patterns
+# Tailwind CSS v4: Dragon UI Patterns
 
 ## Estructura de globals.css
 
@@ -37,7 +37,7 @@ description: >
   --spacing-safe-bottom: env(safe-area-inset-bottom, 0px);
 }
 
-/* Temas — sobrescribir via clase en <html> */
+/* Temas: sobrescribir via clase en <html> */
 html.theme-light {
   --color-surface-0: #f5f5f7;
   --color-surface-1: #ffffff;
@@ -47,7 +47,7 @@ html.theme-light {
 }
 ```
 
-## Clases nativas — SIEMPRE sobre arbitrarias
+## Clases nativas: SIEMPRE sobre arbitrarias
 
 ```tsx
 // ✅ Correcto

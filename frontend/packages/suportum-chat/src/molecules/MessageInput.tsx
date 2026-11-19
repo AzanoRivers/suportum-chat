@@ -1,15 +1,19 @@
-import { useState, useRef, useEffect, useLayoutEffect, useMemo } from 'react'
+import { useState, useRef, useEffect, useLayoutEffect, useMemo, useId } from 'react'
 import { Paperclip, Send, X, Smile } from 'lucide-react'
 import { Spinner } from '../atoms/Spinner'
 import { useI18n } from '../i18n'
 import { EmojiPicker } from './EmojiPicker'
 import { CommandSuggestions, type SuggestionItem } from './CommandSuggestions'
-import {
-  commandArgParts, filterCommands, getArgQuery, getCommandQuery, isBareCommand, tokenizeCommandInput,
-  type ChatCommandDef,
-} from '../lib/chatCommands'
+import { AssigneeSuggestions, assigneeOptionId, type AssigneeItem } from './AssigneeSuggestions'
+import type { Assignee } from '../lib/assignees'
+import type { AssigneesStatus } from '../hooks/useAssignees'
+import { useComposerMachine } from '../hooks/useComposerMachine'
+import type { AssigneeEnv } from '../lib/machines/composerMachine'
+import { commandArgParts, type ChatCommandDef } from '../lib/chatCommands'
 
 interface MessageInputProps {
+  /** Clave del borrador: el texto escrito se conserva por sala (o por borrador de chat) mientras dure la sesion. */
+  roomId: string
   /** Devolver false (o una promesa que resuelva false) conserva el texto escrito. */
   onSend: (content: string) => void | boolean | Promise<void | boolean>
   /** Devolver false conserva la imagen pendiente y el texto escrito. */
@@ -18,34 +22,62 @@ interface MessageInputProps {
   disabled?: boolean
   /** Comandos "/" disponibles para quien escribe. Vacio: sin sugerencias ni comandos. */
   commands?: ChatCommandDef[]
+  /** Lista de asignables para /assign (solo admin en un chat de Soporte). Sin ella no hay lista de usuarios. */
+  assignee?: AssigneeSource
+}
+
+export interface AssigneeSource {
+  list: Assignee[]
+  status: AssigneesStatus
+  /** Agente que ya tiene el ticket (se marca en la lista). */
+  assignedId: string | null
+  /** Pide la lista si no hay una vigente: se llama al mostrar /assign. */
+  onRequest: () => void
+  onRetry: () => void
 }
 
 const NO_COMMANDS: ChatCommandDef[] = []
 
 const normalizeSearch = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
 
+const MAX_TEXTAREA_PX = 90
+
 const isMobile = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0
 
-export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands = NO_COMMANDS }: MessageInputProps) {
+export function MessageInput({ roomId, onSend, onSendImage, onTyping, disabled, commands = NO_COMMANDS, assignee }: MessageInputProps) {
   const { t } = useI18n()
   const focusedRef = useRef(false)
-  const [value, setValue] = useState('')
   const [pendingFile, setPendingFile] = useState<File | null>(null)
   const [previewUrl, setPreviewUrl] = useState<string | null>(null)
   const [isUploading, setIsUploading] = useState(false)
-  const [showEmoji, setShowEmoji] = useState(false)
   const [activeCommand, setActiveCommand] = useState(0)
-  const [suggestionsDismissed, setSuggestionsDismissed] = useState(false)
   const [search, setSearch] = useState('')
   const fileRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const mirrorRef = useRef<HTMLDivElement>(null)
+  const assignListId = useId()
 
-  useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = `${textareaRef.current.scrollHeight}px`
-    }
-  }, [])
+  // La maquina del compositor decide el modo del texto, el tooltip, los colores y cuando se bloquea el envio.
+  const assignEnv = useMemo<AssigneeEnv | null>(
+    () => (assignee ? { status: assignee.status, list: assignee.list } : null),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [assignee?.status, assignee?.list],
+  )
+  const composer = useComposerMachine(roomId, commands, assignEnv)
+  const { value, view } = composer
+  const showEmoji = composer.state.emojiOpen
+
+  // Ajusta el alto al texto que hay (sin animar). Se usa al montar y al cambiar de sala: un borrador multilinea
+  // restaurado abre con su alto, y uno vacio lo devuelve a una linea (si no, el campo quedaba alto).
+  const fitTextarea = () => {
+    const ta = textareaRef.current
+    if (!ta) return
+    ta.style.height = 'auto'
+    const content = ta.scrollHeight
+    ta.style.overflowY = content > MAX_TEXTAREA_PX ? 'auto' : 'hidden'
+    ta.style.height = `${Math.min(content, MAX_TEXTAREA_PX)}px`
+  }
+  useLayoutEffect(fitTextarea, [composer.state.roomId])
 
   // Cursor listo para escribir al abrir el chat, una sola vez. Se espera a que termine la
   // animacion de entrada (si no, el navegador desplaza el panel para mostrar el campo), no se
@@ -66,16 +98,11 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
     return () => clearTimeout(timer)
   }, [disabled])
 
-  // Sugerencias: primero el nombre ("/nombre", antes del primer espacio) y, si el comando tiene
-  // valores validos (p. ej. los estados de /changestatus), esos valores al escribir el argumento.
-  const suggestionsEnabled = commands.length > 0 && !pendingFile && !showEmoji
-  const commandQuery = suggestionsEnabled ? getCommandQuery(value) : null
-  const argContext = suggestionsEnabled ? getArgQuery(value) : null
-  const argCommand = argContext ? commands.find((c) => c.name === argContext.name && c.argChoices) : undefined
-
+  // Sugerencias: que tooltip se muestra (comandos, valores validos de /changestatus o asignables de /assign) lo
+  // decide la maquina; aqui solo se convierte en filas con sus textos.
   const { items: suggestions, title: suggestionsTitle } = useMemo(() => {
-    if (commandQuery !== null) {
-      const items: SuggestionItem[] = filterCommands(commands, commandQuery).map((c) => ({
+    if (view.tooltip === 'commands') {
+      const items: SuggestionItem[] = view.commandMatches.map((c) => ({
         key: c.name,
         name: `/${c.name}`,
         arg: commandArgParts(c, t).map((p) => p.text).join(' '),
@@ -85,29 +112,45 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
       }))
       return { items, title: t('chat.commandsTitle') }
     }
-    if (argContext && argCommand?.argChoices) {
-      const matches = argCommand.argChoices.filter((s) => s.startsWith(argContext.query))
-      // Con el valor ya completo no se sugiere nada: Enter envia el comando.
-      const exact = matches.length === 1 && matches[0] === argContext.query
-      const items: SuggestionItem[] = exact ? [] : matches.map((s) => ({
+    if (view.tooltip === 'choices' && view.choiceCommand) {
+      const commandName = view.choiceCommand.name
+      const items: SuggestionItem[] = view.choiceMatches.map((s) => ({
         key: s,
         name: s,
         description: t(`tickets.status.${s}`),
-        value: `/${argCommand.name} ${s}`,
+        value: `/${commandName} ${s}`,
       }))
       return { items, title: t('chat.statusesTitle') }
     }
     return { items: [] as SuggestionItem[], title: '' }
-  }, [commands, commandQuery, argContext, argCommand, t])
-  const showSuggestions = suggestions.length > 0 && !suggestionsDismissed
+  }, [view.tooltip, view.commandMatches, view.choiceCommand, view.choiceMatches, t])
 
-  // Colores del comando: solo si lo escrito es un comando conocido que esta persona puede ejecutar (`commands` ya viene
-  // filtrado por rol y sala) y el servidor lo trataria como tal. Con imagen adjunta no hay comandos. Fuera de eso el
-  // campo es el de siempre, sin capa de colores.
-  const commandTokens = useMemo(
-    () => (pendingFile ? null : tokenizeCommandInput(value, commands)),
-    [value, commands, pendingFile],
+  // /assign: al escribir el usuario la lista pasa a ser la de admins y agentes (en lugar de las sugerencias de comandos).
+  const showAssign = view.tooltip === 'assignees'
+  const assignReady = view.assignReady
+  const assignedId = assignee?.assignedId
+  const assignItems = useMemo<AssigneeItem[]>(
+    () => view.assignMatches.map((a) => ({
+      key: a.id,
+      name: a.username,
+      role: a.role,
+      assigned: a.id === assignedId,
+      value: `/assign ${a.username}`,
+    })),
+    [view.assignMatches, assignedId],
   )
+
+  // Al mostrar la lista de /assign se pide (o se reutiliza la vigente) la de asignables.
+  const requestAssignees = assignee?.onRequest
+  const assignRequest = view.assignRequest
+  useEffect(() => {
+    if (assignRequest) requestAssignees?.()
+  }, [assignRequest, requestAssignees])
+
+  // Colores del comando: solo si lo escrito es un comando conocido que esta persona puede ejecutar y el servidor lo
+  // trataria como tal (lo decide la maquina). Con imagen adjunta no hay comandos. Fuera de eso el campo es el de
+  // siempre, sin capa de colores.
+  const commandTokens = view.tokens
   const highlight = commandTokens !== null
 
   // La capa de colores se desplaza igual que el texto cuando el campo supera su alto maximo.
@@ -122,13 +165,14 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
     if (!needle) return suggestions
     return suggestions.filter((s) => normalizeSearch(`${s.name} ${s.arg ?? ''} ${s.description}`).includes(needle))
   }, [suggestions, search])
-  const activeIndex = Math.min(activeCommand, Math.max(visibleSuggestions.length - 1, 0))
+  // Lo navegable con teclado: las filas de /assign (solo con la lista lista) o las sugerencias de comandos.
+  const navItems: { value: string }[] = showAssign ? (assignReady ? assignItems : []) : visibleSuggestions
+  const activeIndex = Math.min(activeCommand, Math.max(navItems.length - 1, 0))
 
-  const selectSuggestion = (item: SuggestionItem) => {
-    setValue(item.value)
+  const selectSuggestion = (item: { value: string }) => {
+    composer.selectSuggestion(item.value)
     setSearch('')
     setActiveCommand(0)
-    setSuggestionsDismissed(false)
     textareaRef.current?.focus()
   }
 
@@ -145,13 +189,11 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
   }
 
   const handleSendText = async () => {
-    const trimmed = value.trim()
-    if (!trimmed || disabled) return
-    // Comando conocido sin texto: no hay nada que enviar, se deja escribir el resto.
-    if (isBareCommand(commands, trimmed)) return
-    const accepted = await onSend(trimmed)
+    // Sin texto, deshabilitado o un comando conocido sin texto (se deja escribir el resto): nada que enviar.
+    if (composer.sendBlock(!!disabled)) return
+    const accepted = await onSend(value.trim())
     if (accepted === false) return
-    setValue('')
+    composer.reportSend(true)
     collapseTextarea()
   }
 
@@ -163,8 +205,9 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
     setIsUploading(false)
     // El envio fallo (p. ej. no se pudo crear el chat): la imagen y el texto se conservan.
     if (accepted === false) return
-    setValue('')
+    composer.reportSend(true)
     setPendingFile(null)
+    composer.setHasFile(false)
     if (previewUrl) { URL.revokeObjectURL(previewUrl); setPreviewUrl(null) }
     collapseTextarea()
   }
@@ -175,7 +218,7 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
     e: React.KeyboardEvent<HTMLTextAreaElement | HTMLInputElement>,
     fromSearch: boolean,
   ): boolean => {
-    const count = visibleSuggestions.length
+    const count = navItems.length
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       if (count > 0) setActiveCommand((activeIndex + (e.key === 'ArrowDown' ? 1 : count - 1)) % count)
@@ -183,7 +226,7 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
     }
     if ((e.key === 'Enter' && !e.shiftKey) || e.key === 'Tab') {
       e.preventDefault()
-      if (count > 0) selectSuggestion(visibleSuggestions[activeIndex])
+      if (count > 0) selectSuggestion(navItems[activeIndex])
       return true
     }
     if (e.key === 'Escape') {
@@ -193,7 +236,7 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
         setSearch('')
         return true
       }
-      setSuggestionsDismissed(true)
+      composer.dismissTooltip()
       setSearch('')
       textareaRef.current?.focus()
       return true
@@ -202,7 +245,9 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
   }
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (showSuggestions && handleSuggestionKey(e, false)) return
+    // /assign sin filas (cargando, error, nadie coincide): solo Escape se consume, Enter envia el comando escrito.
+    const keysActive = showAssign ? (navItems.length > 0 || e.key === 'Escape') : view.tooltip !== 'none'
+    if (keysActive && handleSuggestionKey(e, false)) return
     if (e.key === 'Enter' && !e.shiftKey && !isMobile) {
       e.preventDefault()
       if (pendingFile) void handleSendImage()
@@ -211,19 +256,18 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
   }
 
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setValue(e.target.value)
+    composer.changeText(e.target.value)
     setSearch('')
     setActiveCommand(0)
-    setSuggestionsDismissed(false)
     onTyping()
     const ta = e.target
     const prev = ta.offsetHeight        // altura actual antes de medir
     ta.style.height = 'auto'           // medir contenido real
     const content = ta.scrollHeight
-    const target = Math.min(content, 90)
+    const target = Math.min(content, MAX_TEXTAREA_PX)
     ta.style.height = `${prev}px`      // restaurar altura previa
     void ta.offsetHeight               // forzar reflow (browser registra prev)
-    ta.style.overflowY = content > 90 ? 'auto' : 'hidden'
+    ta.style.overflowY = content > MAX_TEXTAREA_PX ? 'auto' : 'hidden'
     ta.style.height = `${target}px`    // animar de prev → target
   }
 
@@ -232,17 +276,19 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
     if (!file) return
     if (previewUrl) URL.revokeObjectURL(previewUrl)
     setPendingFile(file)
+    composer.setHasFile(true)
     setPreviewUrl(URL.createObjectURL(file))
     if (fileRef.current) fileRef.current.value = ''
   }
 
   const cancelFile = () => {
     setPendingFile(null)
+    composer.setHasFile(false)
     if (previewUrl) { URL.revokeObjectURL(previewUrl); setPreviewUrl(null) }
   }
 
   const handleEmojiSelect = (emoji: string) => {
-    setValue((prev) => prev + emoji)
+    composer.appendText(emoji)
     textareaRef.current?.focus()
   }
 
@@ -251,11 +297,23 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
       {showEmoji && (
         <EmojiPicker
           onSelect={handleEmojiSelect}
-          onClose={() => setShowEmoji(false)}
+          onClose={() => composer.setEmojiOpen(false)}
         />
       )}
 
-      {showSuggestions && (
+      {showAssign && assignee && (
+        <AssigneeSuggestions
+          items={assignItems}
+          status={assignee.status === 'idle' ? 'loading' : assignee.status}
+          activeIndex={activeIndex}
+          listId={assignListId}
+          onSelect={selectSuggestion}
+          onHover={setActiveCommand}
+          onRetry={assignee.onRetry}
+        />
+      )}
+
+      {(view.tooltip === 'commands' || view.tooltip === 'choices') && (
         <CommandSuggestions
           items={visibleSuggestions}
           title={suggestionsTitle}
@@ -304,7 +362,7 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
 
           <button
             type="button"
-            onClick={() => setShowEmoji((v) => !v)}
+            onClick={() => composer.setEmojiOpen(!showEmoji)}
             aria-label={t('accessibility.emojis')}
             disabled={disabled}
             className={['msg-input-btn', showEmoji ? 'msg-input-btn--active' : ''].filter(Boolean).join(' ')}
@@ -331,6 +389,10 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
             onScroll={syncMirrorScroll}
             disabled={disabled || isUploading}
             placeholder={t('chat.placeholder')}
+            aria-controls={showAssign && assignReady && assignItems.length > 0 ? assignListId : undefined}
+            aria-activedescendant={
+              showAssign && assignReady && assignItems.length > 0 ? assigneeOptionId(assignListId, activeIndex) : undefined
+            }
             className={`msg-textarea${highlight ? ' msg-textarea--highlight' : ''}`}
           />
           {commandTokens && (
@@ -356,7 +418,7 @@ export function MessageInput({ onSend, onSendImage, onTyping, disabled, commands
           type="button"
           onClick={() => { if (pendingFile) void handleSendImage(); else void handleSendText() }}
           aria-label={t('chat.send')}
-          disabled={disabled || isUploading || (!value.trim() && !pendingFile)}
+          disabled={composer.sendButtonDisabled(!!disabled || isUploading)}
           className="msg-send-btn"
         >
           <Send size={18} />

@@ -1,30 +1,15 @@
 import { create } from 'zustand'
 import { apiClient } from '../lib/api'
+import type { TicketStatus } from '../lib/ticketStatuses'
 
-// pending y open los asigna el servidor solos (sin/con respuesta del staff); el resto
-// los marca el staff. resolved, closed y refund son finales: el dueno ya no puede escribir
-// y el chat deja de contar entre sus chats activos.
-export type TicketStatus =
-  | 'pending'
-  | 'open'
-  | 'processing'
-  | 'priority'
-  | 'error'
-  | 'refund'
-  | 'resolved'
-  | 'closed'
-
-export const FINAL_TICKET_STATUSES: TicketStatus[] = ['resolved', 'closed', 'refund']
-
-export const STAFF_TICKET_STATUSES: TicketStatus[] = [
-  'open', 'processing', 'priority', 'error', 'refund', 'resolved', 'closed',
-]
-
-export const ALL_TICKET_STATUSES: TicketStatus[] = ['pending', ...STAFF_TICKET_STATUSES]
-
-export function isFinalStatus(status: TicketStatus): boolean {
-  return FINAL_TICKET_STATUSES.includes(status)
-}
+// Los estados viven en lib/ticketStatuses (puro, probable con node); se reexportan para no cambiar los imports existentes.
+export {
+  ALL_TICKET_STATUSES,
+  FINAL_TICKET_STATUSES,
+  STAFF_TICKET_STATUSES,
+  isFinalStatus,
+  type TicketStatus,
+} from '../lib/ticketStatuses'
 
 export interface Ticket {
   id: string

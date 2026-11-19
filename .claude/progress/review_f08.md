@@ -73,7 +73,7 @@ grep style={{ en *.tsx (todo el package)
   -> 3 hits: FadeTransition.tsx, ThemeCard.tsx, AppLauncher.tsx
      los 3 son CSS custom properties (--ft-duration, --tc-*, --app-color/--icon-delay)
      tipadas `as React.CSSProperties`, ninguno de f08. R4: OK.
-grep em dash (—) en *.tsx/*.ts/*.css (todo el package)
+grep em dash (, ) en *.tsx/*.ts/*.css (todo el package)
   -> 0 resultados. R1: OK.
 ```
 

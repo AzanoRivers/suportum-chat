@@ -5,11 +5,12 @@
 // backend (app/core/chat_commands.py). Los argumentos (`args`) no solo arman la ayuda: tambien dicen de
 // que color se pinta cada trozo al escribirlo (la convencion esta en lib/commandTokens.ts).
 
-import { STAFF_TICKET_STATUSES, type TicketStatus } from '../store/ticketStore'
-import type { CommandArg } from './commandTokens'
+import { STAFF_TICKET_STATUSES, type TicketStatus } from './ticketStatuses.ts'
+import type { CommandArg } from './commandTokens.ts'
+import { ASSIGN_COMMAND } from './assignees.ts'
 
-export type { ArgKind, CommandArg, CommandToken } from './commandTokens'
-export { tokenizeCommandInput } from './commandTokens'
+export type { ArgKind, CommandArg, CommandToken } from './commandTokens.ts'
+export { tokenizeCommandInput } from './commandTokens.ts'
 
 export interface ChatCommandDef {
   name: string
@@ -51,6 +52,7 @@ export const CHAT_COMMANDS: ChatCommandDef[] = [
     argChoices: STAFF_TICKET_STATUSES,
     supportOnly: true,
   },
+  ASSIGN_COMMAND,
   { name: 'ban', descriptionKey: 'chat.commandBanDesc', args: [ARG_USER, ARG_DAYS, ARG_REASON], adminOnly: true },
   { name: 'unban', descriptionKey: 'chat.commandUnbanDesc', args: [ARG_USER], adminOnly: true },
 ]
@@ -58,11 +60,6 @@ export const CHAT_COMMANDS: ChatCommandDef[] = [
 /** Ayuda de los argumentos como trozos con su tipo (para pintarla con los mismos colores que el campo). */
 export function commandArgParts(def: ChatCommandDef, t: (key: string) => string): { text: string; kind: CommandArg['kind'] }[] {
   return def.args.map((a) => ({ text: t(a.labelKey), kind: a.kind }))
-}
-
-export function getAvailableCommands(role: string | null, roomId?: string): ChatCommandDef[] {
-  const inSupportChat = roomId?.startsWith('ticket:') ?? false
-  return CHAT_COMMANDS.filter((c) => (!c.adminOnly || role === 'admin') && (!c.supportOnly || inSupportChat))
 }
 
 // "/nombre texto" mientras se teclea el argumento (aun una sola palabra), o null.

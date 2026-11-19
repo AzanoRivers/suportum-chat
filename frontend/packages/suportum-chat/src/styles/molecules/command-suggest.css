@@ -202,3 +202,53 @@
 @media (prefers-reduced-motion: reduce) {
   .command-suggest { animation: none; }
 }
+
+/* ── Lista de asignables de /assign ──────────────────────────────
+   Comparte las clases base de arriba (caja, cabecera, lista, fila). Aqui solo lo propio: fila de una linea con
+   objetivo tactil de 44 px, marca "Asignado" y los estados de carga, error y vacio. */
+.assignee-suggest__item {
+  grid-template-areas: 'main enter';
+  min-height: 44px;
+}
+.assignee-suggest__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+.assignee-suggest__tag {
+  margin-left: auto;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--color-accent-dim);
+  color: var(--color-accent);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.command-suggest__status {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 44px;
+  padding: 10px 12px;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+.command-suggest__status--error { color: var(--color-text-secondary); }
+.command-suggest__retry {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid color-mix(in srgb, var(--color-accent) 45%, transparent);
+  border-radius: 999px;
+  background: var(--color-accent-dim);
+  color: var(--color-accent);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}

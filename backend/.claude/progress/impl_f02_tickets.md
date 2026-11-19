@@ -1,12 +1,12 @@
-# Impl: f02_tickets — Tickets REST API
+# Impl: f02_tickets: Tickets REST API
 
 ## Estado: DONE
 
 ## Archivos Creados/Modificados
 
-- `app/api/v1/tickets.py` (CREADO) — router completo con los 5 endpoints
-- `app/api/v1/router.py` (MODIFICADO) — tickets router registrado en /tickets
-- `.env` (MODIFICADO) — BOM UTF-8 eliminado (issue pre-existente)
+- `app/api/v1/tickets.py` (CREADO): router completo con los 5 endpoints
+- `app/api/v1/router.py` (MODIFICADO): tickets router registrado en /tickets
+- `.env` (MODIFICADO): BOM UTF-8 eliminado (issue pre-existente)
 
 ## Endpoints Implementados
 

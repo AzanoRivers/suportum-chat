@@ -1,16 +1,16 @@
-# Review: f09 — Validación de API Key + Dominio (Frontend)
+# Review: f09: Validación de API Key + Dominio (Frontend)
 
 ## Veredicto: APPROVED
 
 ## Checkpoints Verificados
-- [x] `WidgetShell` llama a `verifyProject()` antes de decidir setup/login cuando hay `apiKey` — confirmado en `templates/WidgetShell.tsx` líneas 57-88, dentro del `useEffect` inicial.
-- [x] Estado `not_found`: `ProjectNotFoundPlaceholder` (ícono `PackageSearch`), sin botón de reset, sin auto-limpiar `localStorage` — confirmado, el branch `not_found` (línea 77-78) nunca llama `onProjectReset()`. Componente sin botón de acción.
-- [x] Estado `blocked`: `DomainBlockedPlaceholder` (ícono `ShieldAlert`), copy exacto "Houston, tenemos un problema... Los datos se ven raros." — confirmado en `i18n/es.ts` línea 288, con puntos suspensivos (`...`), no em dash.
-- [x] Error de red del propio `verify` no se confunde con `not_found`/`blocked` — usa `ErrorPlaceholder` genérico con `code="NETWORK_ERROR"` (branch `error`, línea 162-171).
-- [x] Caso sin `apiKey` sigue mostrando `SetupWizard` sin regresión — branch `if (!initialApiKey)` conserva exactamente `onProjectReset?.()` + `setShellStatus('setup')`, mismo comportamiento previo, solo reubicado dentro del `check()` async.
+- [x] `WidgetShell` llama a `verifyProject()` antes de decidir setup/login cuando hay `apiKey`: confirmado en `templates/WidgetShell.tsx` líneas 57-88, dentro del `useEffect` inicial.
+- [x] Estado `not_found`: `ProjectNotFoundPlaceholder` (ícono `PackageSearch`), sin botón de reset, sin auto-limpiar `localStorage`: confirmado, el branch `not_found` (línea 77-78) nunca llama `onProjectReset()`. Componente sin botón de acción.
+- [x] Estado `blocked`: `DomainBlockedPlaceholder` (ícono `ShieldAlert`), copy exacto "Houston, tenemos un problema... Los datos se ven raros.": confirmado en `i18n/es.ts` línea 288, con puntos suspensivos (`...`), no em dash.
+- [x] Error de red del propio `verify` no se confunde con `not_found`/`blocked`: usa `ErrorPlaceholder` genérico con `code="NETWORK_ERROR"` (branch `error`, línea 162-171).
+- [x] Caso sin `apiKey` sigue mostrando `SetupWizard` sin regresión: branch `if (!initialApiKey)` conserva exactamente `onProjectReset?.()` + `setShellStatus('setup')`, mismo comportamiento previo, solo reubicado dentro del `check()` async.
 - [x] Todas las strings nuevas en `en.ts` y `es.ts` (`projectNotFoundTitle/Body`, `domainMismatchTitle/Body`).
-- [x] R1: cero em dash — grep sobre `**/*.ts` y `**/*.tsx` en `src/` no arrojó resultados.
-- [x] R4: cero `style={{}}` nuevo — los 3 únicos hits en el paquete (`FadeTransition.tsx`, `ThemeCard.tsx`, `AppLauncher.tsx`) son preexistentes y usan solo CSS custom properties (`--ft-duration`, `--tc-bg`, etc.), nada agregado por f09.
+- [x] R1: cero em dash: grep sobre `**/*.ts` y `**/*.tsx` en `src/` no arrojó resultados.
+- [x] R4: cero `style={{}}` nuevo: los 3 únicos hits en el paquete (`FadeTransition.tsx`, `ThemeCard.tsx`, `AppLauncher.tsx`) son preexistentes y usan solo CSS custom properties (`--ft-duration`, `--tc-bg`, etc.), nada agregado por f09.
 - [x] `pnpm --filter suportum-chat typecheck` → OK, sin errores.
 - [x] `pnpm --filter suportum-chat build` → OK (tsup CJS/ESM + `tsc --emitDeclarationOnly` sin errores).
 - [x] Iconografía: solo Lucide React (`PackageSearch`, `ShieldAlert`), sin librerías nuevas.
@@ -22,11 +22,11 @@
 2. **Fetch directo sin `apiClient`, con precedente real**: confirmado que NO es una excepción inventada. Grep sobre el paquete muestra el mismo patrón (`fetch(\`${apiUrl}/...\`)` sin pasar por `request()`/`apiClient`) en `useProjectBrandingPublic.ts` (línea 22, endpoint público equivalente `/api/v1/setup/branding`), `LoginView.tsx`, `RegisterView.tsx`, `SetupWizard.tsx`, `useAutoRefreshOnMount.ts` y `useSessionVerifier.ts`. Todos son llamadas pre-sesión o que necesitan `apiUrl` explícito en vez del `getBaseUrl()` global de `apiClient`. Es consistente con el resto del proyecto.
 3. **Regla de negocio crítica (`not_found` no auto-resetea)**: confirmada leyendo el código línea por línea. El único lugar donde se llama `onProjectReset?.()` es el branch `if (!initialApiKey)` (línea 61-66). El branch `result.status === 'not_found'` (línea 77-78) solo hace `setShellStatus('not_found')`, sin tocar `onProjectReset`, `localStorage` ni ningún estado persistido. Correcto según sección 2 del spec.
 4. **`ProjectNotFoundPlaceholder`**: ícono `PackageSearch` confirmado, sin botón de acción/reset en el JSX (solo dos `<p>` con título y cuerpo).
-5. **`DomainBlockedPlaceholder`**: ícono `ShieldAlert` confirmado (distinto de `ShieldOff` que usa `ForbiddenPlaceholder` para 403 genérico, evitando confusión visual entre ambos significados). Copy exacto verificado carácter por carácter en `es.ts`: "Houston, tenemos un problema... Los datos se ven raros." — tres puntos literales, no em dash.
+5. **`DomainBlockedPlaceholder`**: ícono `ShieldAlert` confirmado (distinto de `ShieldOff` que usa `ForbiddenPlaceholder` para 403 genérico, evitando confusión visual entre ambos significados). Copy exacto verificado carácter por carácter en `es.ts`: "Houston, tenemos un problema... Los datos se ven raros.": tres puntos literales, no em dash.
 6. **6to valor `'error'` agregado a `ShellStatus`**: evaluado como interpretación razonable, no scope creep. La sección 6 del spec exige explícitamente un estado de error de conexión separado de `not_found`/`blocked`, y el criterio de aprobación #4 del propio spec lo confirma ("Error de red del propio verify no se confunde con not_found ni blocked"). La tabla de la sección 2 lista 5 estados pero no contradice la sección 6; es un vacío de la tabla, no una instrucción en conflicto. La solución implementada (branch dedicado reusando `ErrorPlaceholder` con `code="NETWORK_ERROR"`) es la única forma consistente de cumplir ambos requisitos sin dejar el widget en loading infinito ni reusar `not_found`/`blocked` incorrectamente.
 7. **`errors.NETWORK_ERROR` reusada, no inventada**: confirmado que ya existía antes de f09 (`en.ts`/`es.ts` línea 284, usada también en `LoginView.tsx` para el catch de red del login). El spec sección 7 permite explícitamente reusar si existe una key equivalente. Correcto no crear `CONNECTION_ERROR` duplicada.
 8. **Strings de sección 7**: `projectNotFoundTitle/Body` y `domainMismatchTitle/Body` presentes y con contenido equivalente al pedido en ambos idiomas.
-9. **R1 doble chequeo**: el copy "Houston..." usa `...` (tres puntos ASCII), no `—`. Grep de em dash en todo `src/**/*.{ts,tsx}` → 0 resultados.
+9. **R1 doble chequeo**: el copy "Houston..." usa `...` (tres puntos ASCII), no `, `. Grep de em dash en todo `src/**/*.{ts,tsx}` → 0 resultados.
 10. **R4**: sin `style={{}}` nuevo fuera de CSS custom properties.
 11. **No regresión sin `apiKey`**: confirmado, comportamiento idéntico al feature f01 original.
 
@@ -36,7 +36,7 @@
 
 ---
 
-## Review: f09, ronda 2 (light) — ajuste: copy Houston + auto-detect idioma navegador
+## Review: f09, ronda 2 (light): ajuste: copy Houston + auto-detect idioma navegador
 
 ## Veredicto: APPROVED
 
@@ -63,7 +63,7 @@
 
 ---
 
-## Review: f09, ronda 3 (light) — persistencia de locale en localStorage
+## Review: f09, ronda 3 (light): persistencia de locale en localStorage
 
 ## Veredicto: APPROVED
 
@@ -115,7 +115,7 @@
 - [x] `en.ts` linea 287 (`projectNotFoundBody`): confirmado, el conector es un punto (". No project is assigned...") en lugar del ":" anterior. Sin dos puntos en toda la linea.
 - [x] `es.ts` linea 287 (`projectNotFoundBody`): confirmado, el conector es un punto (". No hay ningun proyecto asignado...") en lugar del ":" anterior. Sin dos puntos en toda la linea.
 - [x] Resto de keys `errors.*` relevantes (`projectNotFoundTitle`, `domainMismatchTitle`, `domainMismatchBody`) en ambos archivos: sin ":" en ninguna, solo puntos suspensivos (`...`) en los titulos, que no cuentan como dos puntos. No hay hallazgo adicional que reportar sobre esta preferencia de estilo en estas cuatro keys.
-- [x] R1 (cero em dash): `Select-String -Pattern "—"` sobre `en.ts` y `es.ts` -> 0 resultados.
+- [x] R1 (cero em dash): `Select-String -Pattern ", "` sobre `en.ts` y `es.ts` -> 0 resultados.
 - [x] Alcance del cambio: `git diff` sobre ambos archivos muestra unicamente las 4 lineas de `errors.projectNotFoundTitle/Body` y `errors.domainMismatchTitle/Body` (agregadas como bloque en rondas previas aun no commiteadas); dentro de ese bloque, la unica diferencia funcional de esta ronda es el ":" -> "." en `projectNotFoundBody` de ambos idiomas, ningun otro archivo ni componente fue tocado.
 - [x] `pnpm --filter suportum-chat typecheck` -> OK, sin errores (`tsc --noEmit` limpio).
 
@@ -135,7 +135,7 @@
 - [x] `en.ts` lineas 287-289: `projectNotFoundBody1`, `projectNotFoundBody2`, `projectNotFoundBody3` presentes, cada una con una sola oracion, sin ":" (coherente con la preferencia de estilo aprobada en ronda 5).
 - [x] `es.ts` lineas 287-289: mismo split en espanol, 3 keys nuevas, una oracion cada una.
 - [x] `ProjectNotFoundPlaceholder.tsx`: confirmado por lectura directa, 3 elementos `<p className="text-sm">` separados (lineas 11-13) consumiendo `errors.projectNotFoundBody1`, `errors.projectNotFoundBody2` y `errors.projectNotFoundBody3` respectivamente, en el orden correcto. El titulo (`errors.projectNotFoundTitle`, linea 10) y el icono `PackageSearch` (linea 9) siguen intactos. Sin boton de accion/reset en el JSX, sin regresion respecto a rondas previas.
-- [x] R1: `Select-String -Pattern "—"` sobre los 3 archivos tocados (`en.ts`, `es.ts`, `ProjectNotFoundPlaceholder.tsx`) -> 0 resultados.
+- [x] R1: `Select-String -Pattern ", "` sobre los 3 archivos tocados (`en.ts`, `es.ts`, `ProjectNotFoundPlaceholder.tsx`) -> 0 resultados.
 - [x] R4: `Select-String -Pattern "style=\{\{"` sobre `ProjectNotFoundPlaceholder.tsx` -> 0 resultados, sin estilos inline nuevos.
 - [x] `pnpm --filter suportum-chat typecheck` -> OK, sin errores (`tsc --noEmit` limpio).
 - [x] `pnpm --filter suportum-chat build` -> OK (tsup ESM 209.96 KB / CJS 220.23 KB + `tsc --emitDeclarationOnly` sin errores).

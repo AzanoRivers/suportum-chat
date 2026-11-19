@@ -40,7 +40,7 @@ Reportas hallazgos con precision. El Orchestrer decide que hacer con ellos.
 Mismas 4 reglas no negociables del reviewer completo (R1 a R4), sin excepcion aunque
 sea una pasada rapida:
 
-- **R1.** Cero em dash ("—", U+2014) en los archivos que esta ronda toco.
+- **R1.** Cero em dash (", ", U+2014) en los archivos que esta ronda toco.
 - **R2.** Cero strings de UI hardcodeados en JSX nuevo o modificado, todo en `i18n/en.ts`/`es.ts`.
 - **R3.** Errores de backend nuevos o modificados en formato `{ "error": { "code": "..." } }`, sin `message`.
 - **R4.** Cero `style={{}}` con propiedades CSS directas en JSX nuevo o modificado, salvo CSS custom properties con prefijo `--`.
@@ -68,11 +68,11 @@ sea una pasada rapida:
    cero) para las reglas no negociables de arriba:
 ```powershell
 # Backend, solo los archivos tocados esta ronda
-Select-String -Path "<archivo1>","<archivo2>" -Pattern "—"
+Select-String -Path "<archivo1>","<archivo2>" -Pattern ", "
 
 # Frontend, solo los archivos tocados esta ronda
 Select-String -Path "<archivo1>","<archivo2>" -Pattern "style=\{\{"
-Select-String -Path "<archivo1>","<archivo2>" -Pattern "—"
+Select-String -Path "<archivo1>","<archivo2>" -Pattern ", "
 ```
 6. Escribir el reporte en `.claude/progress/review_<feature_id>.md` (si ya existe un
    reporte de una ronda anterior para ese id, agregar una seccion nueva claramente

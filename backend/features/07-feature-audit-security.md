@@ -1,10 +1,10 @@
-# 07 — Auditoría de Seguridad Backend
+# 07: Auditoría de Seguridad Backend
 
 ## 1. Objetivo
 Revisión exhaustiva de seguridad de todo el backend antes de ir a producción:
 aislamiento multi-tenant, IDOR, inyección SQL, CORS, errores, rate limiting, headers.
 
-## 2. Vectores de Ataque — Checklist Completo
+## 2. Vectores de Ataque: Checklist Completo
 
 ### 2.1 Aislamiento Multi-Tenant
 - [ ] Buscar `WHERE id = ?` sin `AND project_id = ?` → bug IDOR garantizado
@@ -23,7 +23,7 @@ aislamiento multi-tenant, IDOR, inyección SQL, CORS, errores, rate limiting, he
 - [ ] Refresh token: cookie `HttpOnly; Secure; SameSite=none; path=/api/v1/auth/refresh`
 - [ ] `decode_token()` verifica firma y expiración en cada request
 - [ ] Socket.IO `on_connect` verifica `jwt.project_id == namespace_project_id`
-- [ ] `SECRET_KEY` sin valor por defecto en código — falla si no está en `.env`
+- [ ] `SECRET_KEY` sin valor por defecto en código: falla si no está en `.env`
 
 ### 2.4 CORS
 - [ ] `DynamicCORSMiddleware` retorna el `Origin` recibido (no `*`) con `Allow-Credentials: true`
@@ -102,16 +102,16 @@ curl -H "Authorization: Bearer <token_proyecto_A>" \
 - [ ] Queries de listado tienen índices: `idx_messages_project_room`, `idx_tickets_project`, etc.
 - [ ] La migración inicial crea todos los índices
 - [ ] No hay N+1 queries: usar JOINs donde sea necesario (ej: messages con username del sender)
-- [ ] `compress_to_webp` corre en `asyncio.to_thread()` — no bloquea el event loop
+- [ ] `compress_to_webp` corre en `asyncio.to_thread()`: no bloquea el event loop
 
 ## 5. Logging
 
-- [ ] Formato: `%(asctime)s [%(levelname)s] %(name)s — %(message)s`
+- [ ] Formato: `%(asctime)s [%(levelname)s] %(name)s: %(message)s`
 - [ ] `logger.exception()` en todos los 5xx con traceback completo
 - [ ] `logger.warning()` en 4xx
 - [ ] NUNCA loguear: password, token JWT, email, contenido de mensajes
 
-## 6. Desarrollo — Pasos
+## 6. Desarrollo: Pasos
 
 1. Ejecutar greps de seguridad listados en sección 3
 2. Para cada finding: corregir y volver a correr el grep

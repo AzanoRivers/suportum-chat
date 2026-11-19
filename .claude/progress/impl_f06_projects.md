@@ -1,4 +1,4 @@
-# Reporte de Implementacion — f06 Project API
+# Reporte de Implementacion: f06 Project API
 
 **Fecha:** 2026-06-08
 **Feature:** backend/features/06-feature-project-api.md
@@ -42,14 +42,14 @@ Sin errores de importacion.
 
 - **R_PY39:** Todos los tipos usan `Optional[X]` y `Dict[str, Any]` de `typing`. Sin `X | Y` ni `dict[str, Any]`.
 - **R1:** Sin guion medio largo en ningun texto ni comentario.
-- **R2:** Errores HTTP usan `error_response(code, status)` de `app.core.errors` — formato `{"error": {"code": "..."}}`. Sin campo `message`.
+- **R2:** Errores HTTP usan `error_response(code, status)` de `app.core.errors`: formato `{"error": {"code": "..."}}`. Sin campo `message`.
 - **R3:** Todos los valores SQL usan `?`. Los nombres de columna en SET clause son strings literales del codigo del servidor.
 - **R4:** Todas las queries incluyen filtro por `project_id` extraido del JWT via `require_admin`.
 - **R5:** `require_admin` importado directamente de `app.core.guards`, no redeclarado.
 
 ---
 
-## Criterios de DONE — Estado
+## Criterios de DONE: Estado
 
 - [x] `python -c "from app.main import socket_app; print('OK')"` sin errores
 - [x] `GET /projects/me` retorna todos los campos incluyendo `api_key`

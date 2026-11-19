@@ -1,4 +1,10 @@
+import html
+from typing import List
+
 from fastapi.responses import HTMLResponse
+
+from app.core.chat_commands import catalog as command_catalog
+from app.core.machines.ticket_machine import TICKET_MACHINE
 
 _GUIDE_HTML = """<!DOCTYPE html>
 <html lang="en">
@@ -389,12 +395,29 @@ _GUIDE_HTML = """<!DOCTYPE html>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/tickets/assignees</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Who a ticket can be assigned to with <code>/assign</code>: <code>{ assignees: [{ id, username, role }] }</code>. Active admins and agents of the project, without agents that have an active ban, admins first and then by name. Other roles get <code>FORBIDDEN</code> (403).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
           <span class="method patch">PATCH</span>
           <span class="path">/api/v1/tickets/{ticket_id}</span>
           <span class="auth-badge admin">agent | admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Update ticket status, priority, or agent assignment. Status machine: <code>open</code> &rarr; <code>in_progress</code> &rarr; <code>resolved</code> &rarr; <code>closed</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Staff changes the ticket status (any status except <code>pending</code>) and/or assigns an agent (<code>agent_id</code>; an agent can only assign themselves). Assigning applies the same rules as <code>/assign</code>: the target must be an active admin or agent, not banned, not the ticket owner, the ticket must not be final and the target must not already be the assigned agent. With <code>status</code> and <code>agent_id</code> together both are validated before anything is written. The rules and their error order come from the ticket state machine described below. Errors, first failure wins: <code>FORBIDDEN</code> (403), <code>NOT_FOUND</code> (404), <code>VALIDATION_ERROR</code> (400), <code>USER_NOT_FOUND</code> (404), <code>TARGET_BANNED</code> (403), <code>IS_TICKET_OWNER</code> (409), <code>TICKET_FINAL</code> (409), <code>ALREADY_ASSIGNED</code> (409).</p>
       </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/tickets/{ticket_id}/agent</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Unassign a ticket (<code>agent_id</code> becomes null). Admins can unassign anyone, an agent only their own tickets. Returns <code>{ ticket }</code>, emits <code>ticket:updated</code> once, does not change the status or add messages. Errors, first failure wins: <code>FORBIDDEN</code> (403, client), <code>NOT_FOUND</code> (404, missing or not visible to the agent), <code>NOT_ASSIGNED</code> (409), <code>FORBIDDEN</code> (403, an agent and it is assigned to someone else), <code>TICKET_FINAL</code> (409). <code>PATCH</code> cannot unassign.</p>
+      </div>
+      __GUIDE_MACHINES_EN__
     </section>
 
     <section id="en-orders">
@@ -572,7 +595,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>message:history</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>Last 50 messages after <code>room:join</code>. <code>has_more</code>: older messages exist</td></tr>
           <tr><td><code>message:history_more</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>Page of older messages requested with <code>message:load_more</code></td></tr>
           <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Sent to the recipient's personal room when someone else writes in a direct, Support or General chat they may not have open. No content</td></tr>
-          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Reply to an action command such as <code>/changestatus</code>, <code>/ban</code> or <code>/unban</code> (admin only). Sent only to the sender</td></tr>
+          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Reply to an action command such as <code>/changestatus</code>, <code>/ban</code>, <code>/unban</code> or <code>/assign</code> (admin only). Sent only to the sender. <code>/assign &lt;user&gt;</code> works only inside a Support chat and answers <code>{ command: "assign", ok: true, user, role }</code> (and emits <code>ticket:updated</code>) or <code>ok: false</code> with a <code>code</code> (see the error codes)</td></tr>
           <tr><td><code>user:ban</code></td><td><code>{ banned, until }</code></td><td>Sent to a user's personal room when an admin bans or unbans them with <code>/ban</code> or <code>/unban</code>, and as the reply to <code>ban:state</code>. <code>until</code> is an ISO date, or <code>null</code> for a permanent ban. A banned user cannot send messages in any chat (<code>USER_BANNED</code>) but can still read</td></tr>
           <tr><td><code>message:new</code></td><td><code>{ id, room_id, user_id, username, role, content, content_type, created_at }</code></td><td>New message broadcast to the room</td></tr>
           <tr><td><code>message:deleted</code></td><td><code>{ message_id, room_id }</code></td><td>Message removed by admin</td></tr>
@@ -613,6 +636,18 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>USER_BANNED</code></td><td>403</td><td>The user was banned by an admin and cannot send messages, upload images or create Support chats</td></tr>
           <tr><td><code>REASON_REQUIRED</code></td><td>400</td><td>A ban needs a reason (<code>/ban</code> and <code>POST /users/{id}/ban</code>)</td></tr>
           <tr><td><code>REASON_TOO_LONG</code></td><td>400</td><td>The ban reason is longer than 200 characters</td></tr>
+          <tr><td><code>NOT_A_SUPPORT_CHAT</code></td><td>-</td><td>Command result: <code>/assign</code> and <code>/changestatus</code> only work inside a Support chat</td></tr>
+          <tr><td><code>TICKET_NOT_FOUND</code></td><td>-</td><td>Command result: the ticket does not exist in the project</td></tr>
+          <tr><td><code>INVALID_ARGS</code></td><td>-</td><td>Command result: wrong arguments. <code>/assign</code> takes exactly one word (username or email)</td></tr>
+          <tr><td><code>USER_NOT_FOUND</code> / <code>AMBIGUOUS_USER</code></td><td>-</td><td>Command result: nobody matches, or several accounts match the name</td></tr>
+          <tr><td><code>NOT_STAFF</code></td><td>-</td><td><code>/assign</code>: the target is a client, only admins and agents can be assigned</td></tr>
+          <tr><td><code>USER_INACTIVE</code></td><td>-</td><td><code>/assign</code>: the target account is deactivated</td></tr>
+          <tr><td><code>TARGET_BANNED</code></td><td>-</td><td><code>/assign</code>: the target is an agent with an active ban</td></tr>
+          <tr><td><code>IS_TICKET_OWNER</code></td><td>-</td><td><code>/assign</code>: a ticket cannot be assigned to the person who opened it</td></tr>
+          <tr><td><code>TICKET_FINAL</code></td><td>-</td><td><code>/assign</code>: the ticket is resolved, closed or refunded. Change its status first with <code>/changestatus</code></td></tr>
+          <tr><td><code>ALREADY_ASSIGNED</code></td><td>-</td><td><code>/assign</code>: the target is already the assigned agent. Nothing changes</td></tr>
+          <tr><td><code>NOT_ASSIGNED</code></td><td>409</td><td><code>DELETE /tickets/{id}/agent</code>: the ticket has nobody assigned</td></tr>
+          <tr><td><code>TICKET_CHANGED</code></td><td>409</td><td><code>DELETE /tickets/{id}/agent</code>: the assigned agent changed while unassigning. Nothing changes, retry</td></tr>
           <tr><td><code>INTERNAL_ERROR</code></td><td>500</td><td>Unhandled server error</td></tr>
         </tbody>
       </table></div>
@@ -798,12 +833,29 @@ _GUIDE_HTML = """<!DOCTYPE html>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/tickets/assignees</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">A qui&eacute;n se puede asignar un ticket con <code>/assign</code>: <code>{ assignees: [{ id, username, role }] }</code>. Admins y agentes activos del proyecto, sin agentes con bloqueo vigente, admins primero y luego por nombre. Otros roles reciben <code>FORBIDDEN</code> (403).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
           <span class="method patch">PATCH</span>
           <span class="path">/api/v1/tickets/{ticket_id}</span>
           <span class="auth-badge admin">agent | admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Actualiza estado, prioridad o agente asignado. M&aacute;quina de estados: <code>open</code> &rarr; <code>in_progress</code> &rarr; <code>resolved</code> &rarr; <code>closed</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">El staff cambia el estado del ticket (cualquiera salvo <code>pending</code>) y/o asigna un agente (<code>agent_id</code>; un agente solo puede asignarse a s&iacute; mismo). Asignar aplica las mismas reglas que <code>/assign</code>: el destino debe ser admin o agente activo, sin bloqueo, no puede ser el due&ntilde;o del ticket, el ticket no puede estar en estado final y el destino no puede ser ya el agente asignado. Con <code>status</code> y <code>agent_id</code> juntos se validan ambos antes de escribir. Errores, gana el primer fallo: <code>FORBIDDEN</code> (403), <code>NOT_FOUND</code> (404), <code>VALIDATION_ERROR</code> (400), <code>USER_NOT_FOUND</code> (404), <code>TARGET_BANNED</code> (403), <code>IS_TICKET_OWNER</code> (409), <code>TICKET_FINAL</code> (409), <code>ALREADY_ASSIGNED</code> (409).</p>
       </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/tickets/{ticket_id}/agent</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Desasigna un ticket (<code>agent_id</code> queda en null). Un admin desasigna a cualquiera, un agente solo sus propios tickets. Retorna <code>{ ticket }</code>, emite <code>ticket:updated</code> una vez, no cambia el estado ni agrega mensajes. Errores, gana el primer fallo: <code>FORBIDDEN</code> (403, cliente), <code>NOT_FOUND</code> (404, no existe o el agente no lo ve), <code>NOT_ASSIGNED</code> (409), <code>FORBIDDEN</code> (403, es agente y est&aacute; asignado a otra persona), <code>TICKET_FINAL</code> (409). <code>PATCH</code> no puede desasignar.</p>
+      </div>
+      __GUIDE_MACHINES_ES__
     </section>
 
     <section id="es-orders">
@@ -981,7 +1033,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>message:history</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>&Uacute;ltimos 50 mensajes al hacer <code>room:join</code>. <code>has_more</code>: hay mensajes m&aacute;s viejos</td></tr>
           <tr><td><code>message:history_more</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>P&aacute;gina de mensajes m&aacute;s viejos pedida con <code>message:load_more</code></td></tr>
           <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Se env&iacute;a a la sala personal del destinatario cuando otra persona escribe en un chat directo, de Soporte o General que quiz&aacute; no tiene abierto. Sin contenido</td></tr>
-          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Respuesta a un comando de acci&oacute;n como <code>/changestatus</code>, <code>/ban</code> o <code>/unban</code> (solo admin). Se env&iacute;a solo a quien lo ejecut&oacute;</td></tr>
+          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Respuesta a un comando de acci&oacute;n como <code>/changestatus</code>, <code>/ban</code>, <code>/unban</code> o <code>/assign</code> (solo admin). Se env&iacute;a solo a quien lo ejecut&oacute;. <code>/assign &lt;usuario&gt;</code> solo funciona dentro de un chat de Soporte y responde <code>{ command: "assign", ok: true, user, role }</code> (y emite <code>ticket:updated</code>) u <code>ok: false</code> con un <code>code</code> (ver los c&oacute;digos de error)</td></tr>
           <tr><td><code>user:ban</code></td><td><code>{ banned, until }</code></td><td>Se env&iacute;a a la sala personal del usuario cuando un admin lo bloquea o desbloquea con <code>/ban</code> o <code>/unban</code>, y como respuesta a <code>ban:state</code>. <code>until</code> es una fecha ISO, o <code>null</code> si el bloqueo es permanente. Un usuario bloqueado no puede enviar mensajes en ning&uacute;n chat (<code>USER_BANNED</code>) pero s&iacute; leer</td></tr>
           <tr><td><code>message:new</code></td><td><code>{ id, room_id, user_id, username, role, content, content_type, created_at }</code></td><td>Nuevo mensaje broadcast a la sala</td></tr>
           <tr><td><code>message:deleted</code></td><td><code>{ message_id, room_id }</code></td><td>Mensaje eliminado por admin</td></tr>
@@ -1022,6 +1074,18 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>USER_BANNED</code></td><td>403</td><td>Un admin bloque&oacute; al usuario: no puede enviar mensajes, subir im&aacute;genes ni crear chats de Soporte</td></tr>
           <tr><td><code>REASON_REQUIRED</code></td><td>400</td><td>Un bloqueo necesita un motivo (<code>/ban</code> y <code>POST /users/{id}/ban</code>)</td></tr>
           <tr><td><code>REASON_TOO_LONG</code></td><td>400</td><td>El motivo del bloqueo supera los 200 caracteres</td></tr>
+          <tr><td><code>NOT_A_SUPPORT_CHAT</code></td><td>-</td><td>Resultado de comando: <code>/assign</code> y <code>/changestatus</code> solo funcionan dentro de un chat de Soporte</td></tr>
+          <tr><td><code>TICKET_NOT_FOUND</code></td><td>-</td><td>Resultado de comando: el ticket no existe en el proyecto</td></tr>
+          <tr><td><code>INVALID_ARGS</code></td><td>-</td><td>Resultado de comando: argumentos incorrectos. <code>/assign</code> recibe exactamente una palabra (usuario o correo)</td></tr>
+          <tr><td><code>USER_NOT_FOUND</code> / <code>AMBIGUOUS_USER</code></td><td>-</td><td>Resultado de comando: nadie coincide, o varias cuentas coinciden con el nombre</td></tr>
+          <tr><td><code>NOT_STAFF</code></td><td>-</td><td><code>/assign</code>: el destino es cliente, solo se asigna a admins y agentes</td></tr>
+          <tr><td><code>USER_INACTIVE</code></td><td>-</td><td><code>/assign</code>: la cuenta destino est&aacute; desactivada</td></tr>
+          <tr><td><code>TARGET_BANNED</code></td><td>-</td><td><code>/assign</code>: el destino es un agente con bloqueo vigente</td></tr>
+          <tr><td><code>IS_TICKET_OWNER</code></td><td>-</td><td><code>/assign</code>: un ticket no se asigna a quien lo abri&oacute;</td></tr>
+          <tr><td><code>TICKET_FINAL</code></td><td>-</td><td><code>/assign</code>: el ticket est&aacute; resuelto, cerrado o reembolsado. Primero cambia el estado con <code>/changestatus</code></td></tr>
+          <tr><td><code>ALREADY_ASSIGNED</code></td><td>-</td><td><code>/assign</code>: el destino ya es el agente asignado. No cambia nada</td></tr>
+          <tr><td><code>NOT_ASSIGNED</code></td><td>409</td><td><code>DELETE /tickets/{id}/agent</code>: el ticket no tiene a nadie asignado</td></tr>
+          <tr><td><code>TICKET_CHANGED</code></td><td>409</td><td><code>DELETE /tickets/{id}/agent</code>: el agente asignado cambio mientras se desasignaba. No cambia nada, reintentar</td></tr>
           <tr><td><code>INTERNAL_ERROR</code></td><td>500</td><td>Error de servidor no controlado</td></tr>
         </tbody>
       </table></div>
@@ -1045,5 +1109,69 @@ _GUIDE_HTML = """<!DOCTYPE html>
 </html>"""
 
 
+_TEXT = {
+    "en": {
+        "states_title": "Ticket state machine",
+        "states_intro": "The lifecycle, transitions and permissions of a ticket live in one pure state machine "
+                        "(<code>app/core/machines/ticket_machine.py</code>) shared by the REST API and the sockets.",
+        "all": "States", "final": "Final states (the owner cannot write, no assign or unassign)",
+        "settable": "Statuses staff can set, in order", "auto": "Automatic",
+        "auto_text": "<code>pending</code> on creation, and <code>pending</code> becomes <code>open</code> with the first staff reply",
+        "cmd_title": "Chat commands",
+        "cmd_intro": "Commands are resolved on the server, only for admins. Each one runs through a command state machine "
+                     "(received, resolved or literal, authorized, validated, executed or rejected) and its validation steps "
+                     "run in the listed order: the first failing step decides the error code.",
+        "cols": ("Command", "Arguments", "Where", "Validation steps, in order"),
+        "any": "any chat", "ticket": "Support chat only",
+    },
+    "es": {
+        "states_title": "M&aacute;quina de estados del ticket",
+        "states_intro": "El ciclo de vida, las transiciones y los permisos de un ticket viven en una sola m&aacute;quina de estados pura "
+                        "(<code>app/core/machines/ticket_machine.py</code>) compartida por la API REST y los sockets.",
+        "all": "Estados", "final": "Estados finales (el due&ntilde;o no escribe, no se asigna ni desasigna)",
+        "settable": "Estados que el staff puede fijar, en orden", "auto": "Autom&aacute;ticos",
+        "auto_text": "<code>pending</code> al crear, y <code>pending</code> pasa a <code>open</code> con la primera respuesta del staff",
+        "cmd_title": "Comandos de chat",
+        "cmd_intro": "Los comandos los resuelve el servidor, solo para admins. Cada uno recorre una m&aacute;quina de estados de comandos "
+                     "(received, resolved o literal, authorized, validated, executed o rejected) y sus pasos de validaci&oacute;n "
+                     "corren en el orden indicado: el primer paso que falla decide el c&oacute;digo de error.",
+        "cols": ("Comando", "Argumentos", "D&oacute;nde", "Pasos de validaci&oacute;n, en orden"),
+        "any": "cualquier chat", "ticket": "solo chat de Soporte",
+    },
+}
+
+
+def _codes(items: List[str]) -> str:
+    return ", ".join("<code>%s</code>" % i for i in items)
+
+
+def render_machines(lang: str) -> str:
+    """HTML de la maquina del ticket y del catalogo de comandos, generado desde las propias definiciones."""
+    t = _TEXT[lang]
+    meta = TICKET_MACHINE.meta
+    rows = "".join(
+        "<tr><td><code>/%s</code></td><td><code>%s</code></td><td>%s</td><td>%s</td></tr>" % (
+            c["name"], html.escape(c["usage"]) or "-", t["ticket"] if c["room"] == "ticket" else t["any"],
+            _codes(c["steps"]),
+        )
+        for c in command_catalog()
+    )
+    head = "".join("<th>%s</th>" % col for col in t["cols"])
+    return (
+        "<h3>%s</h3><p>%s</p><ul>"
+        "<li>%s: %s</li><li>%s: %s</li><li>%s: %s</li><li>%s: %s</li></ul>"
+        "<h3>%s</h3><p>%s</p>"
+        "<div class=\"table-wrap\"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>"
+    ) % (
+        t["states_title"], t["states_intro"],
+        t["all"], _codes(meta["statuses"]), t["final"], _codes(meta["final"]),
+        t["settable"], _codes(meta["settable"]), t["auto"], t["auto_text"],
+        t["cmd_title"], t["cmd_intro"], head, rows,
+    )
+
+
 def get_guide() -> HTMLResponse:
-    return HTMLResponse(content=_GUIDE_HTML)
+    content = _GUIDE_HTML.replace("__GUIDE_MACHINES_EN__", render_machines("en")).replace(
+        "__GUIDE_MACHINES_ES__", render_machines("es")
+    )
+    return HTMLResponse(content=content)

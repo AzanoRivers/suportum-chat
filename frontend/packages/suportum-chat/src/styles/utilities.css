@@ -73,17 +73,15 @@
 }
 
 .rainbow-brand {
-  background: linear-gradient(
-    90deg,
-    #6366f1, #22d3ee, #a855f7,
-    #22c55e, #eab308, #f97316,
-    #ec4899, #6366f1
-  );
+  background: var(--rainbow-gradient);
   background-size: 200% auto;
   -webkit-background-clip: text;
   background-clip: text;
   -webkit-text-fill-color: transparent;
   animation: suportum-rainbow 8s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rainbow-brand { animation: none; background-position: 0% center; }
 }
 
 /* Scroll snap */

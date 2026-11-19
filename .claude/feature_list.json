@@ -216,6 +216,87 @@
       "completed": "2026-11-17",
       "depends_on": ["f10", "f11", "b12"],
       "notes": "Socket con token vigente, sonido y (Nuevo) con punto con el widget minimizado, puntos de no leidos (icono de Soporte y tarjetas) con notificationStore y atomo NotifyDot, cursor automatico, comandos con ayuda y buscador, Ultimo mensaje en tarjetas, colores de estado (Prioritario magenta, Cerrado rosa), StatusMarker, revision de aislamiento de estilos (0 selectores fuera de .suportum-root). Ampliado el 2026-11-17: efecto glitch VHS reutilizable (glitch.css, GlitchText, useGlitch) en FeedbackBanner y ojito de PasswordField; espacio reservado de errores en login y registro; chip flotante del dia (dias en hora local), flecha de volver al ultimo mensaje con contador; aviso del chat general; /ban y /unban con aviso de bloqueo en vivo, lista, historial y formulario con motivo en Usuarios; boton de reintentar ante NETWORK_ERROR con 3 intentos en 3 s y loader; colores de los argumentos de comandos en el campo de texto. Pendiente de Reviewer completo y prueba manual."
+    },
+    {
+      "id": "f13",
+      "name": "App Tickets: tarjetas en grilla, filtros plegables y orden (frontend)",
+      "file": "frontend/features/13-feature-tickets-cards-grid.md",
+      "status": "implemented",
+      "completed": "2026-11-18",
+      "depends_on": ["f03", "f11", "f12"],
+      "notes": "Lista de tickets del staff como grilla de tarjetas con el color del estado, barra de filtros plegable con Collapse, pildoras por estado y orden por creacion o ultima actividad (recientes o antiguos). Solo frontend. Estado de filtros en ticketViewStore. Reviewer completo rechazo por cascada CSS de --card-accent (corregido) y reviewer-light aprobo. Pendiente de prueba visual manual (ambos temas, anchos del widget, iPhone)."
+    },
+    {
+      "id": "b14",
+      "name": "Comando /assign para asignar un ticket (backend)",
+      "file": "backend/features/14-feature-ticket-assign-command.md",
+      "status": "implemented",
+      "completed": "2026-11-18",
+      "depends_on": ["b11", "b12"],
+      "notes": "Comando de accion solo admin y solo en tickets, con validaciones anti ambiguedad y GET /tickets/assignees. Reviewer completo aprobado (196 pruebas de backend)."
+    },
+    {
+      "id": "f14",
+      "name": "Comando /assign para asignar un ticket (frontend)",
+      "file": "frontend/features/14-feature-ticket-assign-command.md",
+      "status": "implemented",
+      "completed": "2026-11-18",
+      "depends_on": ["f11", "f12", "b14"],
+      "notes": "Tooltip de comandos con la lista de admins y agentes asignables al escribir /assign, solo en tickets. Reviewer completo rechazo por textos con {user} vacio (corregido) y reviewer-light aprobo. Pendiente de prueba visual manual."
+    },
+    {
+      "id": "b15",
+      "name": "Maquinas de estados reutilizables: tickets y comandos (backend)",
+      "file": "backend/features/15-feature-state-machines.md",
+      "status": "implemented",
+      "completed": "2026-11-18",
+      "depends_on": ["b11", "b12", "b14"],
+      "notes": "Motor generico puro, maquina del ciclo de vida del ticket y maquina del recorrido de comandos con pasos de validacion declarados, contrato JSON compartido con el frontend. Refactor sin cambio de comportamiento externo. Reviewer completo rechazo por un em dash en un test (corregido). 2675 pruebas de backend. PATCH con agent_id conserva su politica mas laxa (alinearlo con /assign queda como feature aparte)."
+    },
+    {
+      "id": "f15",
+      "name": "Maquinas de estados reutilizables: tickets, comandos y compositor (frontend)",
+      "file": "frontend/features/15-feature-state-machines.md",
+      "status": "implemented",
+      "completed": "2026-11-18",
+      "depends_on": ["f11", "f12", "f13", "f14", "b15"],
+      "notes": "Motor TS puro, maquina del ticket generada del contrato, maquina del compositor (modos de tooltip y envio) y TicketActions consistente con las transiciones permitidas. Reviewer completo aprobado (227 pruebas de frontend). Pendiente de prueba manual de tooltips de comandos y de /assign y de TicketActions en cada estado."
+    },
+    {
+      "id": "b16",
+      "name": "Desasignar un ticket (backend)",
+      "file": "backend/features/16-feature-ticket-unassign.md",
+      "status": "implemented",
+      "completed": "2026-11-18",
+      "depends_on": ["b11", "b14"],
+      "notes": "DELETE /tickets/{id}/agent: admin desasigna a cualquiera, un agente solo su propio ticket. Mas dos pruebas pendientes de b14. Reviewer completo aprobado (215 pruebas de backend)."
+    },
+    {
+      "id": "b17",
+      "name": "Alinear PATCH /tickets/{id} agent_id con las reglas de /assign (backend)",
+      "file": "backend/features/17-feature-patch-assign-alignment.md",
+      "status": "implemented",
+      "completed": "2026-11-18",
+      "depends_on": ["b14", "b15", "b16"],
+      "notes": "El evento staff_assign aplica TARGET_BANNED, IS_TICKET_OWNER, TICKET_FINAL y ALREADY_ASSIGNED tras sus reglas previas. Sin escritura parcial con status y agent_id juntos. Contrato regenerado, maquina TS e i18n al dia (2938 pruebas de backend, 230 de frontend). Pendiente de reviewer."
+    },
+    {
+      "id": "f16",
+      "name": "Panel plegable de acciones del ticket y badge de admin arcoiris (frontend)",
+      "file": "frontend/features/16-feature-ticket-actions-panel.md",
+      "status": "implemented",
+      "completed": "2026-11-18",
+      "depends_on": ["f03", "f13", "f14", "b16"],
+      "notes": "Pestana Status Ticket plegable con pildoras coloreadas por estado, boton Asignarme o Desasignar segun reglas, badge de rol admin con el degradado arcoiris de la marca. Reviewer completo aprobado (174 pruebas de frontend). Pendiente de prueba visual manual (badge arcoiris en Safari y tema claro, teclado virtual iOS)."
+    },
+    {
+      "id": "f17",
+      "name": "Encabezado plegable del detalle de ticket (frontend)",
+      "file": "frontend/features/17-feature-ticket-detail-header.md",
+      "status": "implemented",
+      "completed": "2026-11-18",
+      "depends_on": ["f03", "f13", "f16"],
+      "notes": "Barra compacta con estado, titulo, cliente y agente y boton de mas informacion; panel de detalle plegable cerrado por defecto. Reviewer completo aprobado (177 pruebas de frontend). Pendiente de prueba visual manual (alto del encabezado a 360 px, copiar en Safari iOS, tema claro)."
     }
   ]
 }

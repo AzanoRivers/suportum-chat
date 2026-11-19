@@ -8,6 +8,8 @@ import { useSessionVerifier } from '../hooks/useSessionVerifier'
 import { useMessageAlert } from '../hooks/useMessageAlert'
 import { useBanState } from '../hooks/useBanState'
 import { useBanStore } from '../store/banStore'
+import { useTicketViewStore } from '../store/ticketViewStore'
+import { useDraftStore } from '../store/draftStore'
 import { useSwipeDown } from '../hooks/useSwipeDown'
 import { ChatButton } from './ChatButton'
 import { WidgetShell } from './WidgetShell'
@@ -76,6 +78,8 @@ function SuportumChatInner({
       disconnectSocket()
       useNotificationStore.getState().reset()
       useBanStore.getState().reset()
+      useTicketViewStore.getState().reset()
+      useDraftStore.getState().reset()
     }
   }, [token, apiKey])
   useEffect(() => () => { disconnectSocket() }, [])
@@ -103,7 +107,12 @@ function SuportumChatInner({
     open()
   }
 
+  // El chat que se ve deja de contar como "visto" en cuanto empieza a ocultarse (no cuando React lo desmonta, tras
+  // la animacion de salida): un mensaje llegado en ese lapso queda como sin leer y deja su punto.
+  const releaseActiveRoom = () => useNotificationStore.getState().setActiveRoom(null)
+
   const handleMinimize = () => {
+    releaseActiveRoom()
     const fromExpanded = isExpanded
     setExitAnim('minimize')
     setIsExiting(true)
@@ -118,6 +127,7 @@ function SuportumChatInner({
   }
 
   const handleClose = () => {
+    releaseActiveRoom()
     setExitAnim('close')
     setIsExiting(true)
     animTimer.current = setTimeout(() => {

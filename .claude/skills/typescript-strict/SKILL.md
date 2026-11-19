@@ -6,7 +6,7 @@ description: >
   types/, stores/, y hooks/ del frontend.
 ---
 
-# TypeScript Strict — Patterns para Suportum
+# TypeScript Strict: Patterns para Suportum
 
 ## Config obligatoria
 
@@ -26,7 +26,7 @@ description: >
 ## Discriminated unions para estados async
 
 ```typescript
-// ✅ Correcto — nunca mezclar loading + data + error en campos independientes
+// ✅ Correcto: nunca mezclar loading + data + error en campos independientes
 type AsyncState<T> =
   | { status: 'idle' }
   | { status: 'loading' }
@@ -49,7 +49,7 @@ if (state.status === 'ok') {
 export type Role = 'client' | 'agent' | 'admin'
 
 export interface User {
-  readonly id: string          // UUID v4 — readonly para evitar mutación
+  readonly id: string          // UUID v4: readonly para evitar mutación
   username: string
   email: string
   role: Role
@@ -92,7 +92,7 @@ export async function apiFetch<T>(
   return response.json() as Promise<T>
 }
 
-// Uso — T inferido del contexto:
+// Uso: T inferido del contexto:
 const user = await apiFetch<User>('/auth/me')
 const tickets = await apiFetch<Ticket[]>('/tickets')
 ```
@@ -108,5 +108,5 @@ fn as any
 // ✅ Alternativas
 const x: unknown = ...
 if (isMessage(x)) { /* type guard */ }
-// @ts-expect-error — razón específica
+// @ts-expect-error: razón específica
 ```

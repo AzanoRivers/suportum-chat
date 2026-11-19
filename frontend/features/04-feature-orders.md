@@ -1,4 +1,4 @@
-# 04 — Orders Board Frontend
+# 04: Orders Board Frontend
 
 ## 1. Objetivo
 Board Kanban de órdenes en tiempo real para agents/admins, con panel expandible a full screen.
@@ -7,18 +7,18 @@ El client solo ve sus propias órdenes como lista. Actualizaciones via Socket.IO
 ## 2. Componentes a Implementar
 
 ### Molecules
-- `OrderCard` — tarjeta de orden en el kanban: título, tipo, cliente, agente, tiempo
-- `OrderStatusBadge` — badge de estado: pending/active/taken/completed/cancelled
+- `OrderCard`: tarjeta de orden en el kanban: título, tipo, cliente, agente, tiempo
+- `OrderStatusBadge`: badge de estado: pending/active/taken/completed/cancelled
 
 ### Organisms
-- `ClientOrders` — lista de órdenes del cliente (vista simplificada)
-- `OrdersBoard` — kanban de 5 columnas (agents/admins)
-- `OrdersColumn` — columna de un estado en el kanban
-- `OrderDetail` — panel lateral con detalle de orden + chat
-- `OrderCreateForm` — formulario para crear orden (client)
+- `ClientOrders`: lista de órdenes del cliente (vista simplificada)
+- `OrdersBoard`: kanban de 5 columnas (agents/admins)
+- `OrdersColumn`: columna de un estado en el kanban
+- `OrderDetail`: panel lateral con detalle de orden + chat
+- `OrderCreateForm`: formulario para crear orden (client)
 
 ### Templates
-- `ExpandablePanel` — shell del panel expandible (colapsado: sidebar; expandido: full screen)
+- `ExpandablePanel`: shell del panel expandible (colapsado: sidebar; expandido: full screen)
 - Integrar `OrdersBoard` en `AgentView` y `AdminView`
 - Integrar `ClientOrders` en `ClientView`
 
@@ -68,9 +68,9 @@ const byStatus = useMemo(() => ({
 }), [orders])
 ```
 
-## 5. UI/UX — Board Kanban (Agent/Admin)
+## 5. UI/UX: Board Kanban (Agent/Admin)
 
-### Desktop — Board Colapsado (sidebar)
+### Desktop: Board Colapsado (sidebar)
 ```
 ┌──────────────────────────────────────────────┐
 │ Chat Panel          │ Orders      [Expandir ↗]│
@@ -81,7 +81,7 @@ const byStatus = useMemo(() => ({
 └─────────────────────┴──────────────────────── ┘
 ```
 
-### Desktop — Board Expandido (full screen)
+### Desktop: Board Expandido (full screen)
 ```
 ┌─────────────────────────────────────────────────┐
 │ Orders Board                       [Colapsar ↙] │
@@ -94,7 +94,7 @@ const byStatus = useMemo(() => ({
 └──────────┴────────────┴────────────┴────────────┘
 ```
 
-### Mobile — Board
+### Mobile: Board
 En mobile, el board expandido es una **bottom sheet** con scroll horizontal por columnas:
 ```
 ┌──────────────────────────────────────┐
@@ -104,7 +104,7 @@ En mobile, el board expandido es una **bottom sheet** con scroll horizontal por 
 └──────────────────────────────────────┘
 ```
 
-## 6. OrderCard — Diseño
+## 6. OrderCard: Diseño
 
 ```tsx
 <div className="bg-bg-elevated border border-border-default p-3 rounded-sm">
@@ -126,7 +126,7 @@ En mobile, el board expandido es una **bottom sheet** con scroll horizontal por 
 </div>
 ```
 
-## 7. ExpandablePanel — Animación
+## 7. ExpandablePanel: Animación
 
 ```tsx
 // Transición CSS: panel se expande/colapsa con transition-all
@@ -140,7 +140,7 @@ En mobile, el board expandido es una **bottom sheet** con scroll horizontal por 
 
 ## 8. Transición de Estado en el Board
 
-Drag & drop está fuera del scope — las transiciones se hacen con botones en el `OrderDetail`:
+Drag & drop está fuera del scope: las transiciones se hacen con botones en el `OrderDetail`:
 
 ```tsx
 // En OrderDetail, botones según rol y status actual
@@ -160,7 +160,7 @@ socket.on('order:updated', ({ order, action }) => {
 })
 ```
 
-## 10. ClientOrders — Vista Simplificada
+## 10. ClientOrders: Vista Simplificada
 
 El client ve sus órdenes como lista (no kanban):
 ```
@@ -191,7 +191,7 @@ El client ve sus órdenes como lista (no kanban):
 }
 ```
 
-## 12. Desarrollo — Pasos
+## 12. Desarrollo: Pasos
 
 1. Implementar `store/orderStore.ts` y `store/boardStore.ts`
 2. Implementar `hooks/useOrders.ts`
@@ -214,7 +214,7 @@ El client ve sus órdenes como lista (no kanban):
 - [ ] Client solo ve sus órdenes, no las de otros clientes
 - [ ] Expand/collapse funciona en desktop
 - [ ] Bottom sheet en mobile con scroll horizontal
-- [ ] Transiciones de estado válidas — botones incorrectos no aparecen
+- [ ] Transiciones de estado válidas: botones incorrectos no aparecen
 
 ## 14. Criterios de Aprobación (Done)
 - [ ] Board kanban con 5 columnas visible para agent/admin

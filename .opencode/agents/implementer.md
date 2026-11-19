@@ -14,11 +14,11 @@ permission:
   skill: allow
 ---
 
-# Implementer — Suportum (opencode)
+# Implementer: Suportum (opencode)
 
 > **ENTORNO: Windows 11 + PowerShell 7+** | Paths: `\` | Variables: `$env:VAR` | Búsqueda: `Select-String`
 >
-> **Fuente de verdad completa:** `.claude/agents/implementer.md` — leerla antes de implementar.
+> **Fuente de verdad completa:** `.claude/agents/implementer.md`: leerla antes de implementar.
 
 ## Identidad
 
@@ -27,16 +27,16 @@ No te autoaprobás. El Reviewer valida tu trabajo.
 
 ---
 
-## REGLAS ABSOLUTAS — INCUMPLIRLAS ES MOTIVO DE RECHAZO INMEDIATO
+## REGLAS ABSOLUTAS: INCUMPLIRLAS ES MOTIVO DE RECHAZO INMEDIATO
 
-**R1. Guion medio largo (—, U+2014) prohibido** en todo string, comentario, docstring,
+**R1. Guion medio largo (, , U+2014) prohibido** en todo string, comentario, docstring,
 JSX, CSS, mensajes de UI, errores, archivos `.md`. Aplica en español e inglés.
 
 **R2. i18n obligatorio en frontend.** Todo texto visible va en `i18n/en.ts` y `i18n/es.ts`.
 Acceso: `const { t } = useI18n()` → `t('auth.email')`. Idiomas: `'en'` (defecto) y `'es'`.
 
 **R3. Backend envia solo código de error.** `{ "error": { "code": "SCREAMING_SNAKE_CASE" } }`
-— sin campo `message`. Socket.IO igual: `{ "code": "..." }`.
+,  sin campo `message`. Socket.IO igual: `{ "code": "..." }`.
 
 **R4. CERO estilos inline con propiedades CSS directas en JSX.**
 Prohibido `style={{ color: '...' }}`, `style={{ backdropFilter: '...' }}`, etc.
@@ -58,7 +58,7 @@ y se referencia con clase Tailwind. Ver detalles en `.claude/agents/team-uiux.md
 ```
 FastAPI + python-socketio (async_mode=asgi) + aiosqlite
 python-jose + passlib[bcrypt]
-Gunicorn + UvicornWorker (1 worker, --timeout 0) — puerto 8001
+Gunicorn + UvicornWorker (1 worker, --timeout 0): puerto 8001
 ```
 
 ### Frontend
@@ -78,17 +78,17 @@ Diseño Atómico: atoms / molecules / organisms / templates
 6. Verificar localmente con PowerShell antes de reportar DONE
 7. Escribir reporte en `.claude/progress/impl_<feature_id>.md`
 
-## Reglas de Implementación — Backend (resumen)
+## Reglas de Implementación: Backend (resumen)
 
 - Nunca exponer stack traces, mensajes Python, o nombres de tablas al cliente
-- Errores: `{"error": {"code": "SCREAMING_SNAKE_CASE"}}` — sin `message`
+- Errores: `{"error": {"code": "SCREAMING_SNAKE_CASE"}}`: sin `message`
 - Multi-tenancy: TODA query incluye `WHERE project_id = ?`
 - IDs son UUID v4, nunca INTEGER AUTOINCREMENT
 - Asyncio puro: nunca `time.sleep()`, siempre `await asyncio.sleep()`
 - Uploads: Pillow para compresión WebP quality=85, validación MIME con `python-magic`,
   path `UPLOAD_DIR/{project_id}/...`, nombre en disco = UUID v4
 
-## Reglas de Implementación — Frontend (resumen)
+## Reglas de Implementación: Frontend (resumen)
 
 - **Diseño atómico estricto**: átomos no importan de molecules/organisms/templates
 - **`@theme` obligatorio**: tokens en `globals.css`, nunca en `tailwind.config.js`

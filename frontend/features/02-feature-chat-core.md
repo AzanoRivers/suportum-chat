@@ -1,4 +1,4 @@
-# 02 — Chat Core Frontend
+# 02: Chat Core Frontend
 
 ## 1. Objetivo
 Implementar el panel de chat en tiempo real: mensajes, typing indicators, rooms (general y directo),
@@ -8,23 +8,23 @@ con diferencias de funcionalidad por rol.
 ## 2. Componentes a Implementar
 
 ### Atoms (nuevos)
-- Ninguno nuevo — usar los de F00
+- Ninguno nuevo: usar los de F00
 
 ### Molecules
-- `MessageBubble` — burbuja con avatar, username, contenido, timestamp, imagen opcional
-- `TypingIndicator` — animación 3 puntos con username "está escribiendo..."
-- `MessageInput` — textarea expandible + botón enviar + botón adjuntar imagen
-- `ImageAttachment` — imagen con lightbox al click
-- `DateDivider` — separador de fecha entre grupos de mensajes
+- `MessageBubble`: burbuja con avatar, username, contenido, timestamp, imagen opcional
+- `TypingIndicator`: animación 3 puntos con username "está escribiendo..."
+- `MessageInput`: textarea expandible + botón enviar + botón adjuntar imagen
+- `ImageAttachment`: imagen con lightbox al click
+- `DateDivider`: separador de fecha entre grupos de mensajes
 
 ### Organisms
-- `ChatHeader` — header del panel: room name + info + cerrar
-- `MessageList` — lista scrollable de mensajes con scroll-to-bottom automático
-- `ChatPanel` — composición: ChatHeader + MessageList + MessageInput
-- `DirectChatList` — lista de chats directos activos (para agent/admin)
+- `ChatHeader`: header del panel: room name + info + cerrar
+- `MessageList`: lista scrollable de mensajes con scroll-to-bottom automático
+- `ChatPanel`: composición: ChatHeader + MessageList + MessageInput
+- `DirectChatList`: lista de chats directos activos (para agent/admin)
 
 ### Templates (extensión del shell)
-- `ClientView` — ChatPanel general + lista de tickets propios + lista de órdenes propias
+- `ClientView`: ChatPanel general + lista de tickets propios + lista de órdenes propias
 - (AgentView y AdminView se implementan en features posteriores)
 
 ## 3. Hooks
@@ -67,7 +67,7 @@ interface ChatState {
 }
 ```
 
-## 5. UI/UX — Chat Panel
+## 5. UI/UX: Chat Panel
 
 ### Maquetación Desktop
 ```
@@ -89,7 +89,7 @@ interface ChatState {
 └───────────────────────────────┘
 ```
 
-### MessageBubble — Colores
+### MessageBubble: Colores
 - Mensaje propio: `bg-accent-dim border border-accent/20` alineado a la derecha
 - Mensaje ajeno: `bg-bg-elevated border border-border-default` alineado a la izquierda
 - Timestamp: `text-text-muted text-xs font-mono`
@@ -120,7 +120,7 @@ interface ChatState {
 ## 6. Imagen Upload desde el Frontend
 
 ```ts
-// hooks/useChat.ts — sendImage
+// hooks/useChat.ts: sendImage
 async function sendImage(roomId: string, file: File) {
   const formData = new FormData()
   formData.append('file', file)
@@ -130,7 +130,7 @@ async function sendImage(roomId: string, file: File) {
     body: formData,
     credentials: 'include',
   })
-  // El backend emite message:new via Socket.IO — no añadir el mensaje localmente
+  // El backend emite message:new via Socket.IO: no añadir el mensaje localmente
   // Solo manejar errores de upload aquí
 }
 ```
@@ -142,7 +142,7 @@ async function sendImage(roomId: string, file: File) {
 // Al confirmar envío: mostrar spinner de carga en lugar del thumbnail
 ```
 
-## 7. Socket.IO — Suscripciones en useChat
+## 7. Socket.IO: Suscripciones en useChat
 
 ```ts
 useEffect(() => {
@@ -197,7 +197,7 @@ function onInputChange(value: string) {
 }
 ```
 
-## 10. iOS Safari — Reglas
+## 10. iOS Safari: Reglas
 
 - `textarea`: `text-base` (16px), sin resize manual (css `resize: none`)
 - Chat container scroll: `overflow-y: auto` con `-webkit-overflow-scrolling: touch`
@@ -212,7 +212,7 @@ function onInputChange(value: string) {
 }
 ```
 
-## 11. Desarrollo — Pasos
+## 11. Desarrollo: Pasos
 
 1. Implementar `store/chatStore.ts`
 2. Implementar `hooks/useSocket.ts`
@@ -227,7 +227,7 @@ function onInputChange(value: string) {
 ## 12. Auditoría
 
 ### 12.1 Checklist de Seguridad
-- [ ] `sendMessage` no llama directamente al socket — va por `useChat.sendMessage`
+- [ ] `sendMessage` no llama directamente al socket: va por `useChat.sendMessage`
 - [ ] Contenido del mensaje renderizado como texto plano (no `dangerouslySetInnerHTML`)
 - [ ] Token no expuesto en URLs ni logs del navegador
 - [ ] Cleanup de socket listeners en `useEffect` return

@@ -29,7 +29,7 @@
 pnpm --filter suportum-chat typecheck   -> OK, sin errores
 pnpm --filter suportum-chat build       -> OK (tsup ESM 209.34 KB / CJS 219.59 KB, tsc --emitDeclarationOnly sin errores)
 Grep "style=\{\{" en **/*.tsx           -> 3 hits, todos preexistentes (AppLauncher.tsx, FadeTransition.tsx, ThemeCard.tsx), todos CSS custom properties con prefijo --, nada nuevo agregado por f09
-Grep "—" (em dash) en **/*.ts,*.tsx     -> 0 resultados
+Grep ", " (em dash) en **/*.ts,*.tsx     -> 0 resultados
 ```
 
 ## Decisiones de diseño (por ambigüedad del spec)

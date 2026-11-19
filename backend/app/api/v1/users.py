@@ -205,7 +205,7 @@ async def create_user(
 
     created_user = _row_to_user(row, role)
 
-    # Envía correo de bienvenida con credenciales — fire-and-forget, nunca bloquea la respuesta
+    # Envía correo de bienvenida con credenciales: fire-and-forget, nunca bloquea la respuesta
     asyncio.create_task(
         send_user_welcome(
             email=created_user["email"],

@@ -10,6 +10,8 @@
 @import './atoms/fade-transition.css';
 @import './atoms/collapse.css';
 @import './atoms/notify-dot.css';
+@import './atoms/status-accent.css';
+@import './atoms/copy-button.css';
 @import './molecules/forms.css';
 @import './molecules/badges.css';
 @import './molecules/step-indicator.css';
@@ -28,6 +30,7 @@
 @import './organisms/chat-header.css';
 @import './organisms/loading-screen.css';
 @import './organisms/support.css';
+@import './organisms/tickets.css';
 @import './organisms/chat-panel.css';
 @import './organisms/setup.css';
 @import './templates/widget-shell.css';

@@ -6,7 +6,7 @@ description: >
   implementen hooks de Socket.IO o el cliente en lib/socket.ts.
 ---
 
-# Socket.IO v4 Client — Patterns para Suportum
+# Socket.IO v4 Client: Patterns para Suportum
 
 ## Cliente tipado con auth JWT
 
@@ -85,7 +85,7 @@ export function useSocket() {
     socketRef.current = socket
 
     return () => {
-      // NO desconectar aquí — la conexión es compartida entre hooks
+      // NO desconectar aquí: la conexión es compartida entre hooks
       // disconnectSocket() sólo al hacer logout
     }
   }, [accessToken])

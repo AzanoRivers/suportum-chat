@@ -6,7 +6,7 @@ description: >
   estado global (authStore, chatStore, ticketStore, orderStore).
 ---
 
-# Zustand v5 — Patterns para Suportum
+# Zustand v5: Patterns para Suportum
 
 ## Store base con Immer
 

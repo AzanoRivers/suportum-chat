@@ -9,12 +9,12 @@ when_to_use: >
   backdrop-filter, overflow, position sticky, o cuando se creen inputs o full-height layouts.
 ---
 
-# iOS Safari + Mobile-First — Reglas Obligatorias
+# iOS Safari + Mobile-First: Reglas Obligatorias
 
 ## Full-height layouts
 
 ```tsx
-// ✅ Correcto — 100dvh con fallback 100vh
+// ✅ Correcto: 100dvh con fallback 100vh
 <div
   className="flex flex-col"
   style={{ height: '100dvh', minHeight: '100vh' }}
@@ -23,11 +23,11 @@ when_to_use: >
 // Tailwind v4 nativo (si el plugin dvh está configurado):
 <div className="h-dvh min-h-screen flex flex-col" />
 
-// ❌ Prohibido — falla en iOS Safari < 15.4
+// ❌ Prohibido: falla en iOS Safari < 15.4
 <div style={{ height: '100vh' }} />  // sin dvh
 ```
 
-## Backdrop filter — SIEMPRE doble
+## Backdrop filter: SIEMPRE doble
 
 ```tsx
 // En CSS:
@@ -54,21 +54,21 @@ when_to_use: >
 /* ✅ Correcto */
 html, body { overflow-x: hidden; }
 
-/* ❌ Prohibido — rompe iOS Safari < 16 */
+/* ❌ Prohibido: rompe iOS Safari < 16 */
 html, body { overflow-x: clip; }
 ```
 
-## Inputs — mínimo 16px para evitar auto-zoom
+## Inputs: mínimo 16px para evitar auto-zoom
 
 ```tsx
-// ✅ Correcto — text-base = 16px
+// ✅ Correcto: text-base = 16px
 <input className="text-base rounded-xl p-3" />
 
-// ❌ Prohibido — auto-zoom en iOS
+// ❌ Prohibido: auto-zoom en iOS
 <input className="text-sm" />
 ```
 
-## Touch targets — mínimo 44×44px (Apple HIG)
+## Touch targets: mínimo 44×44px (Apple HIG)
 
 ```tsx
 // ✅ min-h-11 = 44px, min-w-11 = 44px

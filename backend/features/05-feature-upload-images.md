@@ -1,4 +1,4 @@
-# 05 — Upload de Imágenes Backend
+# 05: Upload de Imágenes Backend
 
 ## 1. Objetivo
 Endpoint de upload de imágenes para mensajes de chat: validación por magic bytes,
@@ -170,9 +170,9 @@ pip install Pillow python-magic-bin
 - [ ] Pillow corre en `asyncio.to_thread()` para no bloquear el event loop
 - [ ] Max tamaño verificado ANTES de intentar abrir con Pillow
 - [ ] Transacción DB: si falla el INSERT de attachment, el mensaje no queda huérfano
-- [ ] `uploads/` en `.gitignore` — no versionar imágenes
+- [ ] `uploads/` en `.gitignore`: no versionar imágenes
 
-## 6. Desarrollo — Pasos
+## 6. Desarrollo: Pasos
 
 1. Instalar Pillow: `pip install Pillow python-magic-bin` (Windows) o `python-magic` (VPS)
 2. Implementar helpers en `app/core/upload.py`: `detect_mime`, `compress_to_webp`, `safe_upload_path`

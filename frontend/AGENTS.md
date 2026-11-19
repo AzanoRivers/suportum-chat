@@ -1,16 +1,16 @@
-# Suportum Chat Frontend — Contexto de Agentes
+# Suportum Chat Frontend: Contexto de Agentes
 
 ## Nombre del paquete npm
 `suportum-chat` (una sola 'p')
 
 ## Stack
 - React (latest)
-- Tailwind CSS v4 — tokens via `@theme` en globals.css
+- Tailwind CSS v4: tokens via `@theme` en globals.css
 - Socket.IO client (latest)
-- Zustand (latest) — estado global
-- Lucide React (latest) — iconografía (única librería de iconos)
-- tsup (latest) — bundler del paquete npm
-- pnpm workspaces — monorepo de desarrollo
+- Zustand (latest): estado global
+- Lucide React (latest): iconografía (única librería de iconos)
+- tsup (latest): bundler del paquete npm
+- pnpm workspaces: monorepo de desarrollo
 
 ## Estructura del monorepo
 ```
@@ -33,10 +33,10 @@ frontend/
 └── .gitignore
 ```
 
-## REGLAS ABSOLUTAS — NUNCA VIOLAR
+## REGLAS ABSOLUTAS: NUNCA VIOLAR
 
 ### Guion medio largo prohibido
-JAMAS usar el guion medio largo (—, em dash, U+2014) en ningún texto de la aplicación:
+JAMAS usar el guion medio largo (, , em dash, U+2014) en ningún texto de la aplicación:
 labels, placeholders, tooltips, mensajes vacíos, confirmaciones, comentarios, archivos `.md`.
 No existe en español ni en inglés como puntuación correcta para interfaces.
 Usar `:` para introducir, `,` para paralelas, `.` para separar ideas.
@@ -94,7 +94,7 @@ Solo `.env` (gitignored) y `.env.example` (en repo). Nunca otros archivos `.env.
 
 ---
 
-## Publicación npm — Modelo de Distribución
+## Publicación npm: Modelo de Distribución
 
 **pnpm no es un registro separado.** pnpm es solo un gestor de paquetes. El registro es siempre `registry.npmjs.org` (npm), el mismo que usa npm, yarn, o cualquier otro gestor.
 

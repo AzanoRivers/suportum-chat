@@ -3,15 +3,25 @@ REST endpoints de los chats de Soporte (tickets).
 
 POST   /tickets              : crea un chat de Soporte con su primer mensaje (texto y/o imagen), multipart
 GET    /tickets              : listado (?mine=true: solo los creados por el usuario)
+GET    /tickets/assignees    : solo admin, a quien se puede asignar un ticket (/assign)
 GET    /tickets/{ticket_id}  : get individual con IDOR
-PATCH  /tickets/{ticket_id}  : staff cambia status / se asigna (agent_id)
+PATCH  /tickets/{ticket_id}  : staff cambia status / asigna (agent_id). No desasigna. Asignar aplica las reglas de /assign.
+                               Errores de agent_id, en orden: FORBIDDEN 403, NOT_FOUND 404, USER_NOT_FOUND 404,
+                               TARGET_BANNED 403, IS_TICKET_OWNER 409, TICKET_FINAL 409, ALREADY_ASSIGNED 409.
+                               Con status y agent_id juntos se validan ambos antes de escribir (sin escritura parcial).
+DELETE /tickets/{ticket_id}/agent : admin o el agente asignado quitan al agente (agent_id = NULL).
+                               Errores: FORBIDDEN 403, NOT_FOUND 404, NOT_ASSIGNED 409, TICKET_FINAL 409.
 DELETE /tickets/{ticket_id}  : solo admin, retorna 204
 
 Cada chat es un ticket con su sala ticket:{id}. El dueno nunca cambia el estado:
 lo hace el staff (agent/admin). pending/open son automaticos (ver core/tickets.py).
+Las reglas y el orden de los codigos de error son los de la maquina de estados del ticket
+(core/machines/ticket_machine.py): aqui solo se cargan los hechos, se consulta la maquina y se traduce el codigo
+a HTTP (TICKET_DENIAL_STATUS).
 Al hacer PATCH exitoso, emite ticket:updated via Socket.IO.
 """
 import logging
+from dataclasses import replace
 from typing import Optional, List
 from uuid import uuid4
 
@@ -20,19 +30,23 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, Upl
 from pydantic import BaseModel
 
 from app.config import settings
-from app.core.bans import active_ban
 from app.core.chat_images import ImageProblem, insert_image_message, remove_saved_image, save_chat_image
 from app.core.guards import get_scoped_project
 from app.core.errors import error_response
 from app.core.ids import new_message_id
+from app.core.machines.engine import Denied
+from app.core.machines.facts import context_from_ticket, load_create_context, load_target_by_id
+from app.core.machines.ticket_machine import NEW, TICKET_MACHINE
 from app.core.tickets import (
-    STAFF_SETTABLE_STATUSES,
     TICKET_SELECT,
     add_status_marker,
     count_active_chats,
     emit_ticket_updated,
     fetch_ticket,
+    list_assignees,
+    unassign_ticket,
     ticket_to_dict,
+    update_ticket_fields,
 )
 from app.database import get_db
 
@@ -42,6 +56,29 @@ router = APIRouter()
 
 TITLE_MAX_LENGTH = 100
 FIRST_MESSAGE_MAX_LENGTH = 4000
+
+# Codigo de rechazo de la maquina del ticket a estado HTTP. INVALID_STATUS se informa como VALIDATION_ERROR (400).
+TICKET_DENIAL_STATUS = {
+    "USER_BANNED": 403,
+    "SUPPORT_LIMIT_REACHED": 409,
+    "FORBIDDEN": 403,
+    "NOT_FOUND": 404,
+    "USER_NOT_FOUND": 404,
+    "INVALID_STATUS": 400,
+    # Asignar por PATCH (mismas reglas que /assign): bloqueado y dueno 409 como conflicto de estado, igual que
+    # TICKET_FINAL y ALREADY_ASSIGNED. Un destino bloqueado se informa como 403 (como USER_BANNED).
+    "TARGET_BANNED": 403,
+    "IS_TICKET_OWNER": 409,
+    "TICKET_FINAL": 409,
+    "ALREADY_ASSIGNED": 409,
+}
+
+
+def _denial_response(code: str):
+    """Respuesta de error para un Denied de la maquina del ticket."""
+    if code == "INVALID_STATUS":
+        return error_response("VALIDATION_ERROR", 400)
+    return error_response(code, TICKET_DENIAL_STATUS.get(code, 400))
 
 
 # ---------------------------------------------------------------------------
@@ -73,8 +110,10 @@ async def create_ticket(
     user_id: str = scoped["user_id"]
 
     # Crear un chat es enviar su primer mensaje: un usuario bloqueado (/ban) tampoco puede.
-    if await active_ban(db, project_id, user_id) is not None:
-        return error_response("USER_BANNED", 403)
+    create_ctx = await load_create_context(db, project_id, user_id, scoped["role"], with_limit=False)
+    precheck = TICKET_MACHINE.fire(NEW, "precheck_create", create_ctx)
+    if isinstance(precheck, Denied):
+        return _denial_response(precheck.code)
 
     title = title.strip()
     first_message = first_message.strip()
@@ -88,8 +127,11 @@ async def create_ticket(
     if not first_message and not has_image:
         return error_response("VALIDATION_ERROR", 400)
 
-    if await count_active_chats(db, project_id, user_id) >= settings.SUPPORT_MAX_ACTIVE_CHATS:
-        return error_response("SUPPORT_LIMIT_REACHED", 409)
+    create_ctx = replace(create_ctx, active_chats=await count_active_chats(db, project_id, user_id))
+    created = TICKET_MACHINE.fire(NEW, "create", create_ctx)
+    if isinstance(created, Denied):
+        return _denial_response(created.code)
+    initial_status = created.target
 
     ticket_id = str(uuid4())
     room_id = "ticket:" + ticket_id
@@ -104,8 +146,8 @@ async def create_ticket(
     try:
         await db.execute(
             "INSERT INTO tickets (id, project_id, title, status, client_id)"
-            " VALUES (?, ?, ?, 'pending', ?)",
-            (ticket_id, project_id, title, user_id),
+            " VALUES (?, ?, ?, ?, ?)",
+            (ticket_id, project_id, title, initial_status, user_id),
         )
         if saved is not None:
             content_type = "text+image" if first_message else "image"
@@ -174,6 +216,21 @@ async def list_tickets(
 
 
 # ---------------------------------------------------------------------------
+# GET /tickets/assignees (declarado antes de /{ticket_id} para que no lo capture)
+# ---------------------------------------------------------------------------
+
+@router.get("/assignees")
+async def get_assignees(
+    scoped: dict = Depends(get_scoped_project),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict:
+    """Admins y agentes a quienes se puede asignar un ticket. Solo admin."""
+    if scoped["role"] != "admin":
+        return error_response("FORBIDDEN", 403)
+    return {"assignees": await list_assignees(db, scoped["project"]["id"])}
+
+
+# ---------------------------------------------------------------------------
 # GET /tickets/{ticket_id}
 # ---------------------------------------------------------------------------
 
@@ -214,15 +271,14 @@ async def patch_ticket(
     user_id: str = scoped["user_id"]
     role: str = scoped["role"]
 
-    # El dueno no cambia el estado de su chat: lo gestiona el staff.
-    if role not in ("admin", "agent"):
-        return error_response("FORBIDDEN", 403)
-
     current = await fetch_ticket(db, project_id, ticket_id)
-    if current is None:
-        raise HTTPException(status_code=404, detail="NOT_FOUND")
-    if role == "agent" and current["agent_id"] not in (None, user_id) and current["client_id"] != user_id:
-        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    ctx = context_from_ticket(current, user_id, role)
+
+    # El dueno no cambia el estado de su chat (lo gestiona el staff) y un agente no ve el ticket de otro:
+    # evento `manage` (FORBIDDEN, NOT_FOUND).
+    access = TICKET_MACHINE.fire(ctx.state, "manage", ctx)
+    if isinstance(access, Denied) or current is None:
+        return _denial_response(access.code if isinstance(access, Denied) else "NOT_FOUND")
 
     new_status = body.status
     new_agent_id = body.agent_id
@@ -230,39 +286,20 @@ async def patch_ticket(
     if new_status is None and new_agent_id is None:
         return error_response("VALIDATION_ERROR", 400)
 
-    if new_status is not None and new_status not in STAFF_SETTABLE_STATUSES:
-        return error_response("VALIDATION_ERROR", 400)
-
-    if new_agent_id is not None:
-        # Un agente solo puede asignarse a si mismo
-        if role == "agent" and new_agent_id != user_id:
-            return error_response("FORBIDDEN", 403)
-        async with db.execute(
-            "SELECT id FROM users WHERE id = ? AND project_id = ? AND role IN ('agent', 'admin') AND is_active = 1",
-            (new_agent_id, project_id),
-        ) as cursor:
-            agent_row = await cursor.fetchone()
-        if agent_row is None:
-            return error_response("USER_NOT_FOUND", 404)
-
-    set_clauses: List[str] = []
-    update_params: List[object] = []
     if new_status is not None:
-        set_clauses.append("status = ?")
-        update_params.append(new_status)
+        status_decision = TICKET_MACHINE.fire(ctx.state, "set_status", ctx, {"status": new_status})
+        if isinstance(status_decision, Denied):
+            return _denial_response(status_decision.code)
+
     if new_agent_id is not None:
-        set_clauses.append("agent_id = ?")
-        update_params.append(new_agent_id)
-    set_clauses.append("updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')")
+        # Un agente solo se asigna a si mismo, el destino debe ser staff activo del proyecto y valen las reglas de
+        # /assign (bloqueado, dueno, ticket final, ya asignado). Se valida todo antes de escribir.
+        assign_ctx = replace(ctx, target=await load_target_by_id(db, project_id, new_agent_id))
+        assign_decision = TICKET_MACHINE.fire(ctx.state, "staff_assign", assign_ctx, {"agent_id": new_agent_id})
+        if isinstance(assign_decision, Denied):
+            return _denial_response(assign_decision.code)
 
-    update_params.extend([ticket_id, project_id])
-    await db.execute(
-        "UPDATE tickets SET " + ", ".join(set_clauses) + " WHERE id = ? AND project_id = ?",
-        tuple(update_params),
-    )
-    await db.commit()
-
-    ticket = await fetch_ticket(db, project_id, ticket_id)
+    ticket = await update_ticket_fields(db, project_id, ticket_id, new_status, new_agent_id)
     if ticket is None:
         return error_response("INTERNAL_ERROR", 500)
 
@@ -270,6 +307,27 @@ async def patch_ticket(
         await add_status_marker(db, project_id, ticket_id, new_status, user_id)
     await emit_ticket_updated(db, project_id, ticket)
     return {"ticket": ticket}
+
+
+# ---------------------------------------------------------------------------
+# DELETE /tickets/{ticket_id}/agent (dos segmentos: no choca con DELETE /{ticket_id})
+# ---------------------------------------------------------------------------
+
+UNASSIGN_STATUS = {"FORBIDDEN": 403, "NOT_FOUND": 404, "NOT_ASSIGNED": 409, "TICKET_FINAL": 409,
+                   "TICKET_CHANGED": 409}
+
+
+@router.delete("/{ticket_id}/agent")
+async def unassign_ticket_agent(
+    ticket_id: str,
+    scoped: dict = Depends(get_scoped_project),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict:
+    """Desasigna el ticket. Las reglas viven en core.tickets.unassign_ticket; aqui solo se traduce a HTTP."""
+    outcome = await unassign_ticket(db, scoped["project"]["id"], ticket_id, scoped["user_id"], scoped["role"])
+    if not outcome.ok:
+        return error_response(outcome.code, UNASSIGN_STATUS.get(outcome.code, 400))
+    return {"ticket": outcome.ticket}
 
 
 # ---------------------------------------------------------------------------

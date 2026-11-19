@@ -1,4 +1,4 @@
-# opencode (minimax) — Configuración para Suportum
+# opencode (minimax): Configuración para Suportum
 
 Esta carpeta contiene la configuración agentica para **opencode CLI** (modelo `minimax-m3`),
 paralela a la configuración de Claude Code en `.claude/`.

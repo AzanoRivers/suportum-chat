@@ -1,4 +1,4 @@
-# 06 — Project API (Settings y Rotación de API Key)
+# 06: Project API (Settings y Rotación de API Key)
 
 ## 1. Objetivo
 Endpoints para que el admin del proyecto gestione su configuración:
@@ -12,7 +12,7 @@ PATCH  /projects/me              # Actualiza settings del proyecto (solo admin)
 POST   /projects/me/rotate-key   # Rota el api_key (solo admin)
 ```
 
-### GET /projects/me — Response
+### GET /projects/me: Response
 ```json
 {
   "id": "uuid",
@@ -31,15 +31,15 @@ POST   /projects/me/rotate-key   # Rota el api_key (solo admin)
 }
 ```
 
-### PATCH /projects/me — Body
+### PATCH /projects/me: Body
 ```json
 {
   "name": "string?",
-  "settings": {}     // JSON libre — merge con settings existentes, no reemplazar completo
+  "settings": {}     // JSON libre: merge con settings existentes, no reemplazar completo
 }
 ```
 
-### POST /projects/me/rotate-key — Response
+### POST /projects/me/rotate-key: Response
 ```json
 {
   "api_key": "sproj_nuevo_uuid",
@@ -103,9 +103,9 @@ al próximo reconnect (el namespace usa el api_key antiguo que ya no existe en l
 - [ ] `require_admin` en PATCH y POST rotate-key
 - [ ] `get_scoped_project()` garantiza que el admin solo ve su propio proyecto
 - [ ] Al construir `SET clause` de UPDATE: nunca usar f-strings con inputs del usuario
-- [ ] `api_key` en respuesta solo en `/projects/me` y `/rotate-key` — nunca en listas
+- [ ] `api_key` en respuesta solo en `/projects/me` y `/rotate-key`: nunca en listas
 
-## 6. Desarrollo — Pasos
+## 6. Desarrollo: Pasos
 
 1. Implementar `app/api/v1/projects.py`
 2. Helper `json_merge(base, update)` para el merge de settings

@@ -14,6 +14,9 @@ import { useBanNotice } from '../hooks/useBanState'
 import { TicketStatusBadge } from '../molecules/TicketStatusBadge'
 import { ChatPanel } from './ChatPanel'
 
+// Clave del borrador del chat de Soporte que aun no existe en el servidor (no hay roomId todavia).
+const SUPPORT_DRAFT_KEY = 'draft:support'
+
 export type SupportChatTarget =
   // Aun no existe en el servidor: se crea al enviar el primer mensaje.
   | { kind: 'draft'; title: string }
@@ -133,6 +136,7 @@ function DraftChat({
             <ComposerNotice text={banNotice} />
           ) : (
             <MessageInput
+              roomId={SUPPORT_DRAFT_KEY}
               onSend={(text) => createWithFirstMessage(text)}
               onSendImage={(file, caption) => createWithFirstMessage(caption ?? '', file)}
               onTyping={() => {}}

@@ -1,10 +1,10 @@
-# 07 — Polish, Mobile UX y Auditoría Frontend
+# 07: Polish, Mobile UX y Auditoría Frontend
 
 ## 1. Objetivo
 Revisión exhaustiva de calidad: mobile UX en iOS Safari, accesibilidad, performance,
 errores de red, estados vacíos, animaciones, y auditoría final antes de publicar el paquete npm.
 
-## 2. iOS Safari — Auditoría Completa
+## 2. iOS Safari: Auditoría Completa
 
 ### Checklist de Propiedades CSS
 
@@ -20,12 +20,12 @@ Select-String -Path "frontend\packages\suportum-chat\src\**\*.{tsx,css}" -Patter
 Select-String -Path "frontend\packages\suportum-chat\src\**\*.{tsx,css}" -Pattern "100vh" -Recurse
 # Verificar que junto a cada 100vh hay un 100dvh
 
-# Buscar text-sm en inputs (prohibido — mínimo text-base)
+# Buscar text-sm en inputs (prohibido: mínimo text-base)
 Select-String -Path "frontend\packages\suportum-chat\src\**\*.tsx" -Pattern "<input.*text-sm|<textarea.*text-sm" -Recurse
 ```
 
 ### Touch Targets
-- [ ] Todo botón interactivo: `min-h-11 min-w-11` (44px — Apple HIG)
+- [ ] Todo botón interactivo: `min-h-11 min-w-11` (44px: Apple HIG)
 - [ ] Links en listas: `min-h-14` para touch cómodo
 - [ ] Botón flotante: al menos `w-14 h-14` (56px)
 
@@ -51,12 +51,12 @@ function useVirtualKeyboard() {
 
 ### Scroll Inercial
 - [ ] Todos los contenedores con scroll: `-webkit-overflow-scrolling: touch`
-- [ ] Message list, ticket list, order columns — verificar cada uno
+- [ ] Message list, ticket list, order columns: verificar cada uno
 
-## 3. Accesibilidad — Checklist
+## 3. Accesibilidad: Checklist
 
 ### ARIA y Semántica
-- [ ] `<button>` para acciones, `<a>` para navegación — nunca `<div onClick>`
+- [ ] `<button>` para acciones, `<a>` para navegación: nunca `<div onClick>`
 - [ ] Botones sin texto visible tienen `aria-label` (ej: botón × de cerrar)
 - [ ] Botón flotante: `aria-label="Abrir chat de soporte"`
 - [ ] Status badges: `aria-label="Estado: activo"` (no solo color)
@@ -72,9 +72,9 @@ function useVirtualKeyboard() {
 ### Contraste de Color (Dragon UI dark)
 - [ ] Texto primario `#e8e8f0` sobre fondo `#111118`: ratio 9:1 ✓
 - [ ] Texto secundario `#8888a8` sobre fondo `#111118`: verificar con herramienta (WCAG AA requiere 4.5:1)
-- [ ] Texto muted `#44445a` solo para información no crítica — no para texto interactivo
+- [ ] Texto muted `#44445a` solo para información no crítica: no para texto interactivo
 
-## 4. Estados Vacíos — Checklist
+## 4. Estados Vacíos: Checklist
 
 Cada lista necesita un estado vacío elegante (no pantalla en blanco):
 
@@ -82,7 +82,7 @@ Cada lista necesita un estado vacío elegante (no pantalla en blanco):
 |---|---|
 | Message list | "Sé el primero en escribir en este chat." |
 | Ticket list | "No hay tickets en este momento." |
-| Orders board column | "(columna vacía)" — sin texto extra |
+| Orders board column | "(columna vacía)": sin texto extra |
 | Orders board (sin ninguna) | "No hay órdenes activas." |
 | Users list | "No hay usuarios registrados." |
 
@@ -101,7 +101,7 @@ function EmptyState({ icon: Icon, message }) {
 
 Cada fetch debe manejar:
 - **Loading**: `Spinner` mientras carga
-- **Error de red** (sin conexión): mensaje "Sin conexión — intenta de nuevo" + botón retry
+- **Error de red** (sin conexión): mensaje "Sin conexión: intenta de nuevo" + botón retry
 - **Error del servidor** (`INTERNAL_ERROR`): mensaje genérico + botón retry
 - **Error de permisos** (`FORBIDDEN`): `ForbiddenPlaceholder`
 - **No encontrado** (`NOT_FOUND`): estado vacío específico
@@ -135,18 +135,18 @@ function useQuery<T>(fetcher: () => Promise<T>) {
 - [ ] `tsup build` con `--minify`
 - [ ] Verificar que `lucide-react` se importa por icono (tree-shaking): `import { X } from 'lucide-react'` ✓
 - [ ] Sin imports barrel de todo Lucide: `import * as Icons from 'lucide-react'` ❌
-- [ ] `socket.io-client` no se bundlea con el paquete — es `peerDependency`? No, va en `dependencies` pero instanciado solo cuando se conecta
+- [ ] `socket.io-client` no se bundlea con el paquete: es `peerDependency`? No, va en `dependencies` pero instanciado solo cuando se conecta
 
 ### Renders Innecesarios
 - [ ] `chatStore` usa selectors para evitar re-renders de todo el mensaje list
-- [ ] `MessageBubble` es `React.memo` — no re-renderiza si las props no cambian
+- [ ] `MessageBubble` es `React.memo`: no re-renderiza si las props no cambian
 - [ ] `TypingIndicator` solo re-renderiza cuando `typingUsers` cambia
 
 ### Imágenes
 - [ ] `ImageAttachment` usa `loading="lazy"` para imágenes del historial
 - [ ] Dimensiones máximas en el CSS para evitar layout shift
 
-## 7. Animaciones — Guidelines Dragon UI
+## 7. Animaciones: Guidelines Dragon UI
 
 Regla: animaciones mínimas, funcionales, no decorativas.
 
@@ -250,14 +250,14 @@ yarn upgrade suportum-chat    # también válido
 
 Sin más pasos. El CSS viene embebido en el bundle (`injectStyle: true`), por lo que no hay archivos separados que re-importar ni configuración que tocar. La actualización es atómica: JS + estilos + lógica en un solo comando.
 
-Después del update, sin reiniciar nada ni tocar configuración, el widget ya corre la nueva versión. El CSS actualizado viene embebido en el bundle gracias a `injectStyle: true` en tsup — no hay archivos CSS separados que re-importar.
+Después del update, sin reiniciar nada ni tocar configuración, el widget ya corre la nueva versión. El CSS actualizado viene embebido en el bundle gracias a `injectStyle: true` en tsup: no hay archivos CSS separados que re-importar.
 
 ### 9.4 API Pública Estable (superficie de breaking change)
 
 Lo siguiente es la API pública del paquete. Cualquier cambio aquí es un `major`:
 
 ```ts
-// Props del componente raíz — contrato estable
+// Props del componente raíz: contrato estable
 interface SupportWidgetProps {
   apiUrl: string          // requerido
   apiKey: string          // requerido
@@ -277,10 +277,10 @@ Regla de implementación: nunca remover ni renombrar una prop sin subir major. A
 Mantener `frontend/packages/suportum-chat/CHANGELOG.md` con formato simple:
 
 ```markdown
-## [0.2.1] — 2026-06-15
+## [0.2.1]: 2026-06-15
 - Fix: botón de cierre no respondía en iOS 15
 
-## [0.2.0] — 2026-06-10
+## [0.2.0]: 2026-06-10
 - Add: soporte de idioma español
 - Add: prop `locale`
 ```
@@ -298,7 +298,7 @@ pnpm --filter suportum-chat publish --dry-run
 
 # Verificar que injectStyle funciona: abrir demo sin ningún import CSS externo
 pnpm --filter demo dev
-# Abrir localhost:5173 — el widget debe verse con estilos correctos
+# Abrir localhost:5173: el widget debe verse con estilos correctos
 ```
 
 - [ ] `"name": "suportum-chat"` (una sola 'p')
@@ -333,7 +333,7 @@ ls frontend\packages\suportum-chat\dist\
 - [ ] Sin `node_modules` ni `src/` en el paquete publicado (campo `"files"` en package.json)
 - [ ] `README` con ejemplo de uso mínimo
 
-## 10. Desarrollo — Pasos
+## 10. Desarrollo: Pasos
 
 1. Ejecutar grep de auditoría iOS (sección 2)
 2. Corregir cada finding
@@ -343,14 +343,14 @@ ls frontend\packages\suportum-chat\dist\
 6. Implementar swipe-down en mobile
 7. Añadir `aria-label` donde falten
 8. Verificar contraste de colores con herramienta (ej: axe DevTools)
-9. `pnpm --filter suportum-chat build` — verificar `dist/` correctamente generado
+9. `pnpm --filter suportum-chat build`: verificar `dist/` correctamente generado
 10. Test en iPhone físico o simulador iOS
 
 ## 11. Test en Dispositivos
 
 ### Test Mínimo Obligatorio
-- [ ] iPhone 14 (iOS 16) — Safari: login, enviar mensaje, ver notificación de typing
-- [ ] iPhone 13 (iOS 15) — Safari: verificar dvh funciona
+- [ ] iPhone 14 (iOS 16): Safari: login, enviar mensaje, ver notificación de typing
+- [ ] iPhone 13 (iOS 15): Safari: verificar dvh funciona
 - [ ] Android Chrome: login, chat, upload imagen
 - [ ] Desktop Chrome/Firefox: todas las funcionalidades
 
@@ -358,7 +358,7 @@ ls frontend\packages\suportum-chat\dist\
 ```css
 .widget-full {
   height: 100vh;          /* fallback universal */
-  height: 100dvh;         /* iOS 15.4+ — sobreescribe si está disponible */
+  height: 100dvh;         /* iOS 15.4+: sobreescribe si está disponible */
 }
 ```
 
