@@ -53,7 +53,7 @@ function TicketListContent({ apiUrl, apiKey }: TicketListProps) {
       <TicketFilters shown={visible.length} total={tickets.length} />
 
       <div className="tickets-scroll smooth-scroll">
-        {isLoading && (
+        {isLoading && !hasTickets && (
           <div className="tickets-state">
             <Spinner size="md" />
           </div>
@@ -66,7 +66,7 @@ function TicketListContent({ apiUrl, apiKey }: TicketListProps) {
           </div>
         )}
 
-        {!isLoading && hasTickets && visible.length === 0 && (
+        {hasTickets && visible.length === 0 && (
           <div className="tickets-state">
             <TicketIcon size={32} strokeWidth={1.5} />
             <span className="tickets-state__text">{t('tickets.noMatch')}</span>
@@ -76,7 +76,7 @@ function TicketListContent({ apiUrl, apiKey }: TicketListProps) {
           </div>
         )}
 
-        {!isLoading && visible.length > 0 && (
+        {visible.length > 0 && (
           <div className="tickets-grid">
             {visible.map((ticket, index) => (
               <TicketCard

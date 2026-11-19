@@ -51,7 +51,7 @@ export const useTicketViewStore = create<TicketViewState>((set) => ({
         ? s.activeStatuses.filter((x) => x !== status)
         : [...s.activeStatuses, status],
     })),
-  setStatuses: (statuses) => set({ activeStatuses: [...statuses] }),
+  setStatuses: (statuses) => set({ activeStatuses: [...new Set(statuses)] }),
   clearStatuses: () => set({ activeStatuses: [] }),
   setSortField: (sortField) => set({ sortField }),
   setSortDirection: (sortDirection) => set({ sortDirection }),

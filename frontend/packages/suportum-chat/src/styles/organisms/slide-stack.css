@@ -1,0 +1,47 @@
+/* ── SlideStack ──────────────────────────────────────────────────
+   Lista siempre montada debajo y detalle que entra desde la derecha. Misma curva y duracion
+   que el escritorio (os-panel). La lista se desplaza un poco hacia la izquierda. */
+
+.slide-stack {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg-base);
+}
+
+.slide-stack__pane {
+  position: absolute;
+  inset: 0;
+  background: var(--color-bg-base);
+  will-change: transform;
+  transition: transform 270ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.slide-stack__pane--list { transform: translateX(0); }
+.slide-stack__pane--list.is-away { transform: translateX(-28%); }
+
+.slide-stack__pane--detail {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transform: translateX(100%);
+  /* Fuera de pantalla no es enfocable ni visible: espera a que termine el deslizado. */
+  visibility: hidden;
+  transition:
+    transform 270ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s linear 270ms;
+}
+.slide-stack__pane--detail.is-active {
+  transform: translateX(0);
+  visibility: visible;
+  transition:
+    transform 270ms cubic-bezier(0.4, 0, 0.2, 1),
+    visibility 0s;
+}
+/* El contenido del detalle ocupa todo el alto del panel (nunca desborda 100dvh del contenedor) */
+.slide-stack__pane--detail > * { flex: 1 1 0; min-height: 0; }
+
+@media (prefers-reduced-motion: reduce) {
+  .slide-stack__pane,
+  .slide-stack__pane--detail,
+  .slide-stack__pane--detail.is-active { transition: none; }
+}

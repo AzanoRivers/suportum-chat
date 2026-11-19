@@ -577,3 +577,18 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 - Limpieza: 0 em dash en todo el repo.
 - Verificacion: backend 2942 tests, frontend 242 tests, contrato al dia, typecheck y build limpios. Reviewer completo aprobo f15 y el
   bloque b17, b16 y frontend. Pendiente: prueba manual visual del usuario.
+
+### Sesion 2026-11-18 (segunda parte): navegacion de detalles, transiciones y refresco de listas
+
+- Atras del header controla la navegacion interna (`useBackHandler`): ticket, pedido y usuario vuelven a su lista y luego al home; se
+  quitaron las barras y flechas de volver de TicketDetail, OrderDetail y UserDetail.
+- `SlideStack` y `lib/slidePhase.ts`: transicion deslizante lista/detalle reutilizable (Tickets, Pedidos, Usuarios, Soporte).
+- Salida glitch de los avisos (`FeedbackBanner`, `lib/exitPhase.ts`, `suportum-glitch-out`) y salida suave con `effect='none'`.
+- Barra del detalle de ticket clicable completa (un solo boton). Contador de filtros: ahora cuenta las pildoras seleccionadas
+  (`appliedFilterCount`), oculto con todos o ninguno.
+- Refresco silencioso de listas (`lib/listLoad.ts`, `requestSeq.ts`, `listOps.ts`, `sessionOwner.ts`, `store/sessionReset.ts`): sin
+  parpadeo al abrir un detalle, revalidacion al montar y al reconectar, descarte de respuestas viejas, reset de tickets, pedidos,
+  usuarios, soporte y chat al cerrar sesion o cambiar de usuario o proyecto. El reviewer completo rechazo la primera version (fuga entre
+  sesiones y listas obsoletas); corregido y aprobado por reviewer-light.
+- Contrato: `react` y `react-dom` pasan a `^19.0.0` como peer (por `inert`); READMEs y spec 00 actualizados.
+- Verificacion: backend 2942 tests, frontend 273 tests, typecheck y build limpios, 0 em dash. Pendiente: prueba manual visual.

@@ -23,7 +23,7 @@ interface TicketActionsProps {
 export function TicketActions({ ticket, apiUrl, apiKey }: TicketActionsProps) {
   const { t } = useI18n()
   const panelId = useId()
-  const { updateTicketStatus, assignTicket, unassignTicket } = useTickets(apiUrl, apiKey)
+  const { updateTicketStatus, assignTicket, unassignTicket } = useTickets(apiUrl, apiKey, false)
   const userId = useAuthStore((s) => s.userId)
   const role = useAuthStore((s) => s.role)
   const open = useTicketViewStore((s) => s.actionsOpen)

@@ -25,7 +25,7 @@ pnpm add suportum-chat
 npm install suportum-chat
 ```
 
-React and React DOM are required as peer dependencies:
+React and React DOM 19 or newer (`^19.0.0`) are required as peer dependencies. React 18 is not supported:
 
 ```bash
 pnpm add react react-dom
@@ -210,7 +210,7 @@ pnpm add suportum-chat
 npm install suportum-chat
 ```
 
-React y React DOM son peer dependencies requeridos:
+React y React DOM 19 o superior (`^19.0.0`) son peer dependencies requeridos. React 18 no está soportado:
 
 ```bash
 pnpm add react react-dom

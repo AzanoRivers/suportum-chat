@@ -1,25 +1,6 @@
 /* ── App Soporte ─────────────────────────────────────────────────
-   Historial de chats (tarjetas), solicitud con asunto y vista de chat que
-   se desliza encima de la lista. Misma curva y duracion que el escritorio. */
-
-.support-app {
-  position: relative;
-  height: 100%;
-  overflow: hidden;
-  background: var(--color-bg-base);
-}
-
-.support-pane {
-  position: absolute;
-  inset: 0;
-  background: var(--color-bg-base);
-  will-change: transform;
-  transition: transform 270ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-.support-pane--home { transform: translateX(0); }
-.support-pane--home.is-away { transform: translateX(-28%); }
-.support-pane--chat { transform: translateX(100%); display: flex; flex-direction: column; }
-.support-pane--chat.is-active { transform: translateX(0); }
+   Historial de chats (tarjetas), solicitud con asunto y vista de chat. El deslizado
+   lista/detalle vive en slide-stack.css. */
 
 /* ── Estado vacio ─────────────────────────────────────────────── */
 .support-center {
@@ -393,7 +374,6 @@
 .chat-composer-notice__icon { flex: none; color: var(--color-text-muted); }
 
 @media (prefers-reduced-motion: reduce) {
-  .support-pane { transition: none; }
   .support-fade,
   .support-card { animation: none; }
   .support-swap__item,

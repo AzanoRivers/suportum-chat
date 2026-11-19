@@ -3,34 +3,45 @@ import { useAuthStore } from '../store/authStore'
 import { useTicketStore, type Ticket } from '../store/ticketStore'
 import { useSocket } from './useSocket'
 import { apiClient, ApiError } from '../lib/api'
+import { claimListOwner } from '../store/sessionReset'
 
 export type TicketActionResult = { ok: true } | { ok: false; code: string }
 
 // Gestion de tickets para el staff (agent/admin). Los chats de Soporte propios del
 // usuario viven en useSupport.
-export function useTickets(apiUrl: string, apiKey: string) {
+// sync (por defecto true): mantiene la lista al dia (revalida al montar y al reconectar, y escucha
+// ticket:updated). Los consumidores que solo ejecutan acciones pasan false para no repetirlo.
+export function useTickets(apiUrl: string, apiKey: string, sync = true) {
   const { tickets, selectedTicket, isLoading, fetchTickets, updateTicket, selectTicket } =
     useTicketStore()
   const userId = useAuthStore((s) => s.userId)
   const socket = useSocket(apiKey)
 
+  // Siempre se revalida al montar: los listeners de socket solo existen con la app montada, asi que
+  // lo ocurrido mientras estaba desmontada o sin conexion solo se recupera pidiendo la lista. Con
+  // datos ya cargados es silencioso (no hay parpadeo) y una peticion en vuelo se reutiliza.
   useEffect(() => {
+    if (!sync) return
+    claimListOwner(apiUrl)
     void fetchTickets()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [apiUrl])
+  }, [apiUrl, userId, sync, fetchTickets])
 
   useEffect(() => {
-    if (!socket) return
+    if (!socket || !sync) return
 
     const handler = ({ ticket }: { ticket: Ticket }) => {
       updateTicket(ticket)
     }
+    // Tras una reconexion se pudieron perder actualizaciones: se vuelve a pedir la lista.
+    const onConnect = () => { void fetchTickets() }
 
     socket.on('ticket:updated', handler)
+    socket.on('connect', onConnect)
     return () => {
       socket.off('ticket:updated', handler)
+      socket.off('connect', onConnect)
     }
-  }, [socket, updateTicket])
+  }, [socket, sync, updateTicket, fetchTickets])
 
   const updateTicketStatus = async (ticketId: string, status: string): Promise<void> => {
     try {

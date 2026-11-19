@@ -1,7 +1,6 @@
 # Sesion Activa
 
-> Sesion 2026-11-18 cerrada. Todo implementado, revisado y commiteado en un solo commit grande (sin push).
-> Features: f13, b14, f14, b15, f15, b16, f16, f17, b17.
+> Sesion 2026-11-18 (segunda parte) cerrada. Todo implementado, revisado y commiteado en un solo commit grande (sin push).
 
 ## Estado
 

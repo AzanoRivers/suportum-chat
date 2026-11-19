@@ -31,6 +31,8 @@ interface ChatState {
   setTyping: (roomId: string, username: string, active: boolean) => void
   removeMessage: (roomId: string, messageId: string) => void
   clearRoom: (roomId: string) => void
+  /** Descarta todos los rooms (cambio de usuario o logout). */
+  reset: () => void
 }
 
 export const useChatStore = create<ChatState>((set) => ({
@@ -104,6 +106,9 @@ export const useChatStore = create<ChatState>((set) => ({
         [roomId]: (state.messagesByRoom[roomId] ?? []).filter((m) => m.id !== messageId),
       },
     })),
+
+  reset: () =>
+    set({ messagesByRoom: {}, typingByRoom: {}, hasMoreByRoom: {}, loadingMoreByRoom: {} }),
 
   clearRoom: (roomId) =>
     set((state) => {

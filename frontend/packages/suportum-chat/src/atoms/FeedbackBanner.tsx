@@ -1,8 +1,10 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { AlertCircle, AlertTriangle, Info, CheckCircle2, RotateCw } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { GlitchText } from './GlitchText'
 import { Spinner } from './Spinner'
+import { COLLAPSE_MS, GLITCH_OUT_MS, exitTotalMs, nextExitPhase, outDuration, type ExitPhase } from '../lib/exitPhase'
 
 export type FeedbackType = 'error' | 'warning' | 'info' | 'success'
 
@@ -43,13 +45,30 @@ interface FeedbackBannerProps {
   feedback: Feedback | null
   /** Reserva el alto de 2 lineas aunque no haya mensaje: mostrarlo u ocultarlo no mueve el formulario. */
   reserve?: boolean
-  /** Efecto de entrada. `glitch` (por defecto) o `none` para el aviso suave. */
+  /** Efecto de entrada y salida. `glitch` (por defecto) o `none` para el aviso suave. */
   effect?: 'glitch' | 'none'
 }
 
 export function FeedbackBanner({ feedback, reserve = false, effect = 'glitch' }: FeedbackBannerProps) {
   const [busy, setBusy] = useState(false)
-  const Icon = feedback ? ICONS[feedback.type] : null
+  // El ultimo mensaje se conserva montado mientras dura la salida. Un mensaje nuevo la cancela.
+  const [last, setLast] = useState<Feedback | null>(feedback)
+  const [phase, setPhase] = useState<ExitPhase>(feedback ? 'visible' : 'hidden')
+
+  useEffect(() => {
+    if (feedback) setLast(feedback)
+    setPhase((p) => nextExitPhase(p, feedback ? 'show' : 'hide'))
+  }, [feedback])
+
+  useEffect(() => {
+    if (phase !== 'leaving' || feedback) return
+    const timer = setTimeout(() => setPhase((p) => nextExitPhase(p, 'timeout')), exitTotalMs(effect, reserve))
+    return () => clearTimeout(timer)
+  }, [phase, feedback, effect, reserve])
+
+  const item = feedback ?? last
+  const leaving = !feedback && phase !== 'hidden'
+  const Icon = item ? ICONS[item.type] : null
 
   const runAction = () => {
     const action = feedback?.action
@@ -60,37 +79,54 @@ export function FeedbackBanner({ feedback, reserve = false, effect = 'glitch' }:
       void result.finally(() => setBusy(false))
     }
   }
-  const slotClass = reserve ? 'feedback-slot feedback-slot--reserve' : 'feedback-slot'
+  const slotClass = [
+    'feedback-slot',
+    reserve ? 'feedback-slot--reserve' : 'feedback-slot--collapse',
+    leaving ? 'feedback-slot--leaving' : '',
+  ].filter(Boolean).join(' ')
+  // Las duraciones viven en lib/exitPhase.ts y se publican al CSS: el temporizador y la animacion no se desfasan.
+  const slotVars = {
+    '--glitch-out-ms': `${GLITCH_OUT_MS}ms`,
+    '--feedback-out-ms': `${outDuration(effect)}ms`,
+    '--feedback-collapse-ms': `${COLLAPSE_MS}ms`,
+  } as CSSProperties
+  const enterClass = effect === 'glitch' ? 'suportum-glitch-in' : 'feedback-banner--soft'
+  const exitClass = effect === 'glitch' ? 'suportum-glitch-out' : 'feedback-banner--soft-out'
+  const mounted = item !== null && Icon !== null && (feedback !== null || phase !== 'hidden')
 
   return (
-    <div className={slotClass}>
-      {feedback && Icon && (
-        <div
-          key={feedbackId(feedback)}
-          className={`feedback-banner feedback-banner--${feedback.type} ${effect === 'glitch' ? 'suportum-glitch-in' : 'feedback-banner--soft'}`}
-          role="alert"
-          aria-live="polite"
-        >
-          <Icon size={15} strokeWidth={1.75} className="feedback-banner__icon" />
-          {effect === 'glitch'
-            ? <GlitchText className="feedback-banner__text">{feedback.message}</GlitchText>
-            : <span className="feedback-banner__text">{feedback.message}</span>}
-          {feedback.action && (
-            <button
-              type="button"
-              className="feedback-banner__action"
-              onClick={runAction}
-              disabled={busy}
-              aria-label={feedback.action.label}
-              title={feedback.action.label}
-            >
-              {busy
-                ? <Spinner size="sm" label={feedback.action.label} />
-                : <RotateCw size={14} strokeWidth={2} />}
-            </button>
-          )}
-        </div>
-      )}
+    <div className={slotClass} style={slotVars}>
+      <div className="feedback-slot__body">
+        {mounted && item && Icon && (
+          <div
+            key={feedbackId(item)}
+            className={`feedback-banner feedback-banner--${item.type} ${leaving ? exitClass : enterClass}`}
+            role={leaving ? undefined : 'alert'}
+            aria-live={leaving ? undefined : 'polite'}
+            aria-hidden={leaving ? true : undefined}
+          >
+            <Icon size={15} strokeWidth={1.75} className="feedback-banner__icon" />
+            {effect === 'glitch'
+              ? <GlitchText className="feedback-banner__text">{item.message}</GlitchText>
+              : <span className="feedback-banner__text">{item.message}</span>}
+            {item.action && (
+              <button
+                type="button"
+                className="feedback-banner__action"
+                onClick={runAction}
+                disabled={busy || leaving}
+                tabIndex={leaving ? -1 : undefined}
+                aria-label={item.action.label}
+                title={item.action.label}
+              >
+                {busy
+                  ? <Spinner size="sm" label={item.action.label} />
+                  : <RotateCw size={14} strokeWidth={2} />}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   )
 }

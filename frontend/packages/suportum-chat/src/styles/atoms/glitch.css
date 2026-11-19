@@ -10,6 +10,8 @@
                             Se activa agregando la clase, normalmente con el hook useGlitch.
 
    Ajustes por elemento, como variables CSS (opcionales):
+   --glitch-out-ms     duracion de la salida (.suportum-glitch-out, 420ms). FeedbackBanner la publica desde
+                       GLITCH_OUT_MS en lib/exitPhase.ts, asi temporizador y animacion no se desfasan
    --glitch-duration   duracion de la receta (650ms in y layers, 420ms shake)
    --glitch-shift      multiplicador de los saltos laterales (1 por defecto, 0.5 mas suave, 2 mas fuerte)
 
@@ -31,6 +33,28 @@
   40%  { transform: translateX(calc(var(--glitch-shift, 1) * 2px)); filter: brightness(1.6) saturate(2); }
   50%  { transform: translateX(0); filter: brightness(1); }
   100% { opacity: 1; transform: translateX(0); filter: none; }
+}
+
+/* ── Receta: salida ───────────────────────────────────────────────────
+   Espejo de la entrada: mismos colores (--glitch-red y --glitch-cyan) y misma escala de saltos
+   (--glitch-shift). Corta el elemento en franjas, lo desplaza en rojo y cian, parpadea y colapsa a una
+   linea que se apaga. Termina en opacidad 0 (forwards): quien la use debe desmontar el elemento pasado
+   --glitch-out-ms. */
+.suportum-glitch-out {
+  animation: suportum-glitch-out var(--glitch-out-ms, 420ms) linear forwards;
+  pointer-events: none;
+}
+
+@keyframes suportum-glitch-out {
+  0%   { opacity: 1; transform: translateX(0); filter: none; -webkit-clip-path: inset(0); clip-path: inset(0); }
+  10%  { opacity: 1; transform: translateX(calc(var(--glitch-shift, 1) * -4px)) skewX(-5deg); filter: brightness(1.6) drop-shadow(calc(var(--glitch-shift, 1) * 3px) 0 var(--glitch-red)) drop-shadow(calc(var(--glitch-shift, 1) * -3px) 0 var(--glitch-cyan)); }
+  20%  { opacity: 0.6; transform: translateX(calc(var(--glitch-shift, 1) * 5px)); filter: drop-shadow(calc(var(--glitch-shift, 1) * -4px) 0 var(--glitch-red)) drop-shadow(calc(var(--glitch-shift, 1) * 4px) 0 var(--glitch-cyan)); -webkit-clip-path: inset(38% 0 36% 0); clip-path: inset(38% 0 36% 0); }
+  30%  { opacity: 1; transform: translateX(calc(var(--glitch-shift, 1) * -3px)); filter: brightness(1.4) drop-shadow(calc(var(--glitch-shift, 1) * 3px) 0 var(--glitch-red)) drop-shadow(calc(var(--glitch-shift, 1) * -3px) 0 var(--glitch-cyan)); -webkit-clip-path: inset(0); clip-path: inset(0); }
+  42%  { opacity: 0.3; transform: translateX(calc(var(--glitch-shift, 1) * 4px)) skewX(3deg); filter: saturate(2) drop-shadow(calc(var(--glitch-shift, 1) * -2px) 0 var(--glitch-red)) drop-shadow(calc(var(--glitch-shift, 1) * 2px) 0 var(--glitch-cyan)); -webkit-clip-path: inset(62% 0 8% 0); clip-path: inset(62% 0 8% 0); }
+  54%  { opacity: 1; transform: translateX(calc(var(--glitch-shift, 1) * -2px)); filter: brightness(1.8) drop-shadow(calc(var(--glitch-shift, 1) * 2px) 0 var(--glitch-red)) drop-shadow(calc(var(--glitch-shift, 1) * -2px) 0 var(--glitch-cyan)); -webkit-clip-path: inset(10% 0 54% 0); clip-path: inset(10% 0 54% 0); }
+  66%  { opacity: 0.7; transform: translateX(0) scaleX(1.04); filter: brightness(2) saturate(2); -webkit-clip-path: inset(0); clip-path: inset(0); }
+  82%  { opacity: 1; transform: scaleX(1.08) scaleY(0.06); filter: brightness(3) blur(1px); }
+  100% { opacity: 0; transform: scaleX(1.12) scaleY(0.02); filter: brightness(3) blur(2px); }
 }
 
 /* ── Receta: capas rojo y cian del texto ──────────────────────────── */
@@ -110,4 +134,11 @@
   .suportum-glitch-layers::before,
   .suportum-glitch-layers::after,
   .suportum-glitch-shake { animation: none; }
+  /* La salida queda en un fade corto, sin saltos ni cortes. Sigue terminando en opacidad 0. */
+  .suportum-glitch-out { animation: suportum-glitch-out-fade 120ms linear forwards; }
+}
+
+@keyframes suportum-glitch-out-fade {
+  from { opacity: 1; }
+  to   { opacity: 0; }
 }

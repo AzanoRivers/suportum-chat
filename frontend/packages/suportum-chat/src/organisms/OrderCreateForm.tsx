@@ -14,7 +14,7 @@ interface OrderCreateFormProps {
 
 export function OrderCreateForm({ apiUrl, apiKey, onCreated, onClose }: OrderCreateFormProps) {
   const { t } = useI18n()
-  const { createOrder } = useOrders(apiUrl, apiKey)
+  const { createOrder } = useOrders(apiUrl, apiKey, false)
 
   const [type, setType] = useState('')
   const [title, setTitle] = useState('')

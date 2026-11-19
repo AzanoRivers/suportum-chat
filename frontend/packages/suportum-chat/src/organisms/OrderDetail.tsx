@@ -1,4 +1,3 @@
-import { ChevronLeft } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { Button } from '../atoms/Button'
 import { Avatar } from '../atoms/Avatar'
@@ -14,7 +13,6 @@ interface OrderDetailProps {
   role: UserRole
   apiUrl: string
   apiKey: string
-  onBack: () => void
 }
 
 const TRANSITIONS: Record<UserRole, Partial<Record<OrderStatus, OrderStatus[]>>> = {
@@ -50,28 +48,16 @@ function formatDate(dateStr: string): string {
   })
 }
 
-export function OrderDetail({ order, role, apiUrl, apiKey, onBack }: OrderDetailProps) {
+export function OrderDetail({ order, role, apiUrl, apiKey }: OrderDetailProps) {
   const { t } = useI18n()
-  const { updateOrderStatus } = useOrders(apiUrl, apiKey)
+  const { updateOrderStatus } = useOrders(apiUrl, apiKey, false)
 
   const transitions = TRANSITIONS[role][order.status] ?? []
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-(--color-bg-base)">
       {/* Header */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-(--color-border-default) bg-(--color-bg-surface) flex-none">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={t('common.back')}
-          className={[
-            'p-1.5 rounded-sm text-(--color-text-muted) hover:text-(--color-text-primary)',
-            'hover:bg-(--color-bg-elevated) transition-colors',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-accent)',
-          ].join(' ')}
-        >
-          <ChevronLeft size={18} />
-        </button>
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-(--color-border-default) bg-(--color-bg-surface) flex-none">
         <span className="text-sm font-medium text-(--color-text-primary) truncate flex-1">
           {order.title}
         </span>

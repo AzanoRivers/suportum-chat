@@ -2,19 +2,23 @@ import { useEffect } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { useUserStore, type User } from '../store/userStore'
 import { apiClient } from '../lib/api'
+import { claimListOwner } from '../store/sessionReset'
 
 // apiUrl is accepted for API consistency with other hooks but the apiClient uses its own base URL
-export function useUsers(_apiUrl: string) {
+// sync (por defecto true): revalida la lista al montar. Quien solo ejecuta acciones pasa false.
+export function useUsers(apiUrl: string, sync = true) {
   const { users, selectedUser, isLoading, fetchUsers, addUser, updateUser, selectUser } =
     useUserStore()
-  const { role } = useAuthStore()
+  const role = useAuthStore((s) => s.role)
+  const userId = useAuthStore((s) => s.userId)
 
   useEffect(() => {
     // Solo admin y agent pueden listar usuarios
-    if (role === 'client') return
+    if (!sync || role === 'client') return
+    // Sin socket de usuarios: se refresca siempre al montar, pero en silencio si ya hay datos.
+    claimListOwner(apiUrl)
     void fetchUsers()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [apiUrl, userId, role, sync, fetchUsers])
 
   const createUser = async (data: {
     email: string

@@ -12,7 +12,7 @@ interface UserCreateFormProps {
 
 export function UserCreateForm({ apiUrl, onSuccess, onCancel }: UserCreateFormProps) {
   const { t } = useI18n()
-  const { createUser } = useUsers(apiUrl)
+  const { createUser } = useUsers(apiUrl, false)
   const [email, setEmail] = useState('')
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')

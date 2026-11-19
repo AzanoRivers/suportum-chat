@@ -1,5 +1,7 @@
 import { create } from 'zustand'
 import { apiClient } from '../lib/api'
+import { beginLoad, loadFailed, loadSucceeded } from '../lib/listLoad'
+import { createFetchGate } from '../lib/requestSeq'
 import { isFinalStatus, type Ticket } from './ticketStore'
 
 // Chats de Soporte del propio usuario (los que el creo), sea cual sea su rol.
@@ -29,6 +31,8 @@ function byRecentActivity(a: Ticket, b: Ticket): number {
   return b.last_message_at.localeCompare(a.last_message_at)
 }
 
+const gate = createFetchGate()
+
 export const useSupportStore = create<SupportState>((set) => ({
   ownerId: null,
   chats: [],
@@ -38,7 +42,8 @@ export const useSupportStore = create<SupportState>((set) => ({
   failed: false,
 
   // Al cambiar de usuario se descarta lo del anterior antes de mostrar nada.
-  reset: (ownerId) =>
+  reset: (ownerId) => {
+    gate.invalidate()
     set({
       ownerId,
       chats: [],
@@ -46,28 +51,32 @@ export const useSupportStore = create<SupportState>((set) => ({
       isLoading: false,
       hasLoaded: false,
       failed: false,
-    }),
-
-  fetchChats: async () => {
-    set({ isLoading: true })
-    try {
-      const data = await apiClient.get<{
-        tickets: Ticket[]
-        limits: { active: number; max_active: number }
-      }>('/api/v1/tickets?mine=true')
-      set({
-        chats: [...data.tickets].sort(byRecentActivity),
-        limits: { active: data.limits.active, maxActive: data.limits.max_active },
-        isLoading: false,
-        hasLoaded: true,
-        failed: false,
-      })
-      return true
-    } catch {
-      set({ isLoading: false, failed: true })
-      return false
-    }
+    })
   },
+
+  // Una sola peticion en vuelo; la respuesta de otro usuario (reset) se descarta.
+  fetchChats: () =>
+    gate.run(async (isCurrent) => {
+      // Con datos ya cargados el refresco es silencioso (la lista no parpadea).
+      set((s) => beginLoad(s))
+      try {
+        const data = await apiClient.get<{
+          tickets: Ticket[]
+          limits: { active: number; max_active: number }
+        }>('/api/v1/tickets?mine=true')
+        if (!isCurrent()) return false
+        set({
+          chats: [...data.tickets].sort(byRecentActivity),
+          limits: { active: data.limits.active, maxActive: data.limits.max_active },
+          ...loadSucceeded(),
+        })
+        return true
+      } catch {
+        if (!isCurrent()) return false
+        set(loadFailed())
+        return false
+      }
+    }),
 
   upsertChat: (ticket) =>
     set((s) => {

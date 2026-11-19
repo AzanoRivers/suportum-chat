@@ -68,3 +68,8 @@ test('panel de informacion del detalle: cerrado por defecto, alterna, reset lo c
   store().reset()
   assert.equal(store().detailOpen, false)
 })
+
+test('setStatuses elimina duplicados', () => {
+  store().setStatuses(['open', 'open', 'closed'])
+  assert.deepEqual(store().activeStatuses, ['open', 'closed'])
+})

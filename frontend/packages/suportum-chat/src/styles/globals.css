@@ -29,6 +29,7 @@
 @import './organisms/app-launcher.css';
 @import './organisms/chat-header.css';
 @import './organisms/loading-screen.css';
+@import './organisms/slide-stack.css';
 @import './organisms/support.css';
 @import './organisms/tickets.css';
 @import './organisms/chat-panel.css';

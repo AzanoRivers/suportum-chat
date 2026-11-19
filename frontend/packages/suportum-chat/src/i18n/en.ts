@@ -191,7 +191,8 @@ export const en = {
       all: 'All',
       clear: 'Clear',
       clearAll: 'Clear filters',
-      active: '{n} filters changed from default',
+      active: '{n} statuses filtered',
+      activeOne: '{n} status filtered',
     },
     sort: {
       label: 'Sort by',

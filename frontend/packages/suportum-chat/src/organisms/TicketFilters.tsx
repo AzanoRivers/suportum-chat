@@ -4,7 +4,7 @@ import { useI18n } from '../i18n'
 import { Collapse } from '../atoms/Collapse'
 import { StatusPill } from '../atoms/StatusPill'
 import { SegmentedControl } from '../molecules/SegmentedControl'
-import { DEFAULT_ACTIVE_STATUSES, type SortDirection, type TicketSortField } from '../lib/ticketView'
+import { appliedFilterCount, type SortDirection, type TicketSortField } from '../lib/ticketView'
 import { ALL_TICKET_STATUSES, type TicketStatus } from '../store/ticketStore'
 import { useTicketViewStore } from '../store/ticketViewStore'
 
@@ -13,14 +13,6 @@ interface TicketFiltersProps {
   shown: number
   /** Tickets cargados en total. */
   total: number
-}
-
-// Cuantos estados difieren de la seleccion por defecto. Lista vacia = todos los estados.
-function changedFilters(active: readonly TicketStatus[]): number {
-  const effective = active.length === 0 ? ALL_TICKET_STATUSES : active
-  const added = effective.filter((s) => !DEFAULT_ACTIVE_STATUSES.includes(s)).length
-  const removed = DEFAULT_ACTIVE_STATUSES.filter((s) => !effective.includes(s)).length
-  return added + removed
 }
 
 // Barra siempre visible (boton Filtros, orden actual y conteo) y panel plegable con pildoras por estado y orden.
@@ -38,7 +30,8 @@ export function TicketFilters({ shown, total }: TicketFiltersProps) {
   const setSortField = useTicketViewStore((s) => s.setSortField)
   const setSortDirection = useTicketViewStore((s) => s.setSortDirection)
 
-  const changed = changedFilters(activeStatuses)
+  const applied = appliedFilterCount(activeStatuses, ALL_TICKET_STATUSES)
+  const appliedLabel = t(applied === 1 ? 'tickets.filters.activeOne' : 'tickets.filters.active').replace('{n}', String(applied))
   const SortArrow = sortDirection === 'desc' ? ArrowDown : ArrowUp
 
   const fieldOptions: { value: TicketSortField; label: string }[] = [
@@ -63,9 +56,9 @@ export function TicketFilters({ shown, total }: TicketFiltersProps) {
         >
           <SlidersHorizontal size={16} aria-hidden="true" />
           <span>{t('tickets.filters.title')}</span>
-          {changed > 0 && (
-            <span className="tickets-bar__badge" aria-label={t('tickets.filters.active').replace('{n}', String(changed))}>
-              {changed}
+          {applied > 0 && (
+            <span key={applied} className="tickets-bar__badge" role="img" aria-label={appliedLabel} title={appliedLabel}>
+              {applied}
             </span>
           )}
           <ChevronDown

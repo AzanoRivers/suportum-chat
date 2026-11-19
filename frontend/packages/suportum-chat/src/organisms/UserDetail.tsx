@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { ChevronLeft } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { useAuthStore } from '../store/authStore'
 import { Avatar } from '../atoms/Avatar'
@@ -11,14 +10,14 @@ import type { User } from '../store/userStore'
 interface UserDetailProps {
   user: User
   apiUrl: string
-  onBack: () => void
+  onDone: () => void
   onStartDirectChat?: (roomId: string, roomName: string) => void
 }
 
-export function UserDetail({ user, apiUrl, onBack, onStartDirectChat }: UserDetailProps) {
+export function UserDetail({ user, apiUrl, onDone, onStartDirectChat }: UserDetailProps) {
   const { t } = useI18n()
   const { userId } = useAuthStore()
-  const { deactivateUser, updateUser } = useUsers(apiUrl)
+  const { deactivateUser, updateUser } = useUsers(apiUrl, false)
   const [showEdit, setShowEdit] = useState(false)
 
   const isCurrentUser = user.id === userId
@@ -26,21 +25,13 @@ export function UserDetail({ user, apiUrl, onBack, onStartDirectChat }: UserDeta
 
   const handleDeactivate = async () => {
     await deactivateUser(user.id)
-    onBack()
+    onDone()
   }
 
   return (
     <div className="flex flex-col h-full overflow-hidden bg-(--color-bg-base)">
       {/* Header */}
-      <div className="flex items-center gap-2 px-3 py-2 border-b border-(--color-border-default) bg-(--color-bg-surface) flex-none">
-        <button
-          type="button"
-          onClick={onBack}
-          aria-label={t('common.back')}
-          className="p-1.5 rounded-sm text-(--color-text-muted) hover:text-(--color-text-primary) hover:bg-(--color-bg-elevated) transition-colors focus-visible:outline-none"
-        >
-          <ChevronLeft size={18} />
-        </button>
+      <div className="flex items-center gap-2 px-4 py-3 border-b border-(--color-border-default) bg-(--color-bg-surface) flex-none">
         <span className="text-sm font-medium text-(--color-text-primary) truncate flex-1">
           {user.username}
         </span>

@@ -16,13 +16,16 @@ export type CreateChatResult =
 export function useSupport(apiKey: string) {
   const socket = useSocket(apiKey)
   const userId = useAuthStore((s) => s.userId)
-  const { ownerId, chats, limits, isLoading, hasLoaded, failed, reset, fetchChats, upsertChat } = useSupportStore()
+  const projectId = useAuthStore((s) => s.projectId)
+  // Dueno de los datos: usuario + proyecto (el apiKey identifica al proyecto).
+  const owner = `${userId ?? ''}|${projectId ?? ''}|${apiKey}`
+  const { chats, limits, isLoading, hasLoaded, failed, reset, fetchChats, upsertChat } = useSupportStore()
 
   useEffect(() => {
-    if (ownerId !== userId) reset(userId)
+    if (useSupportStore.getState().ownerId !== owner) reset(owner)
+    // Siempre se revalida al montar (silencioso si ya hay datos del mismo dueno, y una peticion en vuelo se reutiliza).
     void fetchChats()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [userId])
+  }, [owner, reset, fetchChats])
 
   useEffect(() => {
     if (!socket) return

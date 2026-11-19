@@ -220,7 +220,7 @@ Diseñado para actualizaciones sin fricción: el usuario corre un solo comando y
     "dev": "tsup --watch",
     "typecheck": "tsc --noEmit"
   },
-  "peerDependencies": { "react": ">=18", "react-dom": ">=18" },
+  "peerDependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" },
   "dependencies": {
     "socket.io-client": "latest",
     "zustand": "latest",

@@ -191,7 +191,8 @@ export const es = {
       all: 'Todos',
       clear: 'Limpiar',
       clearAll: 'Limpiar filtros',
-      active: '{n} filtros distintos del defecto',
+      active: '{n} estados filtrados',
+      activeOne: '{n} estado filtrado',
     },
     sort: {
       label: 'Ordenar por',

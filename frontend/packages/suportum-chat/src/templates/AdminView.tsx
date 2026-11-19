@@ -1,5 +1,8 @@
+import { useCallback } from 'react'
 import { MessageCircle, Headset, Tag, Package, Users, Settings } from 'lucide-react'
 import { useI18n } from '../i18n'
+import { SlideStack } from '../organisms/SlideStack'
+import { useBackHandler } from '../hooks/useBackHandler'
 import { useAuthStore } from '../store/authStore'
 import { useTicketStore } from '../store/ticketStore'
 import { useOrderStore } from '../store/orderStore'
@@ -39,69 +42,80 @@ function GeneralChatApp({ apiUrl, apiKey, onClose }: { apiUrl: string; apiKey: s
   )
 }
 
-function TicketAdminApp({ apiUrl, apiKey, onClose }: { apiUrl: string; apiKey: string; onClose: () => void }) {
+function TicketAdminApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderProps) {
   const { selectedTicket, selectTicket } = useTicketStore()
+  const backToList = useCallback(() => selectTicket(null), [selectTicket])
+  useBackHandler(setBackHandler, selectedTicket ? backToList : null)
 
-  if (selectedTicket) {
-    return (
-      <div className="flex flex-col h-full overflow-hidden">
-        <TicketDetail ticket={selectedTicket} onBack={() => selectTicket(null)} />
-        <div className="flex-1 min-h-0 overflow-hidden">
-          <ChatPanel
-            roomId={`ticket:${selectedTicket.id}`}
-            roomName={selectedTicket.title}
-            apiUrl={apiUrl}
-            apiKey={apiKey}
-            onClose={onClose}
-            hideHeader
-          />
+  return (
+    <SlideStack
+      detailKey={selectedTicket?.id}
+      list={<TicketList apiUrl={apiUrl} apiKey={apiKey} />}
+      detail={selectedTicket ? (
+        <div className="flex flex-col h-full overflow-hidden">
+          <TicketDetail ticket={selectedTicket} />
+          <div className="flex-1 min-h-0 overflow-hidden">
+            <ChatPanel
+              roomId={`ticket:${selectedTicket.id}`}
+              roomName={selectedTicket.title}
+              apiUrl={apiUrl}
+              apiKey={apiKey}
+              onClose={onClose}
+              hideHeader
+            />
+          </div>
+          <TicketActions ticket={selectedTicket} apiUrl={apiUrl} apiKey={apiKey} />
         </div>
-        <TicketActions ticket={selectedTicket} apiUrl={apiUrl} apiKey={apiKey} />
-      </div>
-    )
-  }
-
-  return <TicketList apiUrl={apiUrl} apiKey={apiKey} />
+      ) : null}
+    />
+  )
 }
 
-function OrderAdminApp({ apiUrl, apiKey, onClose }: { apiUrl: string; apiKey: string; onClose: () => void }) {
+function OrderAdminApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderProps) {
   const { role } = useAuthStore()
   const { selectedOrder, selectOrder } = useOrderStore()
+  const backToList = useCallback(() => selectOrder(null), [selectOrder])
+  useBackHandler(setBackHandler, selectedOrder ? backToList : null)
   const safeRole = role === 'admin' ? 'admin' : 'agent'
 
-  if (selectedOrder) {
-    return (
-      <OrderDetail
-        order={selectedOrder}
-        role={safeRole}
-        apiUrl={apiUrl}
-        apiKey={apiKey}
-        onBack={() => selectOrder(null)}
-      />
-    )
-  }
-
-  return <OrdersBoard apiUrl={apiUrl} apiKey={apiKey} onSelectOrder={selectOrder} />
+  return (
+    <SlideStack
+      detailKey={selectedOrder?.id}
+      list={<OrdersBoard apiUrl={apiUrl} apiKey={apiKey} onSelectOrder={selectOrder} />}
+      detail={selectedOrder ? (
+        <OrderDetail
+          order={selectedOrder}
+          role={safeRole}
+          apiUrl={apiUrl}
+          apiKey={apiKey}
+        />
+      ) : null}
+    />
+  )
 }
 
-function UsersAdminApp({ apiUrl, apiKey, onNavigateTo }: AppRenderProps) {
+function UsersAdminApp({ apiUrl, apiKey, onNavigateTo, setBackHandler }: AppRenderProps) {
   const { selectedUser, selectUser } = useUserStore()
+  const backToList = useCallback(() => selectUser(null), [selectUser])
+  useBackHandler(setBackHandler, selectedUser ? backToList : null)
 
-  if (selectedUser) {
-    return (
-      <UserDetail
-        user={selectedUser}
-        apiUrl={apiUrl}
-        onBack={() => selectUser(null)}
-        onStartDirectChat={(roomId, roomName) => {
-          selectUser(null)
-          onNavigateTo?.('support', { directRoom: { id: roomId, name: roomName } })
-        }}
-      />
-    )
-  }
-
-  return <AdminUsers apiUrl={apiUrl} apiKey={apiKey} />
+  return (
+    <SlideStack
+      detailKey={selectedUser?.id}
+      list={<AdminUsers apiUrl={apiUrl} apiKey={apiKey} />}
+      detail={selectedUser ? (
+        <UserDetail
+          user={selectedUser}
+          apiUrl={apiUrl}
+          onDone={backToList}
+          onStartDirectChat={(roomId, roomName) => {
+            selectUser(null)
+            onNavigateTo?.('support', { directRoom: { id: roomId, name: roomName } })
+          }}
+        />
+      ) : null}
+    />
+  )
 }
 
 const ADMIN_APPS: AppDef[] = [

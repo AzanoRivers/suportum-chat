@@ -48,3 +48,13 @@ export function sortTickets<T extends SortableTicket>(
     return a.id < b.id ? -1 : 1
   })
 }
+
+/**
+ * Cuantas pildoras de estado restringen la lista. Lista vacia (= todos) o todos los estados seleccionados
+ * no restringen nada: 0. Ignora el orden y los duplicados, y los estados que no estan en allStatuses.
+ */
+export function appliedFilterCount(active: readonly TicketStatus[], allStatuses: readonly TicketStatus[]): number {
+  const selected = new Set(active.filter((s) => allStatuses.includes(s)))
+  if (selected.size === 0 || selected.size >= new Set(allStatuses).size) return 0
+  return selected.size
+}

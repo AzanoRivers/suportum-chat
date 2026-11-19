@@ -7,6 +7,13 @@
   --feedback-pad-y: 0.4rem;
   --feedback-lines: 2;
   min-height: 0;
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+/* Cuerpo del espacio: lo que se colapsa. Flex para que el banner ocupe todo el ancho. */
+.feedback-slot__body {
+  min-height: 0;
   display: flex;
   align-items: stretch;
 }
@@ -14,13 +21,24 @@
 /* Reserva el alto de N lineas (texto + padding + borde): mostrar u ocultar el mensaje
    no mueve nada de lo que hay debajo. Si un texto necesitara mas lineas, crece. */
 .feedback-slot--reserve {
-  align-items: center;
   min-height: calc(
     var(--feedback-lines) * var(--feedback-font) * var(--feedback-leading)
     + var(--feedback-pad-y) * 2
     + 2px
   );
 }
+.feedback-slot--reserve .feedback-slot__body { align-items: center; }
+
+/* Sin reserva, al terminar la salida el alto colapsa de 1fr a 0fr (tras --feedback-out-ms) para que
+   lo de abajo no brinque. Solo durante la salida se recorta el desborde. */
+.feedback-slot--collapse {
+  transition: grid-template-rows var(--feedback-collapse-ms, 200ms) cubic-bezier(0.16, 1, 0.3, 1);
+}
+.feedback-slot--collapse.feedback-slot--leaving {
+  grid-template-rows: 0fr;
+  transition-delay: var(--feedback-out-ms, 180ms);
+}
+.feedback-slot--collapse.feedback-slot--leaving .feedback-slot__body { overflow: hidden; }
 
 /* ── Banner ──────────────────────────────────────────────────────── */
 .feedback-banner {
@@ -56,6 +74,17 @@
 @keyframes suportum-feedback-in {
   from { opacity: 0; transform: translateY(-4px); }
   to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Salida suave, espejo de la entrada. Queda en opacidad 0 hasta que el componente la desmonta. */
+.feedback-banner--soft-out {
+  animation: suportum-feedback-out var(--feedback-out-ms, 180ms) cubic-bezier(0.4, 0, 1, 1) forwards;
+  pointer-events: none;
+}
+
+@keyframes suportum-feedback-out {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(-4px); }
 }
 
 .feedback-banner__icon {
@@ -100,4 +129,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .feedback-banner--soft { animation: none; }
+  .feedback-banner--soft-out { animation-duration: 120ms; }
+  .feedback-slot--collapse { transition: none; }
 }

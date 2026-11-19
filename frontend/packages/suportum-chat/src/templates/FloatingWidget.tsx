@@ -10,6 +10,7 @@ import { useBanState } from '../hooks/useBanState'
 import { useBanStore } from '../store/banStore'
 import { useTicketViewStore } from '../store/ticketViewStore'
 import { useDraftStore } from '../store/draftStore'
+import { clearListOwner } from '../store/sessionReset'
 import { useSwipeDown } from '../hooks/useSwipeDown'
 import { ChatButton } from './ChatButton'
 import { WidgetShell } from './WidgetShell'
@@ -80,6 +81,7 @@ function SuportumChatInner({
       useBanStore.getState().reset()
       useTicketViewStore.getState().reset()
       useDraftStore.getState().reset()
+      clearListOwner()
     }
   }, [token, apiKey])
   useEffect(() => () => { disconnectSocket() }, [])
