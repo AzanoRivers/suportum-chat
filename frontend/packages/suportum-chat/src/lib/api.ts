@@ -1,4 +1,5 @@
 import { useAuthStore } from '../store/authStore'
+import { loseSession } from '../store/sessionNoticeStore'
 import { getBaseUrl } from './config'
 
 export class ApiError extends Error {
@@ -7,7 +8,7 @@ export class ApiError extends Error {
   }
 }
 
-async function tryRefreshToken(): Promise<boolean> {
+export async function tryRefreshToken(): Promise<boolean> {
   try {
     const res = await fetch(`${getBaseUrl()}/api/v1/auth/refresh`, {
       method: 'POST',
@@ -64,7 +65,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
       const refreshed = await tryRefreshToken()
       if (refreshed) return request<T>(path, options)
     }
-    useAuthStore.getState().clearSession()
+    loseSession()
     throw new ApiError('AUTH_TOKEN_INVALID', 401)
   }
 

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { X, UserPlus } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { Spinner } from '../atoms/Spinner'
@@ -8,6 +8,7 @@ import { FormField } from '../molecules/FormField'
 import { PasswordField } from '../molecules/PasswordField'
 import { ProjectLogo } from '../atoms/ProjectLogo'
 import { useAuthStore } from '../store/authStore'
+import { shouldResetLoginForm } from '../lib/sessionWatch'
 import { useProjectBrandingPublic } from '../hooks/useProjectBrandingPublic'
 import { requestAuthAnimation } from '../lib/authAnimation'
 import { retryOnNetworkError } from '../lib/retry'
@@ -25,12 +26,25 @@ interface LoginViewProps {
 export function LoginView({ apiUrl, apiKey, onRegister, onClose }: LoginViewProps) {
   const { t, locale, setLocale } = useI18n()
   const { setSession } = useAuthStore()
+  const token = useAuthStore((s) => s.token)
   const { logoUrl } = useProjectBrandingPublic(apiUrl)
 
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+
+  // Este panel esta siempre montado: al abrir o cerrar la sesion se vacia el formulario, para que no queden el
+  // correo ni la clave de la sesion anterior al volver al login.
+  const prevToken = useRef(token)
+  useEffect(() => {
+    if (shouldResetLoginForm(prevToken.current, token)) {
+      setEmail('')
+      setPassword('')
+      setFeedback(null)
+    }
+    prevToken.current = token
+  }, [token])
 
   const clearFeedback = () => { if (feedback) setFeedback(null) }
 

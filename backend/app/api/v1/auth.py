@@ -1,3 +1,4 @@
+from typing import Optional
 from uuid import uuid4
 from sqlite3 import IntegrityError
 
@@ -10,14 +11,35 @@ from app.core.auth import (
     create_refresh_token,
     decode_token,
     hash_password,
+    refresh_cookie_max_age,
     verify_password,
 )
 from app.core.guards import get_scoped_project_even_if_banned
 from app.core.rate_limit import check_rate_limit, is_rate_limited, record_attempt
 from app.database import get_db
-from app.models.auth import LoginRequest, LoginResponse, MeResponse, RegisterRequest
+from app.models.auth import LoginRequest, LoginResponse, MeResponse, RegisterRequest, SessionResponse
 
 router = APIRouter()
+
+# La cookie de refresh se envia a todo /api/v1/auth (refresh y session). Antes el path era solo /refresh.
+_COOKIE_PATH = "/api/v1/auth"
+_LEGACY_COOKIE_PATH = "/api/v1/auth/refresh"
+
+
+def _set_refresh_cookie(response: Response, token: str) -> None:
+    """Fija la cookie de refresh con max_age igual a la vida del JWT y limpia la del path antiguo si existiera."""
+    response.delete_cookie(
+        key="refresh_token", path=_LEGACY_COOKIE_PATH, httponly=True, secure=True, samesite="none"
+    )
+    response.set_cookie(
+        key="refresh_token",
+        value=token,
+        httponly=True,
+        secure=True,
+        samesite="none",
+        max_age=refresh_cookie_max_age(),
+        path=_COOKIE_PATH,
+    )
 
 
 def _extract_client_ip(request: Request) -> str:
@@ -85,15 +107,7 @@ async def login(
     access_token = create_access_token(payload, settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     refresh_token = create_refresh_token(payload)
 
-    response.set_cookie(
-        key="refresh_token",
-        value=refresh_token,
-        httponly=True,
-        secure=True,
-        samesite="none",
-        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
-        path="/api/v1/auth/refresh",
-    )
+    _set_refresh_cookie(response, refresh_token)
 
     return LoginResponse(
         access_token=access_token,
@@ -138,15 +152,7 @@ async def register(
     access_token = create_access_token(payload, settings.ACCESS_TOKEN_EXPIRE_MINUTES)
     refresh_token = create_refresh_token(payload)
 
-    response.set_cookie(
-        key="refresh_token",
-        value=refresh_token,
-        httponly=True,
-        secure=True,
-        samesite="none",
-        max_age=settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 3600,
-        path="/api/v1/auth/refresh",
-    )
+    _set_refresh_cookie(response, refresh_token)
 
     return LoginResponse(
         access_token=access_token,
@@ -156,12 +162,8 @@ async def register(
     )
 
 
-@router.post("/refresh", response_model=LoginResponse)
-async def refresh(
-    request: Request,
-    response: Response,
-    db: aiosqlite.Connection = Depends(get_db),
-) -> LoginResponse:
+async def _renew_from_cookie(request: Request, db: aiosqlite.Connection) -> LoginResponse:
+    """Valida la cookie de refresh y emite un access token nuevo. Lanza HTTPException con el codigo de error."""
     token = request.cookies.get("refresh_token")
     if not token:
         raise HTTPException(status_code=401, detail="AUTH_REFRESH_EXPIRED")
@@ -191,15 +193,59 @@ async def refresh(
     )
 
 
+@router.post("/refresh", response_model=LoginResponse)
+async def refresh(
+    request: Request,
+    response: Response,
+    db: aiosqlite.Connection = Depends(get_db),
+) -> LoginResponse:
+    return await _renew_from_cookie(request, db)
+
+
+@router.get("/session", response_model=SessionResponse)
+async def session(
+    request: Request,
+    db: aiosqlite.Connection = Depends(get_db),
+) -> SessionResponse:
+    """
+    Estado de la sesion para el cliente, sin que este calcule nada. Si el access token (Bearer) es valido responde
+    sin tocar la base de datos. Si falta, vencio o es invalido intenta renovar con la cookie de refresh (como
+    /refresh). Una sesion revocada (SESSIONS_VALID_AFTER) responde 401 AUTH_SESSION_REVOKED sin intentar renovar.
+    """
+    auth_header: Optional[str] = request.headers.get("Authorization")
+    if auth_header and auth_header.lower().startswith("bearer "):
+        try:
+            payload = decode_token(auth_header[7:].strip())
+            return SessionResponse(
+                renewed=False,
+                role=payload.get("role", ""),
+                user_id=payload.get("sub", ""),
+                project_id=payload.get("project_id", ""),
+            )
+        except HTTPException as exc:
+            if exc.detail == "AUTH_SESSION_REVOKED":
+                raise
+
+    renewed = await _renew_from_cookie(request, db)
+    return SessionResponse(
+        renewed=True,
+        access_token=renewed.access_token,
+        role=renewed.role,
+        user_id=renewed.user_id,
+        project_id=renewed.project_id,
+    )
+
+
 @router.post("/logout", status_code=204)
 async def logout(response: Response) -> None:
-    response.delete_cookie(
-        key="refresh_token",
-        path="/api/v1/auth/refresh",
-        httponly=True,
-        secure=True,
-        samesite="none",
-    )
+    for path in (_COOKIE_PATH, _LEGACY_COOKIE_PATH):
+        response.delete_cookie(
+            key="refresh_token",
+            path=path,
+            httponly=True,
+            secure=True,
+            samesite="none",
+        )
 
 
 @router.get("/me", response_model=MeResponse)

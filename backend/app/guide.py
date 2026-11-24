@@ -336,6 +336,14 @@ _GUIDE_HTML = """<!DOCTYPE html>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/auth/session</span>
+          <span class="auth-badge">Bearer + cookie</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Cheap session check, no database query when the access token is valid. Valid token: <code>{ valid: true, renewed: false, role, user_id, project_id }</code>. Missing or expired token with a valid <code>refresh_token</code> cookie: renews like <code>/refresh</code> and answers <code>{ valid: true, renewed: true, access_token, role, user_id, project_id }</code>. Otherwise 401 with <code>AUTH_TOKEN_EXPIRED</code>, <code>AUTH_REFRESH_EXPIRED</code> or <code>AUTH_SESSION_REVOKED</code>. The refresh cookie lifetime is <code>REFRESH_TOKEN_EXPIRE_MINUTES</code> (if set) or <code>REFRESH_TOKEN_EXPIRE_DAYS</code>. Setting <code>SESSIONS_VALID_AFTER</code> (epoch seconds) in the environment and restarting revokes every token issued before it.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
           <span class="method post">POST</span>
           <span class="path">/api/v1/auth/logout</span>
           <span class="auth-badge required">Bearer</span>
@@ -581,6 +589,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>room:leave</code></td><td><code>{ room_id }</code></td><td>Leave a chat room</td></tr>
           <tr><td><code>message:send</code></td><td><code>{ room_id, content, content_type }</code></td><td>Send a message. <code>content_type</code>: <code>text</code> | <code>image</code> | <code>text+image</code></td></tr>
           <tr><td><code>message:load_more</code></td><td><code>{ room_id, before_id }</code></td><td>Load the previous page of history (50 messages before <code>before_id</code>, the oldest one loaded). Answered with <code>message:history_more</code></td></tr>
+          <tr><td><code>auth:refresh</code></td><td><code>{ token }</code></td><td>Send a fresh access token without reconnecting. Acknowledged with <code>{ ok: true }</code> or <code>{ ok: false, code }</code>. The token must belong to the same user and project as the socket. When the token of an open socket expires, every other event is rejected with an <code>error</code> event <code>{ code: "AUTH_TOKEN_EXPIRED", event }</code> and the client has a grace window (30 s by default) to send <code>auth:refresh</code> before the server disconnects it</td></tr>
           <tr><td><code>ban:state</code></td><td><code>{}</code></td><td>Ask for the user's own ban state. The server replies with <code>user:ban</code></td></tr>
           <tr><td><code>typing:start</code></td><td><code>{ room_id }</code></td><td>Notify others you are typing</td></tr>
           <tr><td><code>typing:stop</code></td><td><code>{ room_id }</code></td><td>Notify others you stopped typing</td></tr>
@@ -596,6 +605,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>message:history_more</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>Page of older messages requested with <code>message:load_more</code></td></tr>
           <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Sent to the recipient's personal room when someone else writes in a direct, Support or General chat they may not have open. No content</td></tr>
           <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Reply to an action command such as <code>/changestatus</code>, <code>/ban</code>, <code>/unban</code> or <code>/assign</code> (admin only). Sent only to the sender. <code>/assign &lt;user&gt;</code> works only inside a Support chat and answers <code>{ command: "assign", ok: true, user, role }</code> (and emits <code>ticket:updated</code>) or <code>ok: false</code> with a <code>code</code> (see the error codes)</td></tr>
+          <tr><td><code>session:expired</code></td><td><code>{ code }</code></td><td>Proactive notice when the token of an open socket reaches its expiry without a valid <code>auth:refresh</code>. <code>code</code> is <code>AUTH_TOKEN_EXPIRED</code> or <code>AUTH_SESSION_REVOKED</code>. The server disconnects the socket after the grace window unless a valid <code>auth:refresh</code> arrives</td></tr>
           <tr><td><code>user:ban</code></td><td><code>{ banned, until }</code></td><td>Sent to a user's personal room when an admin bans or unbans them with <code>/ban</code> or <code>/unban</code>, and as the reply to <code>ban:state</code>. <code>until</code> is an ISO date, or <code>null</code> for a permanent ban. A banned user cannot send messages in any chat (<code>USER_BANNED</code>) but can still read</td></tr>
           <tr><td><code>message:new</code></td><td><code>{ id, room_id, user_id, username, role, content, content_type, created_at }</code></td><td>New message broadcast to the room</td></tr>
           <tr><td><code>message:deleted</code></td><td><code>{ message_id, room_id }</code></td><td>Message removed by admin</td></tr>
@@ -616,8 +626,9 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>VALIDATION_ERROR</code></td><td>400</td><td>Malformed or missing request fields</td></tr>
           <tr><td><code>AUTH_MISSING_TOKEN</code></td><td>401</td><td>Authorization header absent</td></tr>
           <tr><td><code>AUTH_TOKEN_INVALID</code></td><td>401</td><td>JWT signature invalid or malformed</td></tr>
-          <tr><td><code>AUTH_TOKEN_EXPIRED</code></td><td>401</td><td>Access token past expiry</td></tr>
+          <tr><td><code>AUTH_TOKEN_EXPIRED</code></td><td>401</td><td>Access token past expiry (also on an open socket: renew it with <code>auth:refresh</code>)</td></tr>
           <tr><td><code>AUTH_REFRESH_EXPIRED</code></td><td>401</td><td>Refresh cookie absent or expired</td></tr>
+          <tr><td><code>AUTH_SESSION_REVOKED</code></td><td>401</td><td>Token issued before <code>SESSIONS_VALID_AFTER</code>: all sessions were revoked, log in again</td></tr>
           <tr><td><code>AUTH_INVALID_CREDENTIALS</code></td><td>401</td><td>Wrong email, password, or api_key</td></tr>
           <tr><td><code>FORBIDDEN</code></td><td>403</td><td>User lacks required role</td></tr>
           <tr><td><code>FORBIDDEN_ROOM</code></td><td>403</td><td>User not allowed in that room</td></tr>
@@ -779,6 +790,14 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <span class="auth-badge">cookie</span>
         </div>
         <p style="margin-top:0.5rem;font-size:0.85rem">Renueva el access token usando la cookie <code>refresh_token</code>. Sin body. Respuesta: nuevo <code>{ access_token, role, user_id, project_id }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/auth/session</span>
+          <span class="auth-badge">Bearer + cookie</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Verificaci&oacute;n liviana de la sesi&oacute;n, sin consultar la base de datos si el access token es v&aacute;lido. Token v&aacute;lido: <code>{ valid: true, renewed: false, role, user_id, project_id }</code>. Token ausente o vencido con cookie <code>refresh_token</code> v&aacute;lida: renueva como <code>/refresh</code> y responde <code>{ valid: true, renewed: true, access_token, role, user_id, project_id }</code>. En otro caso 401 con <code>AUTH_TOKEN_EXPIRED</code>, <code>AUTH_REFRESH_EXPIRED</code> o <code>AUTH_SESSION_REVOKED</code>. La vida de la cookie de refresh es <code>REFRESH_TOKEN_EXPIRE_MINUTES</code> (si est&aacute; definido) o <code>REFRESH_TOKEN_EXPIRE_DAYS</code>. Definir <code>SESSIONS_VALID_AFTER</code> (epoch en segundos) en el entorno y reiniciar revoca todo token emitido antes.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -1019,6 +1038,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>room:leave</code></td><td><code>{ room_id }</code></td><td>Salir de una sala</td></tr>
           <tr><td><code>message:send</code></td><td><code>{ room_id, content, content_type }</code></td><td>Enviar mensaje. <code>content_type</code>: <code>text</code> | <code>image</code> | <code>text+image</code></td></tr>
           <tr><td><code>message:load_more</code></td><td><code>{ room_id, before_id }</code></td><td>Cargar la p&aacute;gina anterior del historial (50 mensajes previos a <code>before_id</code>, el m&aacute;s viejo cargado). Se responde con <code>message:history_more</code></td></tr>
+          <tr><td><code>auth:refresh</code></td><td><code>{ token }</code></td><td>Enviar un access token nuevo sin reconectar. Responde por ack <code>{ ok: true }</code> o <code>{ ok: false, code }</code>. El token debe ser del mismo usuario y proyecto del socket. Cuando vence el token de un socket abierto, el resto de eventos se rechazan con un evento <code>error</code> <code>{ code: "AUTH_TOKEN_EXPIRED", event }</code> y el cliente tiene una ventana de gracia (30 s por defecto) para enviar <code>auth:refresh</code> antes de que el servidor lo desconecte</td></tr>
           <tr><td><code>ban:state</code></td><td><code>{}</code></td><td>Pedir el estado de bloqueo propio. El servidor responde con <code>user:ban</code></td></tr>
           <tr><td><code>typing:start</code></td><td><code>{ room_id }</code></td><td>Notificar que est&aacute;s escribiendo</td></tr>
           <tr><td><code>typing:stop</code></td><td><code>{ room_id }</code></td><td>Notificar que dejaste de escribir</td></tr>
@@ -1034,6 +1054,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>message:history_more</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>P&aacute;gina de mensajes m&aacute;s viejos pedida con <code>message:load_more</code></td></tr>
           <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Se env&iacute;a a la sala personal del destinatario cuando otra persona escribe en un chat directo, de Soporte o General que quiz&aacute; no tiene abierto. Sin contenido</td></tr>
           <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Respuesta a un comando de acci&oacute;n como <code>/changestatus</code>, <code>/ban</code>, <code>/unban</code> o <code>/assign</code> (solo admin). Se env&iacute;a solo a quien lo ejecut&oacute;. <code>/assign &lt;usuario&gt;</code> solo funciona dentro de un chat de Soporte y responde <code>{ command: "assign", ok: true, user, role }</code> (y emite <code>ticket:updated</code>) u <code>ok: false</code> con un <code>code</code> (ver los c&oacute;digos de error)</td></tr>
+          <tr><td><code>session:expired</code></td><td><code>{ code }</code></td><td>Aviso proactivo cuando el token de un socket abierto llega a su vencimiento sin un <code>auth:refresh</code> v&aacute;lido. <code>code</code> es <code>AUTH_TOKEN_EXPIRED</code> o <code>AUTH_SESSION_REVOKED</code>. El servidor desconecta el socket tras la ventana de gracia salvo que llegue un <code>auth:refresh</code> v&aacute;lido</td></tr>
           <tr><td><code>user:ban</code></td><td><code>{ banned, until }</code></td><td>Se env&iacute;a a la sala personal del usuario cuando un admin lo bloquea o desbloquea con <code>/ban</code> o <code>/unban</code>, y como respuesta a <code>ban:state</code>. <code>until</code> es una fecha ISO, o <code>null</code> si el bloqueo es permanente. Un usuario bloqueado no puede enviar mensajes en ning&uacute;n chat (<code>USER_BANNED</code>) pero s&iacute; leer</td></tr>
           <tr><td><code>message:new</code></td><td><code>{ id, room_id, user_id, username, role, content, content_type, created_at }</code></td><td>Nuevo mensaje broadcast a la sala</td></tr>
           <tr><td><code>message:deleted</code></td><td><code>{ message_id, room_id }</code></td><td>Mensaje eliminado por admin</td></tr>
@@ -1054,8 +1075,9 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>VALIDATION_ERROR</code></td><td>400</td><td>Campos faltantes o malformados</td></tr>
           <tr><td><code>AUTH_MISSING_TOKEN</code></td><td>401</td><td>Header Authorization ausente</td></tr>
           <tr><td><code>AUTH_TOKEN_INVALID</code></td><td>401</td><td>Firma JWT inv&aacute;lida o malformada</td></tr>
-          <tr><td><code>AUTH_TOKEN_EXPIRED</code></td><td>401</td><td>Access token vencido</td></tr>
+          <tr><td><code>AUTH_TOKEN_EXPIRED</code></td><td>401</td><td>Access token vencido (tambi&eacute;n en un socket abierto: renovarlo con <code>auth:refresh</code>)</td></tr>
           <tr><td><code>AUTH_REFRESH_EXPIRED</code></td><td>401</td><td>Cookie de refresh ausente o vencida</td></tr>
+          <tr><td><code>AUTH_SESSION_REVOKED</code></td><td>401</td><td>Token emitido antes de <code>SESSIONS_VALID_AFTER</code>: todas las sesiones fueron revocadas, volver a iniciar sesi&oacute;n</td></tr>
           <tr><td><code>AUTH_INVALID_CREDENTIALS</code></td><td>401</td><td>Email, password o api_key incorrectos</td></tr>
           <tr><td><code>FORBIDDEN</code></td><td>403</td><td>Usuario sin el rol requerido</td></tr>
           <tr><td><code>FORBIDDEN_ROOM</code></td><td>403</td><td>Usuario no tiene acceso a esa sala</td></tr>

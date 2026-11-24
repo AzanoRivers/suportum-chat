@@ -1,0 +1,71 @@
+/* ── Aviso "Tu sesion expiro" ──────────────────────────────────────
+   Cubre el panel (.widget-shell__body es position: relative). Entrada y salida con las recetas de glitch.css; las
+   duraciones llegan de lib/sessionExpiry.ts como --session-notice-in-ms y --session-notice-out-ms. */
+.suportum-root .session-notice {
+  --glitch-duration: var(--session-notice-in-ms, 650ms);
+  --glitch-out-ms: var(--session-notice-out-ms, 420ms);
+  position: absolute;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  background-color: var(--color-bg-overlay);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.suportum-root .session-notice__card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  max-width: 20rem;
+  padding: 1.5rem 1.25rem;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(255, 200, 87, 0.3);
+  background-color: rgba(255, 200, 87, 0.08);
+  /* Lineas de escaneo CRT, estaticas, igual que el banner de avisos */
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.035) 0,
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  box-shadow: 0 0 24px -6px rgba(255, 200, 87, 0.4);
+}
+
+.suportum-root .session-notice__icon { color: var(--color-warning); }
+
+.suportum-root .session-notice__title {
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--color-warning);
+}
+
+.suportum-root .session-notice__body {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.4;
+  color: var(--color-text-secondary);
+}
+
+/* Boton Ok: atomo Button. Touch target >= 44px (min-h-11 del atomo) y texto >= 16px. */
+.suportum-root .session-notice__actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 0.5rem;
+}
+
+.suportum-root .session-notice__ok {
+  min-width: 7rem;
+  min-height: 2.75rem;
+  font-size: 1rem;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}

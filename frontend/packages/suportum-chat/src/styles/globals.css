@@ -27,6 +27,7 @@
 @import './molecules/connection.css';
 @import './organisms/auth-views.css';
 @import './organisms/app-launcher.css';
+@import './organisms/launcher-entrance.css';
 @import './organisms/chat-header.css';
 @import './organisms/loading-screen.css';
 @import './organisms/slide-stack.css';
@@ -34,6 +35,7 @@
 @import './organisms/tickets.css';
 @import './organisms/chat-panel.css';
 @import './organisms/setup.css';
+@import './organisms/session-notice.css';
 @import './templates/widget-shell.css';
 @import './templates/os-shell.css';
 @import './templates/floating-widget.css';

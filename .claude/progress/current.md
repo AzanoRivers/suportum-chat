@@ -1,8 +1,7 @@
 # Sesion Activa
 
-> Sesion 2026-11-18 (segunda parte) cerrada. Todo implementado, revisado y commiteado en un solo commit grande (sin push).
+> Sin trabajo en curso. Ultima sesion cerrada: 2026-11-23, vencimiento de sesion controlado por el backend (ver history.md).
 
-## Estado
+## Siguiente
 
-- Sin trabajo en curso. Pendiente solo la prueba manual visual del usuario.
-- Preferencia del usuario: commits grandes unicos y reviewers solo cuando los pide.
+Mejora grafica del home (launcher), solicitada por el usuario.

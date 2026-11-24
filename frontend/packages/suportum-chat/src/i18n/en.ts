@@ -408,7 +408,13 @@ export const en = {
     all: 'All',
     createdAt: 'Created',
   },
+  session: {
+    expiredTitle: 'Your session expired',
+    expiredBody: 'For your security we signed you out. Sign in again to continue.',
+    ok: 'Ok',
+  },
   errors: {
+    AUTH_SESSION_REVOKED: 'Your session was closed. Please sign in again.',
     AUTH_MISSING_TOKEN: 'Authentication required.',
     AUTH_TOKEN_EXPIRED: 'Your session has expired. Please sign in again.',
     AUTH_TOKEN_INVALID: 'Invalid authentication token.',

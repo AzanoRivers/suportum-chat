@@ -1,4 +1,5 @@
 import re
+from typing import Optional
 
 from pydantic import BaseModel, EmailStr, field_validator
 
@@ -46,3 +47,14 @@ class MeResponse(BaseModel):
     role: str
     project_id: str
     username: str
+
+
+class SessionResponse(BaseModel):
+    """Estado de la sesion. `access_token` solo viene si el servidor renovo con la cookie de refresh."""
+    valid: bool = True
+    renewed: bool = False
+    access_token: Optional[str] = None
+    token_type: str = "bearer"
+    role: str
+    user_id: str
+    project_id: str

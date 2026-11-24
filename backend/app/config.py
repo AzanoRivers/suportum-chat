@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     SECRET_KEY: str
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 1
+    # Si esta definido, manda sobre REFRESH_TOKEN_EXPIRE_DAYS (JWT de refresh y max_age de la cookie)
+    REFRESH_TOKEN_EXPIRE_MINUTES: Optional[int] = None
+    # Epoch en segundos: todo token emitido antes (iat) se rechaza. 0 = sin corte ("boton de panico" via env + reinicio)
+    SESSIONS_VALID_AFTER: int = 0
     DATABASE_URL: str = _DEFAULT_DB
     CORS_ORIGINS: str = "http://localhost:5173"
     ENVIRONMENT: str = "development"
@@ -32,6 +36,8 @@ class Settings(BaseSettings):
     MAX_LOGO_DIMENSION_PX: int = 512
     SOCKET_MSG_RATE_MAX: int = 30
     SOCKET_MSG_RATE_WINDOW: int = 60
+    # Segundos que un socket con el token vencido tiene para enviar `auth:refresh` antes de ser desconectado
+    SOCKET_AUTH_GRACE_SECONDS: int = 30
     LOGIN_RATE_LIMIT_MAX: int = 5
     LOGIN_RATE_LIMIT_WINDOW: int = 300
     LOGIN_IP_RATE_LIMIT_MAX: int = 30
@@ -60,6 +66,9 @@ class Settings(BaseSettings):
         for key in ("AWS_SES_ACCESS_KEY_ID", "AWS_SES_SECRET_ACCESS_KEY", "AWS_SES_FROM_EMAIL"):
             if not values.get(key):
                 values[key] = None
+        # REFRESH_TOKEN_EXPIRE_MINUTES= (vacio) equivale a no definido
+        if values.get("REFRESH_TOKEN_EXPIRE_MINUTES") in ("", None):
+            values.pop("REFRESH_TOKEN_EXPIRE_MINUTES", None)
         return values
 
 

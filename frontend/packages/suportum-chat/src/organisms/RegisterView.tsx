@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { X, LogIn } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { Spinner } from '../atoms/Spinner'
@@ -8,6 +8,7 @@ import { FormField } from '../molecules/FormField'
 import { PasswordField } from '../molecules/PasswordField'
 import { ProjectLogo } from '../atoms/ProjectLogo'
 import { useAuthStore } from '../store/authStore'
+import { shouldResetLoginForm } from '../lib/sessionWatch'
 import { useProjectBrandingPublic } from '../hooks/useProjectBrandingPublic'
 import { requestAuthAnimation } from '../lib/authAnimation'
 import { retryOnNetworkError } from '../lib/retry'
@@ -25,6 +26,7 @@ interface RegisterViewProps {
 export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewProps) {
   const { t, locale, setLocale } = useI18n()
   const { setSession, setVerified } = useAuthStore()
+  const token = useAuthStore((s) => s.token)
   const { logoUrl } = useProjectBrandingPublic(apiUrl)
 
   const [email, setEmail] = useState('')
@@ -32,6 +34,18 @@ export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewPr
   const [password, setPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+
+  // Panel siempre montado: se vacia el formulario al abrir o cerrar la sesion (ver LoginView)
+  const prevToken = useRef(token)
+  useEffect(() => {
+    if (shouldResetLoginForm(prevToken.current, token)) {
+      setEmail('')
+      setUsername('')
+      setPassword('')
+      setFeedback(null)
+    }
+    prevToken.current = token
+  }, [token])
 
   const clearFeedback = () => { if (feedback) setFeedback(null) }
 

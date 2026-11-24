@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useAuthStore } from '../store/authStore'
+import { loseSession } from '../store/sessionNoticeStore'
 
 const RETRY_BASE_MS = 1000
 const RETRY_MAX_MS = 10000
@@ -27,7 +28,11 @@ export function useSessionVerifier(apiUrl: string): void {
           credentials: 'include',
         })
         if (cancelled) return
-        if (res.status === 401 || res.status === 403) {
+        if (res.status === 401) {
+          loseSession()
+          return
+        }
+        if (res.status === 403) {
           clearSession()
           return
         }

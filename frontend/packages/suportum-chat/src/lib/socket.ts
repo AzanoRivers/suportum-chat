@@ -1,5 +1,6 @@
 import { io, Socket } from 'socket.io-client'
 import { useAuthStore } from '../store/authStore'
+import { loseSession } from '../store/sessionNoticeStore'
 import { getBaseUrl } from './config'
 
 let globalSocket: Socket | null = null
@@ -20,8 +21,8 @@ export function getSocket(token: string, apiKey: string): Socket {
     globalSocket.on('connect_error', (err) => {
       try {
         const data = JSON.parse(err.message)
-        if (['AUTH_TOKEN_INVALID', 'AUTH_TOKEN_EXPIRED', 'FORBIDDEN'].includes(data.code)) {
-          useAuthStore.getState().clearSession()
+        if (['AUTH_TOKEN_INVALID', 'AUTH_TOKEN_EXPIRED', 'AUTH_SESSION_REVOKED', 'FORBIDDEN'].includes(data.code)) {
+          loseSession()
         }
       } catch {
         // Error de red - dejar que reconnect lo intente

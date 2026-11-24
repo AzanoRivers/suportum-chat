@@ -408,7 +408,13 @@ export const es = {
     all: 'Todos',
     createdAt: 'Creado',
   },
+  session: {
+    expiredTitle: 'Tu sesión expiró',
+    expiredBody: 'Por tu seguridad cerramos tu sesión. Inicia sesión de nuevo para continuar.',
+    ok: 'Ok',
+  },
   errors: {
+    AUTH_SESSION_REVOKED: 'Tu sesión fue cerrada. Por favor inicia sesión nuevamente.',
     AUTH_MISSING_TOKEN: 'Se requiere autenticación.',
     AUTH_TOKEN_EXPIRED: 'Tu sesión ha expirado. Por favor inicia sesión nuevamente.',
     AUTH_TOKEN_INVALID: 'Token de autenticación inválido.',

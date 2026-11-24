@@ -362,6 +362,15 @@ ls frontend\packages\suportum-chat\dist\
 }
 ```
 
+### 11.1 Nota: entrada glitch del home (AppLauncher)
+Tras login o registro, los iconos del home aparecen en cascada con un glitch VHS (franjas con clip-path,
+separacion rojo y cian por pseudo-elementos, salto lateral alterno via `--glitch-dir`). Solo transform,
+opacity, clip-path y brightness; un unico juego de keyframes; `will-change` solo mientras anima. Tiempos
+puros y tope de ~900 ms en `src/lib/launcherEntrance.ts` (con tests); estilos en
+`src/styles/organisms/launcher-entrance.css`. Solo se activa si `requestAuthAnimation()` fue llamado
+(login, registro); un remonte o volver al home no la repite. Re-expandir la ventana o restaurar sesion
+usa la aparicion suave anterior. `prefers-reduced-motion`: fade corto sin movimiento.
+
 ## 12. Criterios de Aprobación (Done)
 - [ ] Cero findings en grep de auditoría iOS (clip, backdrop sin webkit, 100vh sin dvh, text-sm en inputs)
 - [ ] Todos los estados vacíos implementados

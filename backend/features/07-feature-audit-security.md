@@ -130,3 +130,26 @@ curl -H "Authorization: Bearer <token_proyecto_A>" \
 - [ ] Rate limit funciona en messages (30/60s)
 - [ ] `password` nunca en ninguna respuesta de usuario
 - [ ] Reviewer confirma APPROVED
+
+## 8. Extension: control de expiracion del token en el socket abierto
+
+Hasta ahora el JWT solo se validaba en `connect`. Un socket abierto seguia operando con un token vencido. El control vive en el BACKEND, el frontend solo obedece.
+
+- En `connect` se guarda el `exp` del token en la sesion del socket (`save_session`).
+- `app/sockets/auth_guard.py`: decorador `requires_fresh_token(evento)` aplicado a todos los eventos entrantes salvo `auth:refresh`. Si el token vencio, el evento no se procesa, se emite `error` con `{ code: "AUTH_TOKEN_EXPIRED", event }` y arranca un temporizador de gracia por socket (uno solo, los rechazos repetidos no lo reinician).
+- Evento `auth:refresh` con `{ token }`: valida con `decode_token`, exige el mismo usuario y proyecto (y namespace) de la sesion, actualiza `exp`, cancela la gracia y responde por ack `{ ok: true }`. Si falla responde `{ ok: false, code }` (`AUTH_TOKEN_INVALID`, `AUTH_TOKEN_EXPIRED`, `FORBIDDEN` o `VALIDATION_ERROR`) y la gracia sigue.
+- Gracia: `SOCKET_AUTH_GRACE_SECONDS` (por defecto 30, en `config.py` y `.env.example`). Al cumplirse sin token valido, `sio.disconnect`. El temporizador se limpia en `disconnect`.
+- Documentado en `app/guide.py` (EN/ES) y `app/guide_ai.py`.
+- Pruebas: `tests/test_socket_token_expiry.py`.
+
+## 9. Extension: vida de la sesion controlada por env, revocacion y aviso proactivo
+
+Sin features nuevas. Todo se opera con variables de entorno y reinicio (pensado para un futuro dashboard).
+
+- `REFRESH_TOKEN_EXPIRE_MINUTES` (opcional): si esta definido manda sobre `REFRESH_TOKEN_EXPIRE_DAYS`, tanto en el JWT de refresh como en el `max_age` de la cookie (`core/auth.py: refresh_token_ttl`, `refresh_cookie_max_age`).
+- `SESSIONS_VALID_AFTER` (epoch en segundos, 0 = off): `decode_token` rechaza todo token con `iat` anterior con `AUTH_SESSION_REVOKED` (REST, `/auth/refresh`, `/auth/session`, connect y `auth:refresh`). El guard de eventos tambien lo revisa sobre el `iat` guardado en la sesion del socket. Un token sin `iat` cuenta como revocado cuando el corte es mayor que 0. Los tokens llevan `iat` y `exp` en segundos enteros.
+- La cookie de refresh pasa a `path=/api/v1/auth` (antes solo `/refresh`) para que tambien llegue a `GET /api/v1/auth/session`. Login y registro limpian la cookie del path antiguo y logout borra ambas.
+- `GET /api/v1/auth/session`: token de acceso valido responde `{ valid, renewed: false, role, user_id, project_id }` sin consultar la base de datos. Si falta o vencio, renueva con la cookie igual que `/refresh` (`renewed: true` y `access_token`). Si no, 401 con `AUTH_TOKEN_EXPIRED`, `AUTH_REFRESH_EXPIRED` o `AUTH_SESSION_REVOKED` (la revocacion no intenta renovar).
+- Aviso proactivo (`sockets/auth_guard.py`): `schedule_expiry` programa UN temporizador por socket al `exp` (connect y cada `auth:refresh` valido lo reemplazan). Al cumplirse, si la sesion sigue con ese `exp`, emite `session:expired` con `{ code }` y arranca la misma gracia que ya desconecta. `disconnect` limpia ambos temporizadores (`cancel_session_timers`).
+- Nuevo codigo `AUTH_SESSION_REVOKED` en README, `guide.py` y `guide_ai.py`.
+- Pruebas: `tests/test_session_control.py`.

@@ -24,8 +24,14 @@ _GUIDE_AI = {
         "obtain": "POST /api/v1/auth/login or POST /api/v1/auth/register",
         "header": "Authorization: Bearer <access_token>",
         "access_token_ttl": "15 minutes",
-        "refresh_token_ttl": "7 days",
-        "refresh_mechanism": "POST /api/v1/auth/refresh using refresh_token HttpOnly cookie",
+        "refresh_token_ttl": "REFRESH_TOKEN_EXPIRE_MINUTES if set, else REFRESH_TOKEN_EXPIRE_DAYS (env vars). Also the cookie max_age",
+        "refresh_mechanism": "POST /api/v1/auth/refresh using refresh_token HttpOnly cookie (cookie path /api/v1/auth)",
+        "session_check": "GET /api/v1/auth/session: cheap check that renews with the cookie when the access token is expired",
+        "revocation": (
+            "Env var SESSIONS_VALID_AFTER (epoch seconds, default 0 = off). Every token (access and refresh) with iat "
+            "before it is rejected with AUTH_SESSION_REVOKED in REST, /auth/refresh, /auth/session and sockets. "
+            "Tokens without iat count as revoked when it is > 0. Change it and restart the backend."
+        ),
         "api_key_note": (
             "api_key is a PUBLIC project identifier (like Firebase apiKey or Intercom app_id). "
             "Safe to embed in client-side code. "
@@ -119,6 +125,20 @@ _GUIDE_AI = {
                 "description": "Renew access token without re-login.",
                 "response": {
                     "access_token": "string",
+                    "role": "string",
+                    "user_id": "string",
+                    "project_id": "string",
+                },
+            },
+            {
+                "method": "GET",
+                "path": "/api/v1/auth/session",
+                "auth": "Bearer (optional) + refresh_token cookie",
+                "description": "Cheap session check. Valid access token: no DB query, renewed=false. Missing or expired token and valid cookie: renews like /refresh (renewed=true, access_token included). Otherwise 401 AUTH_TOKEN_EXPIRED, AUTH_REFRESH_EXPIRED or AUTH_SESSION_REVOKED.",
+                "response": {
+                    "valid": True,
+                    "renewed": "boolean",
+                    "access_token": "string or null (only when renewed)",
                     "role": "string",
                     "user_id": "string",
                     "project_id": "string",
@@ -322,6 +342,11 @@ _GUIDE_AI = {
         },
         "client_to_server": [
             {
+                "event": "auth:refresh",
+                "payload": {"token": "string"},
+                "description": "Send a fresh access token on an open socket. Ack: {ok: true} or {ok: false, code}. Must be the same user and project. When the socket token expires every other event is rejected with an error event {code: AUTH_TOKEN_EXPIRED, event}, and the server disconnects the socket if no valid auth:refresh arrives within SOCKET_AUTH_GRACE_SECONDS (default 30).",
+            },
+            {
                 "event": "room:join",
                 "payload": {"room_id": "string"},
                 "description": "Join a chat room and receive its message history (message:history event).",
@@ -365,6 +390,11 @@ _GUIDE_AI = {
             },
         ],
         "server_to_client": [
+            {
+                "event": "session:expired",
+                "payload": {"code": "AUTH_TOKEN_EXPIRED | AUTH_SESSION_REVOKED"},
+                "trigger": "Proactive: the socket token reached its exp without a valid auth:refresh. The server disconnects after SOCKET_AUTH_GRACE_SECONDS unless a valid auth:refresh arrives. Clients should call GET /api/v1/auth/session.",
+            },
             {
                 "event": "message:history",
                 "payload": {"room_id": "string", "messages": "Message[]", "has_more": "boolean"},
@@ -413,8 +443,9 @@ _GUIDE_AI = {
         "VALIDATION_ERROR":          {"http": 400, "trigger": "Malformed or missing request fields"},
         "AUTH_MISSING_TOKEN":         {"http": 401, "trigger": "Authorization header absent"},
         "AUTH_TOKEN_INVALID":         {"http": 401, "trigger": "JWT signature invalid or malformed"},
-        "AUTH_TOKEN_EXPIRED":         {"http": 401, "trigger": "Access token past expiry"},
+        "AUTH_TOKEN_EXPIRED":         {"http": 401, "trigger": "Access token past expiry (also on an open socket: renew with auth:refresh)"},
         "AUTH_REFRESH_EXPIRED":       {"http": 401, "trigger": "Refresh cookie absent or expired"},
+        "AUTH_SESSION_REVOKED":       {"http": 401, "trigger": "Token issued before SESSIONS_VALID_AFTER (all sessions revoked)"},
         "AUTH_INVALID_CREDENTIALS":   {"http": 401, "trigger": "Wrong email, password, or api_key"},
         "FORBIDDEN":                  {"http": 403, "trigger": "User lacks required role"},
         "FORBIDDEN_ROOM":             {"http": 403, "trigger": "User not allowed in that room"},

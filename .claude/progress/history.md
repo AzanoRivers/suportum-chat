@@ -592,3 +592,17 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
   sesiones y listas obsoletas); corregido y aprobado por reviewer-light.
 - Contrato: `react` y `react-dom` pasan a `^19.0.0` como peer (por `inert`); READMEs y spec 00 actualizados.
 - Verificacion: backend 2942 tests, frontend 273 tests, typecheck y build limpios, 0 em dash. Pendiente: prueba manual visual.
+
+### Sesion 2026-11-23: vencimiento de sesion controlado por el backend (extension de b07 y f01)
+
+- Socket: guard de token (`requires_fresh_token`, error `AUTH_TOKEN_EXPIRED`), evento `auth:refresh`, aviso proactivo `session:expired` y
+  desconexion tras gracia `SOCKET_AUTH_GRACE_SECONDS` (30).
+- Duracion por env: `REFRESH_TOKEN_EXPIRE_MINUTES` (opcional, manda sobre `REFRESH_TOKEN_EXPIRE_DAYS`, ahora 1 dia por defecto).
+  Boton de panico: `SESSIONS_VALID_AFTER` (epoch, tokens anteriores rechazados con `AUTH_SESSION_REVOKED` en REST, refresh, session y socket).
+- `GET /api/v1/auth/session`. Cookie de refresh pasa a path `/api/v1/auth` (la antigua se limpia en login y logout).
+- Frontend: `useSessionWatch` (abrir, maximizar, restaurar, visibilidad), `useSocketAuth`, aviso "Tu sesion expiro" animado con boton Ok
+  (`SessionExpiredOverlay`), formularios limpios al cruzar la sesion, entrada glitch del launcher tras login (solo transform, opacity,
+  clip-path y brightness).
+- Docs: seccion "Control de Sesion" en `backend/README.md` (ES y EN), guia `/guide`, specs b07 y f01 (secciones 8, 9, 13, 14) y f07.
+- Multisesion permitida a proposito (sin limite ni registro de sesiones).
+- Pendiente: prueba manual visual de la animacion del home (mejora grafica prevista), confirmar cambio de path de la cookie antes de publicar.

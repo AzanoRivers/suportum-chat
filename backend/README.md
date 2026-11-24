@@ -83,7 +83,54 @@ mkdir -p /home/opc/suportum-data/db /home/opc/suportum-data/uploads
 | `UPLOAD_DIR` | Directory for uploaded images. Leave blank for OS temp default |
 | `CORS_ORIGINS` | Comma-separated allowed origins |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime in minutes (default: 15) |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh token lifetime in days (default: 7) |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh token lifetime in days (default: 1) |
+| `REFRESH_TOKEN_EXPIRE_MINUTES` | Optional. If set, overrides `REFRESH_TOKEN_EXPIRE_DAYS` (refresh JWT and cookie max_age) |
+| `SESSIONS_VALID_AFTER` | Epoch seconds (default: 0 = off). Tokens issued before it are rejected with `AUTH_SESSION_REVOKED`. Set to now and restart to revoke every session |
+| `SOCKET_AUTH_GRACE_SECONDS` | Seconds an open socket with an expired token has to send `auth:refresh` before the server disconnects it (default: 30) |
+
+### Session Control (duration and panic button)
+
+All session expiry is decided by the backend. The client only obeys. It is controlled solely by environment variables and a backend restart, so a future dashboard can change them.
+
+**Two tokens:**
+- **Access token** (`ACCESS_TOKEN_EXPIRE_MINUTES`, default 15 min): sent with every request. When it expires, the widget silently asks for a new one using the refresh cookie.
+- **Refresh token** (`REFRESH_TOKEN_EXPIRE_DAYS`, default 1 day): httpOnly cookie. It sets the real session length and is not extended by activity. When it dies, the widget shows "Your session expired" and asks for login.
+
+A session ends between the refresh lifetime and that lifetime plus one access token (by default, between 24 h and 24 h 15 min). To get closer to the exact hour, lower `ACCESS_TOKEN_EXPIRE_MINUTES`.
+
+**Change how long a session lasts** (edit `.env` and restart the backend; applies to new logins, already issued tokens keep their lifetime):
+
+| I want it to last | Setting |
+|---|---|
+| 1 minute | `REFRESH_TOKEN_EXPIRE_MINUTES=1` |
+| 10 minutes | `REFRESH_TOKEN_EXPIRE_MINUTES=10` |
+| 1 day (default) | `REFRESH_TOKEN_EXPIRE_DAYS=1` and no `REFRESH_TOKEN_EXPIRE_MINUTES` |
+| 7 days | `REFRESH_TOKEN_EXPIRE_DAYS=7` and no `REFRESH_TOKEN_EXPIRE_MINUTES` |
+
+`REFRESH_TOKEN_EXPIRE_MINUTES`, when set, always wins over days. For testing, `ACCESS_TOKEN_EXPIRE_MINUTES=1` makes the access token renew every minute.
+
+**Panic button: expire every session instantly.** `SESSIONS_VALID_AFTER` is an epoch cutoff (seconds). Any token issued before that moment is rejected with `AUTH_SESSION_REVOKED`, on REST, `/auth/refresh`, `/auth/session` and sockets. Open widgets show "Your session expired" and ask for login.
+
+```powershell
+# Windows (PowerShell): current epoch
+[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+```
+
+```bash
+# Linux (VPS): current epoch
+date +%s
+```
+
+1. Put the number in `.env`: `SESSIONS_VALID_AFTER=1790000000`.
+2. Restart the backend (`sudo systemctl restart suportum` on the VPS).
+3. Logins made after the cutoff work normally. You can leave the value in place or set it to `0` (no cutoff). Setting it to `0` makes revoked tokens valid again until they expire on their own, so leaving the value is safer.
+
+**Good to know:**
+- **It is global:** it cuts every user of every project on that instance. There is no per-user or per-session cutoff.
+- **Multi-session allowed:** one account can be logged in on several browsers or IPs at once. Each login has its own token pair, and logging out in one does not affect the others.
+- **Status endpoint:** `GET /api/v1/auth/session` reports whether the session is still valid and renews the access token if needed. The widget calls it when the chat opens, maximizes or restores, and when the tab becomes visible again.
+- **Open socket:** the server emits `session:expired` when the session ends and disconnects after `SOCKET_AUTH_GRACE_SECONDS` if no valid token arrives through `auth:refresh`.
+- **Refresh cookie:** its path is `/api/v1/auth`. New logins delete the cookie from the old path (`/api/v1/auth/refresh`).
 
 ### Production Deployment
 
@@ -125,6 +172,7 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 | `AUTH_TOKEN_INVALID` | 401 | JWT signature invalid or payload malformed |
 | `AUTH_TOKEN_EXPIRED` | 401 | Access token past its expiry timestamp |
 | `AUTH_REFRESH_EXPIRED` | 401 | Refresh token cookie absent or expired |
+| `AUTH_SESSION_REVOKED` | 401 | Token issued before `SESSIONS_VALID_AFTER` (all sessions revoked) |
 
 ### Authorization Errors
 
@@ -259,7 +307,54 @@ mkdir -p /home/opc/suportum-data/db /home/opc/suportum-data/uploads
 | `UPLOAD_DIR` | Directorio de imagenes. Dejar vacio para default del OS |
 | `CORS_ORIGINS` | Origenes CORS permitidos, separados por comas |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Duracion del access token en minutos (default: 15) |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | Duracion del refresh token en dias (default: 7) |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | Duracion del refresh token en dias (default: 1) |
+| `REFRESH_TOKEN_EXPIRE_MINUTES` | Opcional. Si se define, manda sobre `REFRESH_TOKEN_EXPIRE_DAYS` (JWT de refresh y max_age de la cookie) |
+| `SESSIONS_VALID_AFTER` | Epoch en segundos (default: 0 = sin corte). Los tokens emitidos antes se rechazan con `AUTH_SESSION_REVOKED`. Definirlo a ahora y reiniciar revoca todas las sesiones |
+| `SOCKET_AUTH_GRACE_SECONDS` | Segundos que un socket con token vencido tiene para mandar `auth:refresh` antes de que el servidor lo desconecte (default: 30) |
+
+### Control de Sesión (duración y botón de pánico)
+
+Toda la expiración de sesión la decide el backend. El cliente solo obedece. Se controla únicamente con variables de entorno y un reinicio del backend, pensado para que un dashboard futuro pueda cambiarlas.
+
+**Dos tokens:**
+- **Access token** (`ACCESS_TOKEN_EXPIRE_MINUTES`, default 15 min): viaja en cada petición. Cuando vence, el widget pide uno nuevo con la cookie de refresh, sin que el usuario lo note.
+- **Refresh token** (`REFRESH_TOKEN_EXPIRE_DAYS`, default 1 día): cookie httpOnly. Define la duración real de la sesión, no se renueva con el uso. Cuando muere, el widget muestra "Tu sesión expiró" y pide login.
+
+La sesión cae entre la duración del refresh y esa duración más un access token (por defecto, entre 24 h y 24 h 15 min). Para acercarse a la hora exacta, bajar `ACCESS_TOKEN_EXPIRE_MINUTES`.
+
+**Cambiar cuánto dura la sesión** (editar `.env` y reiniciar el backend; aplica a los logins nuevos, los ya emitidos conservan su duración):
+
+| Quiero que dure | Configuración |
+|---|---|
+| 1 minuto | `REFRESH_TOKEN_EXPIRE_MINUTES=1` |
+| 10 minutos | `REFRESH_TOKEN_EXPIRE_MINUTES=10` |
+| 1 día (default) | `REFRESH_TOKEN_EXPIRE_DAYS=1` y sin `REFRESH_TOKEN_EXPIRE_MINUTES` |
+| 7 días | `REFRESH_TOKEN_EXPIRE_DAYS=7` y sin `REFRESH_TOKEN_EXPIRE_MINUTES` |
+
+`REFRESH_TOKEN_EXPIRE_MINUTES`, si está definida, siempre manda sobre los días. Para pruebas, `ACCESS_TOKEN_EXPIRE_MINUTES=1` hace que el access token se renueve cada minuto.
+
+**Botón de pánico: expirar todas las sesiones al instante.** `SESSIONS_VALID_AFTER` es un corte en epoch (segundos). Todo token emitido antes de ese momento se rechaza con `AUTH_SESSION_REVOKED`, en REST, `/auth/refresh`, `/auth/session` y socket. Los widgets abiertos muestran "Tu sesión expiró" y piden login.
+
+```powershell
+# Windows (PowerShell): epoch actual
+[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()
+```
+
+```bash
+# Linux (VPS): epoch actual
+date +%s
+```
+
+1. Poner el número obtenido en `.env`: `SESSIONS_VALID_AFTER=1790000000`.
+2. Reiniciar el backend (`sudo systemctl restart suportum` en el VPS).
+3. Para volver a permitir sesiones normales, los logins posteriores al corte funcionan solos. Se puede dejar el valor o ponerlo en `0` (sin corte). Al ponerlo en `0` los tokens revocados vuelven a ser válidos mientras no hayan vencido, por eso conviene dejar el valor en lugar de borrarlo.
+
+**Cosas a saber:**
+- **Es global:** corta a todos los usuarios de todos los proyectos de esa instancia. No hay corte por usuario ni por sesión.
+- **Multisesión permitida:** una cuenta puede estar logueada en varios navegadores o IPs a la vez. Cada login tiene su propio par de tokens, y cerrar sesión en uno no afecta a los demás.
+- **Endpoint de estado:** `GET /api/v1/auth/session` dice si la sesión sigue válida y renueva el access token si hace falta. El widget lo consulta al abrir, maximizar o restaurar el chat y al volver a la pestaña.
+- **Socket abierto:** el servidor avisa con el evento `session:expired` al vencer la sesión y desconecta tras `SOCKET_AUTH_GRACE_SECONDS` si no llega un token válido por `auth:refresh`.
+- **Cookie de refresh:** su path es `/api/v1/auth`. Los logins nuevos borran la cookie del path anterior (`/api/v1/auth/refresh`).
 
 ### Despliegue en Producción
 
@@ -301,6 +396,7 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 | `AUTH_TOKEN_INVALID` | 401 | Firma JWT inválida o payload malformado |
 | `AUTH_TOKEN_EXPIRED` | 401 | Access token vencido |
 | `AUTH_REFRESH_EXPIRED` | 401 | Cookie de refresh token ausente o vencida |
+| `AUTH_SESSION_REVOKED` | 401 | Token emitido antes de `SESSIONS_VALID_AFTER` (todas las sesiones revocadas) |
 
 ### Errores de Autorización
 

@@ -247,3 +247,23 @@ export function WidgetShell({ apiUrl, apiKey, onClose }) {
 - [ ] Routing por rol correcto (client/agent/admin ve su vista)
 - [ ] Inputs son text-base (verificar con DevTools → 16px)
 - [ ] Reviewer confirma APPROVED
+
+## 13. Extension: sesion del socket gobernada por el servidor
+
+El backend decide cuando vence el token de un socket abierto (ver `backend/features/07-feature-audit-security.md`, seccion 8). El frontend no calcula expiraciones.
+
+- `hooks/useSocketAuth.ts` (montado en `FloatingWidget`): ante `AUTH_TOKEN_EXPIRED` por el evento `error` del socket renueva por REST con `tryRefreshToken` (el mismo mecanismo de `lib/api.ts`, que actualiza el token del store), emite `auth:refresh` con el token nuevo y espera el ack.
+- Si la renovacion REST falla, o el servidor rechaza el token, o desconecta el socket (`io server disconnect`), se usa el logout existente (`clearSession`, y el efecto de `FloatingWidget` resetea los stores y llama `clearListOwner`), lo que lleva a la pantalla de login.
+- Sin ack (timeout) no se hace nada: si el token no llego, el servidor desconecta y se cierra sesion.
+- Reintento del evento rechazado: el servidor solo informa el nombre del evento, no su contenido, por eso solo se reintentan los eventos sin datos propios (`ban:state`). `message:send`, `room:join` y el resto NO se reintentan (el usuario reenvia el mensaje, la sala se vuelve a unir al reabrirla).
+- Logica pura en `lib/socketAuth.ts` con pruebas en `tests/socketAuth.test.mts`.
+
+## 14. Extension: vigilancia de sesion y transicion de expiracion
+
+El cliente no calcula expiraciones: pregunta al servidor (`GET /auth/session`) y reacciona.
+
+- `hooks/useSessionWatch.ts` (montado en `FloatingWidget`): chequea al abrir, maximizar o restaurar de minimizado, al volver la pestana a visible (`visibilitychange`), al recibir `session:expired` y ante una desconexion por auth. Una sola llamada en vuelo (`createFetchGate`) y separacion minima entre chequeos (`lib/sessionWatch.ts`, logica pura).
+- Respuesta renovada: se actualiza el token del store (y el socket recibe `auth:refresh`). 401: arranca el aviso de expiracion.
+- `lib/sessionExpiry.ts`: maquina de estados pura del aviso (`idle -> overlay -> leaving -> idle`) reutilizando la tecnica de `lib/exitPhase.ts`. Al vencer se muestra el overlay "Tu sesion expiro" con entrada glitch y queda abierto, sin temporizador, hasta que el usuario pulsa el boton Ok (atomo `Button`, i18n `session.ok`; Enter y Escape tambien cierran). Ok lanza la salida glitch (respeta `prefers-reduced-motion`), cierra la sesion y deja ver el login. Mientras esta abierto, los paneles de debajo van `inert` + `aria-hidden` y el foco va al Ok (`role="alertdialog"`). Un segundo evento de expiracion con el aviso abierto no lo duplica ni lo reinicia. Si el widget esta minimizado o cerrado, el aviso queda pendiente y se ve al abrirlo. Se elimino el banner persistente del login (redundante con el Ok).
+- Textos en i18n es/en. Los inputs del login montan vacios tras cerrar sesion.
+- Pruebas: `tests/sessionWatch.test.mts`, `tests/sessionExpiry.test.mts`.

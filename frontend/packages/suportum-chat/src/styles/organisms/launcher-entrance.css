@@ -1,0 +1,121 @@
+/* ══════════════════════════════════════════════════════════════════
+   Entrada del home tras login o registro: cada icono aparece con un glitch VHS en cascada.
+   Las cifras de tiempo viven en lib/launcherEntrance.ts (los tiempos de cada icono y del
+   avatar/footer se publican aqui como variables con el mismo valor).
+
+   Decisiones de rendimiento (iOS Safari incluido):
+   - Solo transform, opacity, clip-path y un brightness simple en el boton. Nada de layout,
+     box-shadow animado, blur ni drop-shadow.
+   - El RGB split son dos pseudo-elementos del cuadro del icono (rojo y cian) que solo mueven
+     transform, opacity y clip-path. Sin filtros, sin mix-blend-mode.
+   - Un unico juego de keyframes para todos los iconos. Lo que cambia por icono llega por
+     variables: --icon-delay, --glitch-dir (1 o -1) y --app-color.
+   - Fill-mode backwards (nunca forwards): al terminar no queda ninguna animacion aplicada, asi
+     el hover y active del cuadro (transform en .app-icon-box) siguen libres.
+   - will-change solo vive mientras existe la clase .app-icon-btn--glitch, que AppLauncher quita
+     al terminar (temporizador), nunca queda una capa promovida de forma permanente.
+   ══════════════════════════════════════════════════════════════════ */
+
+.app-icon-btn--glitch,
+.app-glitch-lite {
+  --launcher-icon-ms: 380ms;
+  --launcher-lite-ms: 260ms;
+}
+
+/* ── Boton del icono: franjas con salto lateral y destello ─────────── */
+.app-icon-btn--glitch {
+  will-change: transform, opacity, filter;
+  animation: suportum-launcher-in var(--launcher-icon-ms) linear backwards;
+  animation-delay: var(--icon-delay, 0ms);
+}
+
+@keyframes suportum-launcher-in {
+  0%   { opacity: 0; transform: translate3d(calc(var(--glitch-dir, 1) * -10px), 0, 0) scaleX(1.08); filter: brightness(2.4); -webkit-clip-path: inset(46% 0 46% 0); clip-path: inset(46% 0 46% 0); }
+  10%  { opacity: 1; transform: translate3d(calc(var(--glitch-dir, 1) * 8px), 0, 0);  filter: brightness(2);   -webkit-clip-path: inset(38% 0 40% 0); clip-path: inset(38% 0 40% 0); }
+  22%  { opacity: 0.7; transform: translate3d(calc(var(--glitch-dir, 1) * -6px), 0, 0); filter: brightness(1.4); -webkit-clip-path: inset(6% 0 72% 0); clip-path: inset(6% 0 72% 0); }
+  34%  { opacity: 1; transform: translate3d(calc(var(--glitch-dir, 1) * 5px), 0, 0);  filter: brightness(1.8); -webkit-clip-path: inset(62% 0 8% 0); clip-path: inset(62% 0 8% 0); }
+  48%  { transform: translate3d(calc(var(--glitch-dir, 1) * -3px), 0, 0); filter: brightness(1.2); -webkit-clip-path: inset(-6px); clip-path: inset(-6px); }
+  64%  { transform: translate3d(calc(var(--glitch-dir, 1) * 2px), 0, 0);  filter: brightness(1.5); }
+  82%  { transform: translate3d(calc(var(--glitch-dir, 1) * -1px), 0, 0); filter: brightness(1.1); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); filter: brightness(1); -webkit-clip-path: inset(-6px); clip-path: inset(-6px); }
+}
+
+/* ── Capas rojo y cian que convergen al cuadro (tintadas con el color de la app) ── */
+.app-icon-btn--glitch .app-icon-box::before,
+.app-icon-btn--glitch .app-icon-box::after {
+  content: '';
+  position: absolute;
+  inset: -1.5px;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  animation-duration: var(--launcher-icon-ms);
+  animation-timing-function: linear;
+  animation-fill-mode: backwards;
+  animation-delay: var(--icon-delay, 0ms);
+}
+
+.app-icon-btn--glitch .app-icon-box::before {
+  border: 1.5px solid color-mix(in srgb, var(--glitch-red) 75%, var(--app-color));
+  background: color-mix(in srgb, var(--glitch-red) 16%, transparent);
+  animation-name: suportum-launcher-red;
+}
+
+.app-icon-btn--glitch .app-icon-box::after {
+  border: 1.5px solid color-mix(in srgb, var(--glitch-cyan) 75%, var(--app-color));
+  background: color-mix(in srgb, var(--glitch-cyan) 16%, transparent);
+  animation-name: suportum-launcher-cyan;
+}
+
+@keyframes suportum-launcher-red {
+  0%   { opacity: 0;    transform: translate3d(calc(var(--glitch-dir, 1) * 12px), 0, 0); -webkit-clip-path: inset(10% 0 55% 0); clip-path: inset(10% 0 55% 0); }
+  12%  { opacity: 0.95; transform: translate3d(calc(var(--glitch-dir, 1) * 9px), 0, 0);  -webkit-clip-path: inset(10% 0 55% 0); clip-path: inset(10% 0 55% 0); }
+  30%  { opacity: 0.9;  transform: translate3d(calc(var(--glitch-dir, 1) * 6px), 0, 0);  -webkit-clip-path: inset(56% 0 12% 0); clip-path: inset(56% 0 12% 0); }
+  50%  { opacity: 0.7;  transform: translate3d(calc(var(--glitch-dir, 1) * 3px), 0, 0);  -webkit-clip-path: inset(24% 0 40% 0); clip-path: inset(24% 0 40% 0); }
+  75%  { opacity: 0.35; transform: translate3d(calc(var(--glitch-dir, 1) * 1px), 0, 0);  -webkit-clip-path: inset(0); clip-path: inset(0); }
+  100% { opacity: 0;    transform: translate3d(0, 0, 0);                                  -webkit-clip-path: inset(0); clip-path: inset(0); }
+}
+
+@keyframes suportum-launcher-cyan {
+  0%   { opacity: 0;    transform: translate3d(calc(var(--glitch-dir, 1) * -12px), 0, 0); -webkit-clip-path: inset(58% 0 8% 0); clip-path: inset(58% 0 8% 0); }
+  12%  { opacity: 0.95; transform: translate3d(calc(var(--glitch-dir, 1) * -9px), 0, 0);  -webkit-clip-path: inset(58% 0 8% 0); clip-path: inset(58% 0 8% 0); }
+  30%  { opacity: 0.9;  transform: translate3d(calc(var(--glitch-dir, 1) * -6px), 0, 0);  -webkit-clip-path: inset(8% 0 62% 0); clip-path: inset(8% 0 62% 0); }
+  50%  { opacity: 0.7;  transform: translate3d(calc(var(--glitch-dir, 1) * -3px), 0, 0);  -webkit-clip-path: inset(46% 0 20% 0); clip-path: inset(46% 0 20% 0); }
+  75%  { opacity: 0.35; transform: translate3d(calc(var(--glitch-dir, 1) * -1px), 0, 0);  -webkit-clip-path: inset(0); clip-path: inset(0); }
+  100% { opacity: 0;    transform: translate3d(0, 0, 0);                                   -webkit-clip-path: inset(0); clip-path: inset(0); }
+}
+
+/* ── Avatar/franja de usuario y footer: version corta, sin filtros ─── */
+.app-glitch-lite {
+  animation: suportum-launcher-lite var(--launcher-lite-ms) linear backwards;
+  animation-delay: var(--icon-delay, 0ms);
+}
+
+@keyframes suportum-launcher-lite {
+  0%   { opacity: 0; transform: translate3d(calc(var(--glitch-dir, 1) * -8px), 0, 0); -webkit-clip-path: inset(40% 0 40% 0); clip-path: inset(40% 0 40% 0); }
+  18%  { opacity: 1; transform: translate3d(calc(var(--glitch-dir, 1) * 6px), 0, 0);  -webkit-clip-path: inset(10% 0 60% 0); clip-path: inset(10% 0 60% 0); }
+  38%  { opacity: 0.6; transform: translate3d(calc(var(--glitch-dir, 1) * -4px), 0, 0); -webkit-clip-path: inset(60% 0 10% 0); clip-path: inset(60% 0 10% 0); }
+  60%  { opacity: 1; transform: translate3d(calc(var(--glitch-dir, 1) * 2px), 0, 0);  -webkit-clip-path: inset(0); clip-path: inset(0); }
+  100% { opacity: 1; transform: translate3d(0, 0, 0); -webkit-clip-path: inset(0); clip-path: inset(0); }
+}
+
+/* ── Movimiento reducido: fade corto, sin saltos, sin capas de color ── */
+@keyframes suportum-launcher-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-icon-btn--glitch,
+  .app-glitch-lite {
+    will-change: auto;
+    animation: suportum-launcher-fade 160ms linear backwards;
+    animation-delay: calc(var(--icon-delay, 0ms) / 4);
+  }
+
+  .app-icon-btn--glitch .app-icon-box::before,
+  .app-icon-btn--glitch .app-icon-box::after {
+    content: none;
+    animation: none;
+  }
+}

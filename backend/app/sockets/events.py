@@ -42,6 +42,7 @@ from app.config import settings
 from app.database import get_db
 from app.sockets.rooms import validate_room_access
 from app.sockets.connections import evict_from_rooms
+from app.sockets.auth_guard import cancel_grace, cancel_session_timers, requires_fresh_token, schedule_expiry
 
 logger = logging.getLogger("suportum")
 
@@ -85,8 +86,14 @@ async def on_connect(namespace: str, sid: str, environ: dict, auth: Optional[dic
 
     try:
         payload = decode_token(auth["token"])
-    except Exception:
-        await _emit_error(sid, "AUTH_TOKEN_INVALID", namespace)
+    except Exception as exc:
+        # decode_token lanza HTTPException con el codigo en detail (vencido, revocado o invalido)
+        code = getattr(exc, "detail", None)
+        await _emit_error(
+            sid,
+            code if code in ("AUTH_TOKEN_EXPIRED", "AUTH_SESSION_REVOKED") else "AUTH_TOKEN_INVALID",
+            namespace,
+        )
         return False
 
     if payload.get("project_id") != project["id"]:
@@ -107,10 +114,16 @@ async def on_connect(namespace: str, sid: str, environ: dict, auth: Optional[dic
             "project_id": project["id"],
             "role": role,
             "namespace": namespace,
+            # Vencimiento del token (epoch): el servidor lo revisa en cada evento (sockets/auth_guard.py)
+            "exp": payload.get("exp"),
+            "iat": payload.get("iat"),
             "rooms": [] if banned_agent else ["general"],
         },
         namespace=namespace,
     )
+
+    # Aviso proactivo: un temporizador por socket al exp del token (se limpia en disconnect)
+    schedule_expiry(namespace, sid, payload.get("exp"))
 
     # Registrar sid del usuario para poder buscarlo en direct:open
     if namespace not in _connected:
@@ -138,6 +151,8 @@ async def on_disconnect(namespace: str, sid: str) -> None:
     """
     Al desconectar, envia typing stop a todos los rooms donde el usuario estaba activo.
     """
+    cancel_session_timers(namespace, sid)
+
     # Limpiar _connected antes de intentar leer la sesion (garantiza limpieza aunque falle get_session)
     ns_map = _connected.get(namespace, {})
     for uid, mapped_sid in list(ns_map.items()):
@@ -176,10 +191,55 @@ async def on_disconnect(namespace: str, sid: str) -> None:
 
 
 # ---------------------------------------------------------------------------
+# auth:refresh
+# ---------------------------------------------------------------------------
+
+@sio.on("auth:refresh", namespace="*")
+async def on_auth_refresh(namespace: str, sid: str, data: Optional[dict] = None) -> dict:
+    """
+    Renueva el token de un socket abierto sin reconectar. Este evento NO pasa por el guard de expiracion (es justo
+    el que lo repara). El token nuevo debe ser del mismo usuario, proyecto y namespace de la sesion: no se puede
+    cambiar de identidad. Responde por ack `{ok: true}` o `{ok: false, code}`. Con un token invalido la gracia sigue.
+    """
+    session = await sio.get_session(sid, namespace=namespace)
+    if not session:
+        return {"ok": False, "code": "AUTH_MISSING_TOKEN"}
+
+    token = data.get("token") if isinstance(data, dict) else None
+    if not isinstance(token, str) or not token:
+        return {"ok": False, "code": "VALIDATION_ERROR"}
+
+    try:
+        payload = decode_token(token)
+    except Exception as exc:
+        # decode_token lanza HTTPException con el codigo en detail (AUTH_TOKEN_EXPIRED / AUTH_TOKEN_INVALID)
+        code = getattr(exc, "detail", None)
+        known = ("AUTH_TOKEN_EXPIRED", "AUTH_TOKEN_INVALID", "AUTH_SESSION_REVOKED")
+        return {"ok": False, "code": code if code in known else "AUTH_TOKEN_INVALID"}
+
+    if (
+        payload.get("sub") != session.get("user_id")
+        or payload.get("project_id") != session.get("project_id")
+        or session.get("namespace") != namespace
+    ):
+        logger.warning("auth:refresh identity mismatch sid=%s", sid)
+        return {"ok": False, "code": "FORBIDDEN"}
+
+    session["exp"] = payload.get("exp")
+    session["iat"] = payload.get("iat")
+    await sio.save_session(sid, session, namespace=namespace)
+    cancel_grace(namespace, sid)
+    schedule_expiry(namespace, sid, payload.get("exp"))
+    logger.info("auth:refresh ok user=%s project=%s", session.get("user_id"), session.get("project_id"))
+    return {"ok": True}
+
+
+# ---------------------------------------------------------------------------
 # room:join
 # ---------------------------------------------------------------------------
 
 @sio.on("room:join", namespace="*")
+@requires_fresh_token("room:join")
 async def on_room_join(namespace: str, sid: str, data: dict) -> None:
     session = await sio.get_session(sid, namespace=namespace)
     if not session:
@@ -240,6 +300,7 @@ async def on_room_join(namespace: str, sid: str, data: dict) -> None:
 # ---------------------------------------------------------------------------
 
 @sio.on("message:load_more", namespace="*")
+@requires_fresh_token("message:load_more")
 async def on_message_load_more(namespace: str, sid: str, data: dict) -> None:
     session = await sio.get_session(sid, namespace=namespace)
     if not session:
@@ -296,6 +357,7 @@ async def on_message_load_more(namespace: str, sid: str, data: dict) -> None:
 # ---------------------------------------------------------------------------
 
 @sio.on("room:leave", namespace="*")
+@requires_fresh_token("room:leave")
 async def on_room_leave(namespace: str, sid: str, data: dict) -> None:
     session = await sio.get_session(sid, namespace=namespace)
     if not session:
@@ -324,6 +386,7 @@ async def on_room_leave(namespace: str, sid: str, data: dict) -> None:
 # ---------------------------------------------------------------------------
 
 @sio.on("message:send", namespace="*")
+@requires_fresh_token("message:send")
 async def on_message_send(namespace: str, sid: str, data: dict) -> None:
     session = await sio.get_session(sid, namespace=namespace)
     if not session:
@@ -493,6 +556,7 @@ async def _execute_action_command(
 # ---------------------------------------------------------------------------
 
 @sio.on("ban:state", namespace="*")
+@requires_fresh_token("ban:state")
 async def on_ban_state(namespace: str, sid: str, data: Optional[dict] = None) -> None:
     """El cliente pide su estado de bloqueo (al conectar y tras un USER_BANNED). Responde user:ban."""
     session = await sio.get_session(sid, namespace=namespace)
@@ -598,11 +662,13 @@ async def _deliver_later(
 # ---------------------------------------------------------------------------
 
 @sio.on("typing:start", namespace="*")
+@requires_fresh_token("typing:start")
 async def on_typing_start(namespace: str, sid: str, data: dict) -> None:
     await _handle_typing(sid, data, namespace, active=True)
 
 
 @sio.on("typing:stop", namespace="*")
+@requires_fresh_token("typing:stop")
 async def on_typing_stop(namespace: str, sid: str, data: dict) -> None:
     await _handle_typing(sid, data, namespace, active=False)
 
@@ -638,6 +704,7 @@ async def _handle_typing(sid: str, data: dict, namespace: str, active: bool) -> 
 # ---------------------------------------------------------------------------
 
 @sio.on("direct:open", namespace="*")
+@requires_fresh_token("direct:open")
 async def on_direct_open(namespace: str, sid: str, data: dict) -> None:
     session = await sio.get_session(sid, namespace=namespace)
     if not session:
@@ -716,6 +783,7 @@ async def on_direct_open(namespace: str, sid: str, data: dict) -> None:
 # ---------------------------------------------------------------------------
 
 @sio.on("message:delete", namespace="*")
+@requires_fresh_token("message:delete")
 async def on_message_delete(namespace: str, sid: str, data: dict) -> None:
     session = await sio.get_session(sid, namespace=namespace)
     if not session:
