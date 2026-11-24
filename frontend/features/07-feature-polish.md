@@ -371,6 +371,26 @@ puros y tope de ~900 ms en `src/lib/launcherEntrance.ts` (con tests); estilos en
 (login, registro); un remonte o volver al home no la repite. Re-expandir la ventana o restaurar sesion
 usa la aparicion suave anterior. `prefers-reduced-motion`: fade corto sin movimiento.
 
+### 11.2 Nota: piso synthwave del home (AppLauncher)
+Cuadricula rosa (#FF5A7A) en perspectiva bajo el contenido del home, sobre el degradado `.widget-bg`.
+Solo CSS: div decorativo `aria-hidden` `.app-launcher-grid` con `::before` como plano (`rotateX` + gradientes
+de 1px), opacidad 0.2, mascara radial (con prefijo `-webkit-`) que lo desvanece hacia horizonte y bordes.
+`pointer-events: none`, z-index 0; el resto de hijos del launcher va en `z-index: 1`. Loop de 3.2 s solo con
+`transform` (translateY de un tile), sin JS; `prefers-reduced-motion` lo deja estatico. No se pausa al
+minimizar porque el launcher se desmonta. Estilos en `src/styles/organisms/app-launcher.css`.
+
+### 11.3 Nota: chevron de opciones de mensaje
+Un unico camino de render (ChatPanel > MessageList > MessageBubble) sirve a General y Tickets. Permisos en la
+funcion pura `src/lib/messageActions.ts` (`getMessageActions(role)`, `canDeleteMessage(role)`; hoy solo
+`delete` para admin, rol nulo o desconocido sin acciones, con tests). MessageList deriva `onDelete` de ahi;
+sin acciones la burbuja no dibuja boton ni wrap. El backend sigue siendo la autoridad (FORBIDDEN).
+El chevron esta oculto (opacity 0, `pointer-events: none`, espacio reservado) y aparece con hover real
+(`@media (hover: hover) and (pointer: fine)`), `:focus-visible` / `:focus-within`, menu abierto o mensaje
+seleccionado. En tactil, tocar la burbuja la selecciona (un solo id en MessageList, `selected` por burbuja
+para no romper el `memo`); tocar de nuevo o fuera la deselecciona; no se interfiere si hay texto
+seleccionado. El dropdown cierra con clic fuera y Escape; boton con `aria-haspopup="menu"` y
+`aria-expanded`, dropdown `role="menu"` e item `role="menuitem"`. `prefers-reduced-motion` sin transicion.
+
 ## 12. Criterios de Aprobación (Done)
 - [ ] Cero findings en grep de auditoría iOS (clip, backdrop sin webkit, 100vh sin dvh, text-sm en inputs)
 - [ ] Todos los estados vacíos implementados

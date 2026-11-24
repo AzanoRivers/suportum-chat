@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown } from 'lucide-react'
 import { Spinner } from '../atoms/Spinner'
 import { useI18n } from '../i18n'
 import { useAuthStore } from '../store/authStore'
 import { useTodayKey } from '../hooks/useTodayKey'
 import { formatDayLabel, localDayKey } from '../lib/dayLabel'
+import { canDeleteMessage } from '../lib/messageActions'
 import { type Message } from '../store/chatStore'
 import { MessageBubble } from '../molecules/MessageBubble'
 import { TypingIndicator } from '../molecules/TypingIndicator'
@@ -96,6 +97,28 @@ export function MessageList({
   const listRef = useRef<HTMLDivElement>(null)
   const items = useMemo(() => buildList(messages), [messages])
   const todayKey = useTodayKey()
+
+  // Permisos: sin acciones disponibles no se pasa onDelete y la burbuja no dibuja chevron.
+  const deleteHandler = canDeleteMessage(role) ? onDeleteMessage : undefined
+
+  // Mensaje seleccionado (tactil): uno a la vez. Tocar fuera de el lo deselecciona.
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedId((cur) => (cur === id ? null : id))
+  }, [])
+  useEffect(() => {
+    if (selectedId === null) return
+    const onPointerDown = (e: PointerEvent) => {
+      const row = (e.target as Element | null)?.closest?.('[data-msg-id]')
+      if (row?.getAttribute('data-msg-id') !== selectedId) setSelectedId(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [selectedId])
+  // Sin permiso de borrado no hay nada que seleccionar.
+  useEffect(() => {
+    if (!deleteHandler) setSelectedId(null)
+  }, [deleteHandler])
 
   // Chip flotante con el dia de lo que se esta leyendo arriba. Conserva el ultimo dia aunque se oculte,
   // para que el texto no desaparezca a mitad del desvanecimiento.
@@ -287,7 +310,9 @@ export function MessageList({
             isOwn={item.message.user_id === userId}
             isFirstInGroup={item.isFirstInGroup}
             isLastInGroup={item.isLastInGroup}
-            onDelete={role === 'admin' ? onDeleteMessage : undefined}
+            onDelete={deleteHandler}
+            selected={selectedId === item.message.id}
+            onToggleSelect={toggleSelect}
           />
         )
       )}

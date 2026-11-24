@@ -118,6 +118,9 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
 
   return (
     <div className="app-launcher widget-bg">
+      {/* Decorativo: piso synthwave en perspectiva, solo CSS */}
+      <div className="app-launcher-grid" aria-hidden="true" />
+
       {/* User strip */}
       {username && (
         <div

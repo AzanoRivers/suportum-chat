@@ -9,7 +9,11 @@ interface MessageBubbleProps {
   isOwn: boolean
   isFirstInGroup: boolean
   isLastInGroup: boolean
+  /** Solo se pasa si el rol puede borrar (ver lib/messageActions). Sin el, no hay chevron ni espacio reservado. */
   onDelete?: (messageId: string) => void
+  /** Mensaje seleccionado (tactil): hace visible el chevron. Lo controla la lista, uno a la vez. */
+  selected?: boolean
+  onToggleSelect?: (messageId: string) => void
 }
 
 function formatTime(isoString: string): string {
@@ -17,7 +21,7 @@ function formatTime(isoString: string): string {
 }
 
 export const MessageBubble = memo(function MessageBubble({
-  message, isOwn, isFirstInGroup, isLastInGroup, onDelete,
+  message, isOwn, isFirstInGroup, isLastInGroup, onDelete, selected = false, onToggleSelect,
 }: MessageBubbleProps) {
   const { t } = useI18n()
   const initial = message.username ? message.username.charAt(0).toUpperCase() : '?'
@@ -33,9 +37,25 @@ export const MessageBubble = memo(function MessageBubble({
     const onMouseDown = (e: MouseEvent) => {
       if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
     }
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      setMenuOpen(false)
+      btnRef.current?.focus()
+    }
     document.addEventListener('mousedown', onMouseDown)
-    return () => document.removeEventListener('mousedown', onMouseDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
   }, [menuOpen])
+
+  // Tocar la burbuja la selecciona o deselecciona. Si el usuario esta seleccionando texto no se interfiere.
+  const handleBubbleClick = () => {
+    if (!onDelete || !onToggleSelect) return
+    if (window.getSelection()?.toString()) return
+    onToggleSelect(message.id)
+  }
 
   const handleMenuToggle = () => {
     if (!menuOpen && btnRef.current) {
@@ -59,14 +79,14 @@ export const MessageBubble = memo(function MessageBubble({
   ].filter(Boolean).join(' ')
 
   return (
-    <div className={rowClass}>
+    <div className={rowClass} data-msg-id={message.id}>
       {!isOwn && (
         <div className={['msg-avatar-slot', isLastInGroup ? '' : 'msg-avatar-slot--ghost'].filter(Boolean).join(' ')}>
           <span className="msg-avatar">{initial}</span>
         </div>
       )}
 
-      <div className={bubbleClass}>
+      <div className={bubbleClass} onClick={handleBubbleClick}>
         {isFirstInGroup && (
           <>
             <div className="msg-name-row">
@@ -107,15 +127,24 @@ export const MessageBubble = memo(function MessageBubble({
         >
           <button
             ref={btnRef}
-            className={['msg-menu-btn', menuOpen ? 'msg-menu-btn--open' : ''].filter(Boolean).join(' ')}
+            type="button"
+            className={[
+              'msg-menu-btn',
+              menuOpen ? 'msg-menu-btn--open' : '',
+              selected ? 'msg-menu-btn--shown' : '',
+            ].filter(Boolean).join(' ')}
             onClick={handleMenuToggle}
             aria-label={t('accessibility.messageOptions')}
+            aria-haspopup="menu"
+            aria-expanded={menuOpen}
           >
             <ChevronDown size={13} />
           </button>
           {menuOpen && (
-            <div className={`msg-menu-dropdown msg-menu-dropdown--${dropdownAlign}`}>
+            <div role="menu" className={`msg-menu-dropdown msg-menu-dropdown--${dropdownAlign}`}>
               <button
+                type="button"
+                role="menuitem"
                 className="msg-menu-item msg-menu-item--danger"
                 onClick={() => { setMenuOpen(false); onDelete(message.id) }}
               >

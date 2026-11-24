@@ -1,5 +1,37 @@
 /* Launcher layout */
-.app-launcher { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.app-launcher { position: relative; display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+.app-launcher > :not(.app-launcher-grid) { position: relative; z-index: 1; }
+
+/* Piso synthwave: plano rosa en perspectiva con desvanecido hacia horizonte y bordes.
+   Solo transform en el loop (GPU), sin JS, sin filter ni box-shadow. */
+.app-launcher-grid {
+  --grid-pink: #FF5A7A;
+  --grid-tile: 36px;
+  position: absolute; left: 0; right: 0; bottom: 0; height: 58%;
+  z-index: 0; pointer-events: none; overflow: hidden;
+  perspective: 170px; perspective-origin: 50% 0;
+  -webkit-mask-image: radial-gradient(ellipse 80% 100% at 50% 100%, #000 25%, transparent 100%);
+  mask-image: radial-gradient(ellipse 80% 100% at 50% 100%, #000 25%, transparent 100%);
+}
+.app-launcher-grid::before {
+  content: ''; position: absolute; top: 0; left: -100%; width: 300%; height: 220%;
+  opacity: 0.2;
+  background-image:
+    linear-gradient(to right, var(--grid-pink) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-pink) 1px, transparent 1px);
+  background-size: var(--grid-tile) var(--grid-tile);
+  transform-origin: 50% 0;
+  transform: rotateX(62deg);
+  -webkit-backface-visibility: hidden; backface-visibility: hidden;
+  animation: app-launcher-grid-flow 3.2s linear infinite;
+}
+@keyframes app-launcher-grid-flow {
+  from { transform: rotateX(62deg) translateY(0); }
+  to { transform: rotateX(62deg) translateY(var(--grid-tile)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .app-launcher-grid::before { animation: none; }
+}
 .app-user-strip {
   padding: 10px 16px; display: flex; align-items: center; gap: 8px;
   border-bottom: 1px solid var(--color-border-subtle); flex-shrink: 0;
