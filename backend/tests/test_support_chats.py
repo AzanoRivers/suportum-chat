@@ -32,6 +32,7 @@ from app.core.errors import validation_exception_handler
 from app.core.guards import get_scoped_project
 from app.core.tickets import is_room_closed_for_sender, register_room_message
 from app.database import get_db
+from direct_helpers import create_direct_tables, seed_direct
 
 PROJECT = "p1"
 
@@ -92,6 +93,10 @@ async def db():
         INSERT INTO users (id, project_id, username, email, role) VALUES ('g1', 'p1', 'agent', 'agent@x.com', 'agent');
         """
     )
+    # Directos (feature 18): la conversacion es una fila de direct_chats. Las de estas pruebas: admin-cliente y entre clientes
+    await create_direct_tables(conn)
+    await seed_direct(conn, "a1", "c1", opened_by="a1")
+    await seed_direct(conn, "c1", "c2", opened_by="c1")
     yield conn
     await conn.close()
 

@@ -1,0 +1,42 @@
+/* Transicion de las grillas de Tickets y Usuarios al cambiar filtros, orden, tamano o pagina.
+   Dos fases sobre el bloque (clases que pone useListTransition): --out (salida rapida, sin interaccion) y --in
+   (entrada escalonada con tope, retraso = --i * --tx-step). Solo transform y opacity; will-change vive solo
+   mientras dura la fase, asi que se limpia solo al volver a la clase base. */
+
+:root {
+  --tx-out-ms: 140ms;
+  --tx-in-ms: 180ms;
+}
+
+@keyframes suportum-list-out {
+  from { opacity: 1; transform: translateY(0); }
+  to   { opacity: 0; transform: translateY(-4px); }
+}
+@keyframes suportum-list-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes suportum-list-fade {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+.tx-grid--out > * {
+  pointer-events: none;
+  will-change: transform, opacity;
+  animation: suportum-list-out var(--tx-out-ms) ease-in both;
+}
+.tx-grid--in > * {
+  will-change: transform, opacity;
+  animation: suportum-list-in var(--tx-in-ms) ease-out both;
+  animation-delay: calc(var(--i, 0) * var(--tx-step, 0ms));
+}
+
+/* Estado vacio (sin coincidencias): fundido suave en vez de aparecer de golpe */
+.tx-fade-in { animation: suportum-list-fade 220ms ease-out both; }
+
+@media (prefers-reduced-motion: reduce) {
+  .tx-grid--out > *,
+  .tx-grid--in > *,
+  .tx-fade-in { animation: none; }
+}

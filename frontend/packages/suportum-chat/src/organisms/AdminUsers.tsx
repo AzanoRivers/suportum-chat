@@ -1,10 +1,15 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Users } from 'lucide-react'
 import { ConnectionGate } from './ConnectionGate'
-import { useUserStore as useUserGateStore } from '../store/userStore'
 import { useI18n } from '../i18n'
 import { useAuthStore } from '../store/authStore'
-import { useNotificationStore } from '../store/notificationStore'
-import { UserRow } from '../molecules/UserRow'
+import { Spinner } from '../atoms/Spinner'
+import { UserCard } from '../molecules/UserCard'
+import { Pagination } from '../molecules/Pagination'
+import { useListTransition } from '../hooks/useListTransition'
+import { useScrollTopOnChange } from '../hooks/useScrollTopOnChange'
+import { clampPage, sliceAt } from '../lib/pagination'
+import { UserFilters } from './UserFilters'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { ApiError } from '../lib/api'
 import { UserCreateForm } from './UserCreateForm'
@@ -14,138 +19,116 @@ import { UserBanHistory } from './UserBanHistory'
 import { useUsers } from '../hooks/useUsers'
 import { useUserStore } from '../store/userStore'
 import type { User } from '../store/userStore'
-
-type RoleFilter = 'all' | User['role']
-type StatusFilter = 'all' | 'active' | 'inactive'
+import { useUserViewStore } from '../store/userViewStore'
+import { getUserActions, type UserAction } from '../lib/userActions'
+import { buildUserSearchIndex, countBanned, filterUsers, searchUsers } from '../lib/userView'
+import { canSeeApp } from '../lib/machines/directMachine'
 
 interface AdminUsersProps {
   apiUrl: string
   apiKey: string
 }
 
-const ROLE_FILTERS: RoleFilter[] = ['all', 'client', 'agent', 'admin']
-const STATUS_FILTERS: StatusFilter[] = ['all', 'active', 'inactive']
+// Duracion de la entrada escalonada completa: pasado ese tiempo las tarjetas ya no se animan.
+const INTRO_MS = 900
+// Se recuerda entre montajes (abrir un chat y volver) para que la entrada solo ocurra en la primera carga.
+// A proposito no se reinicia entre sesiones: la entrada es solo para el primer vistazo del modulo.
+let introPlayed = false
 
 function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
   const { t } = useI18n()
-  const { userId } = useAuthStore()
-  const { selectUser } = useUserStore()
-  const unreadRooms = useNotificationStore((s) => s.unreadRooms)
-
-  // Abrir Usuarios quita el punto del icono: cada fila conserva el suyo hasta abrir ese chat directo.
-  useEffect(() => {
-    const { setUsersOpen } = useNotificationStore.getState()
-    setUsersOpen(true)
-    return () => setUsersOpen(false)
-  }, [])
+  const userId = useAuthStore((s) => s.userId)
+  const role = useAuthStore((s) => s.role)
+  const selectUser = useUserStore((s) => s.selectUser)
   const { users, isLoading, updateUser, deactivateUser, banUser, unbanUser } = useUsers(apiUrl)
-  const [roleFilter, setRoleFilter] = useState<RoleFilter>('all')
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all')
+  const roleFilter = useUserViewStore((s) => s.roleFilter)
+  const statusFilter = useUserViewStore((s) => s.statusFilter)
+  const onlyBanned = useUserViewStore((s) => s.onlyBanned)
+  const resetFilters = useUserViewStore((s) => s.resetFilters)
+  const page = useUserViewStore((s) => s.page)
+  const pageSize = useUserViewStore((s) => s.pageSize)
+  const setPage = useUserViewStore((s) => s.setPage)
+  const changePage = useUserViewStore((s) => s.changePage)
+  const viewChange = useUserViewStore((s) => s.viewChange)
+  const search = useUserViewStore((s) => s.search)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const [showCreate, setShowCreate] = useState(false)
   const [editingUser, setEditingUser] = useState<User | null>(null)
   const [banningUser, setBanningUser] = useState<User | null>(null)
   const [historyUser, setHistoryUser] = useState<User | null>(null)
-  // Aviso de un fallo al desbloquear (por ejemplo, otro admin ya lo habia desbloqueado)
+  // Aviso de un fallo al desbloquear o desactivar (por ejemplo, otro admin ya lo habia hecho)
   const [listFeedback, setListFeedback] = useState<Feedback | null>(null)
-  // Lista de bloqueados: solo los usuarios con un bloqueo vigente
-  const [onlyBanned, setOnlyBanned] = useState(false)
-  const bannedCount = useMemo(() => users.filter((u) => u.banned === true).length, [users])
+  const [intro, setIntro] = useState(!introPlayed)
+  const bannedCount = useMemo(() => countBanned(users), [users])
+  const hasUsers = users.length > 0
 
-  const filtered = useMemo(() => {
-    return users.filter((u) => {
-      if (roleFilter !== 'all' && u.role !== roleFilter) return false
-      if (statusFilter === 'active' && !u.is_active) return false
-      if (statusFilter === 'inactive' && u.is_active) return false
-      if (onlyBanned && u.banned !== true) return false
-      return true
-    })
-  }, [users, roleFilter, statusFilter, onlyBanned])
+  // Texto buscable por persona: depende de la lista, no de la busqueda (cada tecla solo hace includes).
+  const searchIndex = useMemo(() => buildUserSearchIndex(users), [users])
+  const filtered = useMemo(
+    () => filterUsers(searchUsers(users, searchIndex, search), { role: roleFilter, status: statusFilter, onlyBanned }),
+    [users, searchIndex, search, roleFilter, statusFilter, onlyBanned],
+  )
 
-  const handleUnban = async (userIdToUnban: string) => {
+  // La pagina se re-acota si la lista se achica (filtrar, desactivar, cambios en vivo): se pinta la valida y el
+  // store se sincroniza despues.
+  const safePage = clampPage(page, filtered.length, pageSize)
+  useEffect(() => {
+    if (safePage !== page) setPage(safePage)
+  }, [safePage, page, setPage])
+  const pageItems = useMemo(() => sliceAt(filtered, safePage, pageSize), [filtered, safePage, pageSize])
+  useScrollTopOnChange(scrollRef, `${safePage}:${pageSize}`)
+  const grid = useListTransition(pageItems, viewChange, !intro)
+
+  useEffect(() => {
+    if (!intro || isLoading || !hasUsers) return
+    const timer = setTimeout(() => {
+      introPlayed = true
+      setIntro(false)
+    }, INTRO_MS)
+    return () => clearTimeout(timer)
+  }, [intro, isLoading, hasUsers])
+
+  // Tarjeta seleccionada (tactil): una a la vez. Tocar fuera de ella la deselecciona.
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const toggleSelect = useCallback((id: string) => {
+    setSelectedId((cur) => (cur === id ? null : id))
+  }, [])
+  useEffect(() => {
+    if (selectedId === null) return
+    const onPointerDown = (e: PointerEvent) => {
+      const card = (e.target as Element | null)?.closest?.('[data-user-id]')
+      if (card?.getAttribute('data-user-id') !== selectedId) setSelectedId(null)
+    }
+    document.addEventListener('pointerdown', onPointerDown)
+    return () => document.removeEventListener('pointerdown', onPointerDown)
+  }, [selectedId])
+
+  // Las funciones de useUsers cambian en cada render: el callback de las tarjetas lee la ultima por ref y
+  // asi sigue estable (las tarjetas son memo y no se redibujan al seleccionar otra).
+  const actionsRef = useRef({ deactivateUser, unbanUser })
+  actionsRef.current = { deactivateUser, unbanUser }
+
+  const handleAction = useCallback((action: UserAction, target: User) => {
+    if (action === 'edit') { setEditingUser(target); return }
+    if (action === 'ban') { setBanningUser(target); return }
     setListFeedback(null)
-    try {
-      await unbanUser(userIdToUnban)
-    } catch (err) {
+    const run = action === 'unban' ? actionsRef.current.unbanUser : actionsRef.current.deactivateUser
+    run(target.id).catch((err: unknown) => {
       const code = err instanceof ApiError ? err.code : 'INTERNAL_ERROR'
       setListFeedback({ type: 'error', message: t(`errors.${code}`) })
-    }
-  }
+    })
+  }, [t])
 
-  const getRoleLabel = (f: RoleFilter): string => {
-    if (f === 'all') return t('common.all')
-    return t(`users.roles.${f}`)
-  }
-
-  const getStatusLabel = (f: StatusFilter): string => {
-    if (f === 'all') return t('common.all')
-    if (f === 'active') return t('users.status.active')
-    return t('users.status.inactive')
-  }
+  const openHistory = useCallback((target: User) => setHistoryUser(target), [])
 
   return (
-    <div className="flex flex-col h-full overflow-hidden">
-      {/* Header */}
-      <div className="flex items-center justify-between px-3 py-2 border-b border-(--color-border-default) flex-none">
-        <span className="text-sm font-medium text-(--color-text-primary)">{t('users.title')}</span>
-        <button
-          type="button"
-          onClick={() => setShowCreate(true)}
-          className="text-xs px-3 py-1.5 bg-(--color-accent) text-(--color-text-on-accent) rounded-sm font-medium"
-        >
-          + {t('users.invite')}
-        </button>
-      </div>
-
-      {/* Filtros de rol */}
-      <div
-        className="flex gap-1 px-3 py-2 border-b border-(--color-border-subtle) flex-none overflow-x-auto smooth-scroll"
-      >
-        {ROLE_FILTERS.map((f) => (
-          <button
-            key={f}
-            type="button"
-            onClick={() => setRoleFilter(f)}
-            className={[
-              'px-2 py-1 text-xs rounded-sm border flex-none transition-colors',
-              roleFilter === f
-                ? 'border-(--color-accent) text-(--color-accent)'
-                : 'border-(--color-border-default) text-(--color-text-muted)',
-            ].join(' ')}
-          >
-            {getRoleLabel(f)}
-          </button>
-        ))}
-        <span className="w-px bg-(--color-border-subtle) mx-1 flex-none" />
-        {STATUS_FILTERS.map((f) => (
-          <button
-            key={`status-${f}`}
-            type="button"
-            onClick={() => setStatusFilter(f)}
-            className={[
-              'px-2 py-1 text-xs rounded-sm border flex-none transition-colors',
-              statusFilter === f
-                ? 'border-(--color-accent) text-(--color-accent)'
-                : 'border-(--color-border-default) text-(--color-text-muted)',
-            ].join(' ')}
-          >
-            {getStatusLabel(f)}
-          </button>
-        ))}
-        <span className="w-px bg-(--color-border-subtle) mx-1 flex-none" />
-        <button
-          type="button"
-          onClick={() => setOnlyBanned((v) => !v)}
-          aria-pressed={onlyBanned}
-          className={[
-            'px-2 py-1 text-xs rounded-sm border flex-none transition-colors',
-            onlyBanned
-              ? 'border-(--color-status-cancelled) text-(--color-status-cancelled)'
-              : 'border-(--color-border-default) text-(--color-text-muted)',
-          ].join(' ')}
-        >
-          {t('users.banned.filter')} ({bannedCount})
-        </button>
-      </div>
+    <div className="users-view" data-menu-bounds>
+      <UserFilters
+        shown={filtered.length}
+        total={users.length}
+        bannedCount={bannedCount}
+        onInvite={() => setShowCreate(true)}
+      />
 
       {listFeedback && (
         <div className="px-3 pt-2 flex-none">
@@ -153,34 +136,57 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
         </div>
       )}
 
-      {/* Lista */}
-      <div
-        className="flex-1 overflow-y-auto smooth-scroll"
-      >
-        {isLoading ? (
-          <p className="text-xs text-(--color-text-muted) text-center py-8">{t('common.loading')}</p>
-        ) : filtered.length === 0 ? (
-          <p className="text-xs text-(--color-text-muted) text-center py-8">
-            {onlyBanned ? t('users.banned.empty') : t('users.empty')}
-          </p>
-        ) : (
-          filtered.map((u) => (
-            <UserRow
-              key={u.id}
-              user={u}
-              onClick={() => selectUser(u)}
-              onEdit={() => setEditingUser(u)}
-              onDeactivate={() => { void deactivateUser(u.id) }}
-              onBan={() => setBanningUser(u)}
-              onHistory={() => setHistoryUser(u)}
-              onUnban={() => { void handleUnban(u.id) }}
-              isCurrentUser={u.id === userId}
-              hasUnread={Boolean(userId && unreadRooms[`direct:${[userId, u.id].sort().join(':')}`])}
-              isAdmin
-            />
-          ))
+      <div ref={scrollRef} className="users-scroll smooth-scroll" data-menu-bounds>
+        {isLoading && !hasUsers && (
+          <div className="tickets-state">
+            <Spinner size="md" />
+          </div>
+        )}
+
+        {!isLoading && !hasUsers && (
+          <div className="tickets-state">
+            <Users size={32} strokeWidth={1.5} />
+            <span className="tickets-state__text">{t('users.empty')}</span>
+          </div>
+        )}
+
+        {hasUsers && grid.shown.length === 0 && (
+          <div className="tickets-state tx-fade-in">
+            <Users size={32} strokeWidth={1.5} />
+            <span className="tickets-state__text">{onlyBanned && search.trim() === '' ? t('users.banned.empty') : t('users.noMatch')}</span>
+            <button type="button" className="tickets-link tickets-link--solid" onClick={resetFilters}>
+              {t('users.filters.clearAll')}
+            </button>
+          </div>
+        )}
+
+        {grid.shown.length > 0 && (
+          <div className={`users-grid ${grid.className}`} style={{ '--tx-step': grid.step } as CSSProperties}>
+            {grid.shown.map((u, index) => (
+              <UserCard
+                key={u.id}
+                user={u}
+                index={index}
+                animate={intro && safePage === 1}
+                actions={getUserActions({
+                  viewerRole: role,
+                  targetRole: u.role,
+                  targetActive: u.is_active,
+                  targetBanned: u.banned === true,
+                  isSelf: u.id === userId,
+                })}
+                selected={selectedId === u.id}
+                onOpen={selectUser}
+                onToggleSelect={toggleSelect}
+                onAction={handleAction}
+                onHistory={openHistory}
+              />
+            ))}
+          </div>
         )}
       </div>
+
+      <Pagination page={safePage} total={filtered.length} pageSize={pageSize} onPage={changePage} />
 
       {/* Modal crear usuario */}
       {showCreate && (
@@ -241,10 +247,13 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
 }
 
 export function AdminUsers(props: AdminUsersProps) {
-  const hasLoaded = useUserGateStore((s) => s.hasLoaded)
-  const failed = useUserGateStore((s) => s.failed)
-  const isLoading = useUserGateStore((s) => s.isLoading)
-  const reload = useUserGateStore((s) => s.fetchUsers)
+  const role = useAuthStore((s) => s.role)
+  const hasLoaded = useUserStore((s) => s.hasLoaded)
+  const failed = useUserStore((s) => s.failed)
+  const isLoading = useUserStore((s) => s.isLoading)
+  const reload = useUserStore((s) => s.fetchUsers)
+  // Defensa en profundidad: Usuarios es solo del admin (maquina de acceso por rol). Otro rol no monta nada ni pide datos.
+  if (!canSeeApp(role, 'users')) return null
   return (
     <ConnectionGate
       hasLoaded={hasLoaded}

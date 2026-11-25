@@ -1,0 +1,90 @@
+/* ══════════════════════════════════════════════════════════════════
+   Chispas glitch al cambiar de idioma (barra de idioma del home).
+   Duracion en lib/langSparks.ts (LANG_SPARKS_MS, mismo valor que --lang-sparks-ms).
+
+   - Solo transform y opacity (y un brightness simple en el parpadeo). Sin JS por frame, sin canvas.
+   - 5 spans decorativos por boton, posicion absoluta, pointer-events none: no mueven el layout ni bloquean el clic.
+   - Solo anima el boton activo. La clase .app-lang--sparks la pone y quita AppLauncher (un temporizador); la paridad
+     .app-lang--a / .app-lang--b alterna el nombre de la animacion para reiniciarla si se cambia rapido.
+   - will-change solo existe mientras dura la clase de estado.
+   ══════════════════════════════════════════════════════════════════ */
+
+.app-footer {
+  --lang-sparks-ms: 450ms;
+  --spark-a: var(--color-accent);
+  --spark-b: #FF5A7A;
+}
+.theme-light-clean .app-footer {
+  --spark-a: #0066cc;
+  --spark-b: #d6285a;
+}
+
+.app-lang-sparks {
+  position: absolute; left: 50%; top: 50%; width: 0; height: 0;
+  pointer-events: none;
+}
+.app-lang-spark {
+  position: absolute; left: -1.5px; top: -1.5px; width: 3px; height: 3px;
+  background: var(--spark-a); opacity: 0; pointer-events: none;
+}
+.app-lang-spark:nth-child(1) { --sx: -16px; --sy: -14px; --sd: 0ms;   width: 8px; height: 2px; }
+.app-lang-spark:nth-child(2) { --sx: 14px;  --sy: -16px; --sd: 40ms;  background: var(--spark-b); }
+.app-lang-spark:nth-child(3) { --sx: 22px;  --sy: 5px;   --sd: 70ms;  width: 2px; height: 9px; }
+.app-lang-spark:nth-child(4) { --sx: -10px; --sy: 15px;  --sd: 100ms; background: var(--spark-b); }
+.app-lang-spark:nth-child(5) { --sx: 4px;   --sy: -20px; --sd: 130ms; width: 2px; height: 7px; }
+
+.app-lang--sparks .app-footer-label,
+.app-lang--sparks .app-lang-btn--active,
+.app-lang--sparks .app-lang-btn--active .app-lang-spark {
+  will-change: transform, opacity;
+}
+.app-lang--sparks .app-lang-btn--active .app-lang-spark {
+  animation-duration: var(--lang-sparks-ms);
+  animation-timing-function: steps(5, jump-end);
+  animation-fill-mode: both;
+  animation-delay: var(--sd, 0ms);
+}
+.app-lang--sparks .app-footer-label,
+.app-lang--sparks .app-lang-btn--active {
+  animation-duration: var(--lang-sparks-ms);
+  animation-timing-function: linear;
+}
+.app-lang--a .app-lang-btn--active .app-lang-spark { animation-name: app-lang-spark-a; }
+.app-lang--b .app-lang-btn--active .app-lang-spark { animation-name: app-lang-spark-b; }
+.app-lang--a .app-footer-label,
+.app-lang--a .app-lang-btn--active { animation-name: app-lang-flicker-a; }
+.app-lang--b .app-footer-label,
+.app-lang--b .app-lang-btn--active { animation-name: app-lang-flicker-b; }
+
+@keyframes app-lang-spark-a {
+  0%   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(var(--sx), var(--sy), 0) scale(0.4); }
+}
+@keyframes app-lang-spark-b {
+  0%   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(var(--sx), var(--sy), 0) scale(0.4); }
+}
+@keyframes app-lang-flicker-a {
+  0%   { transform: translate3d(-2px, 0, 0); filter: brightness(1.8); }
+  15%  { transform: translate3d(2px, 0, 0);  filter: brightness(1.4); }
+  30%  { transform: translate3d(-1px, 0, 0); filter: brightness(1.7); }
+  45%  { transform: translate3d(1px, 0, 0);  filter: brightness(1.2); }
+  60%, 100% { transform: translate3d(0, 0, 0); filter: brightness(1); }
+}
+@keyframes app-lang-flicker-b {
+  0%   { transform: translate3d(-2px, 0, 0); filter: brightness(1.8); }
+  15%  { transform: translate3d(2px, 0, 0);  filter: brightness(1.4); }
+  30%  { transform: translate3d(-1px, 0, 0); filter: brightness(1.7); }
+  45%  { transform: translate3d(1px, 0, 0);  filter: brightness(1.2); }
+  60%, 100% { transform: translate3d(0, 0, 0); filter: brightness(1); }
+}
+
+/* Movimiento reducido: sin chispas ni parpadeo, el cambio es instantaneo */
+@media (prefers-reduced-motion: reduce) {
+  .app-lang-sparks { display: none; }
+  .app-lang--sparks .app-footer-label,
+  .app-lang--sparks .app-lang-btn--active {
+    animation: none;
+    will-change: auto;
+  }
+}

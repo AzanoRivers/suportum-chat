@@ -88,12 +88,15 @@ def test_catalog_describes_every_command():
     by_name = {c["name"]: c for c in catalog()}
     assert list(by_name) == list(COMMANDS)
     assert by_name["assign"] == {
-        "name": "assign", "admin_only": True, "room": "ticket", "usage": "<user>", "action": True, "delayed": False,
-        "steps": list(COMMANDS["assign"].steps),
+        "name": "assign", "admin_only": True, "staff_only": False, "room": "ticket", "usage": "<user>",
+        "action": True, "delayed": False, "steps": list(COMMANDS["assign"].steps),
     }
     assert by_name["testnotify"]["delayed"] is True and by_name["testnotify"]["usage"] == "<seconds> <text>"
     assert by_name["ban"]["room"] == "any" and by_name["changestatus"]["room"] == "ticket"
-    assert all(c["admin_only"] for c in by_name.values())
+    # Todos son de admin, salvo /close y /reopen (feature 18) que son del staff (admin y agent) y solo de directos
+    assert all(c["admin_only"] or c["staff_only"] for c in by_name.values())
+    assert {n for n, c in by_name.items() if not c["admin_only"]} == {"close", "reopen"}
+    assert by_name["close"]["room"] == "direct" and by_name["reopen"]["room"] == "direct"
 
 
 # ---------------------------------------------------------------------------
@@ -337,14 +340,15 @@ async def test_assign_facts_outside_a_support_chat_and_with_bad_arguments(api, d
     assert evaluate(await _facts(db, "assign", "agent", room="ticket:" + ticket_id, actor="c1", role="admin")).code == "FORBIDDEN"
 
 
+# Fuera de un directo (en uno, /ban y /unban solo aceptan al otro participante: ver test_direct_inbox)
 async def test_ban_and_unban_facts(db):
-    assert evaluate(await _facts(db, "ban", "ana")).code == "REASON_REQUIRED"
-    assert evaluate(await _facts(db, "ban", "ana 7 spam")).ok
-    assert evaluate(await _facts(db, "ban", "chief spam")).code == "CANNOT_BAN_ADMIN"
-    assert evaluate(await _facts(db, "unban", "ana")).code == "NOT_BANNED"
+    assert evaluate(await _facts(db, "ban", "ana", room="general")).code == "REASON_REQUIRED"
+    assert evaluate(await _facts(db, "ban", "ana 7 spam", room="general")).ok
+    assert evaluate(await _facts(db, "ban", "chief spam", room="general")).code == "CANNOT_BAN_ADMIN"
+    assert evaluate(await _facts(db, "unban", "ana", room="general")).code == "NOT_BANNED"
     await db.execute("UPDATE users SET banned = 1 WHERE id = 'c1'")
     await db.commit()
-    assert evaluate(await _facts(db, "unban", "ana")).ok
+    assert evaluate(await _facts(db, "unban", "ana", room="general")).ok
 
 
 async def test_changestatus_and_message_command_facts(api, db):

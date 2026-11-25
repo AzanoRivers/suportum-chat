@@ -3,6 +3,8 @@ from typing import Optional
 
 import aiosqlite
 
+from app.core.direct_chats import get_member_chat
+
 logger = logging.getLogger("suportum")
 
 
@@ -18,7 +20,9 @@ async def validate_room_access(
 
     Reglas:
     - "general"           : cualquier rol del proyecto
-    - "direct:{a}:{b}"   : user_id es a o b, o role in (agent, admin)
+    - "direct:{a}:{b}"   : existe la conversacion en direct_chats del proyecto, el usuario es participante y no la tiene
+                           oculta (feature 18). Ni agent ni admin entran a un directo ajeno
+                           (ver `room_denial_code` para distinguir DIRECT_HIDDEN)
     - "ticket:{tid}"     : ticket existe en project_id y (client_id == user_id o role in agent/admin)
     - "orders:board"     : solo role in (agent, admin)
     - cualquier otro     : False
@@ -27,16 +31,8 @@ async def validate_room_access(
         return True
 
     if room_id.startswith("direct:"):
-        parts = room_id.split(":")
-        if len(parts) != 3:
-            return False
-        participant_a = parts[1]
-        participant_b = parts[2]
-        if user_id in (participant_a, participant_b):
-            return True
-        if role in ("agent", "admin"):
-            return True
-        return False
+        chat = await get_member_chat(db, project_id, room_id, user_id)
+        return chat is not None and not chat.hidden
 
     if room_id.startswith("ticket:"):
         parts = room_id.split(":", 1)
@@ -65,3 +61,17 @@ async def validate_room_access(
         return role in ("agent", "admin")
 
     return False
+
+
+async def room_denial_code(
+    project_id: str, user_id: str, room_id: str, db: aiosqlite.Connection,
+) -> str:
+    """
+    Codigo de error cuando `validate_room_access` dijo que no: `DIRECT_HIDDEN` si es un directo del que el usuario
+    es participante pero lo tiene oculto, `FORBIDDEN_ROOM` en cualquier otro caso (no revela si el directo existe).
+    """
+    if room_id.startswith("direct:"):
+        chat = await get_member_chat(db, project_id, room_id, user_id)
+        if chat is not None and chat.hidden:
+            return "DIRECT_HIDDEN"
+    return "FORBIDDEN_ROOM"

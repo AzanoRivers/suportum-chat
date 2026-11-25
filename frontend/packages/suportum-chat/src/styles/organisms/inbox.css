@@ -1,0 +1,284 @@
+/* Buzon de chats directos: tarjetas, pildora de estado, no leidos y avisos.
+   La grilla, la tarjeta base, el menu de opciones, la barra de filtros y los estados vacios reutilizan las clases
+   users-* / user-* / tickets-* (mismo patron que Usuarios y Tickets); aqui solo va lo propio del Buzon.
+   Todo color-mix se declara en la regla del propio elemento (nunca en :root) para que siga al tema claro. */
+
+/* Acento por estado: abierto en verde, cerrado en gris */
+.inbox-accent--open   { --card-accent: var(--color-status-active); }
+.inbox-accent--closed { --card-accent: var(--color-border-strong); }
+
+/* ── Pildora de estado: muy notoria, color + punto o candado + texto (no depende solo del color) ── */
+.inbox-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-width: 0;
+  padding: 3px 10px;
+  border: 1px solid var(--card-accent, var(--color-border-strong));
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 26%, var(--color-bg-surface));
+  color: var(--color-text-primary);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+.inbox-status__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--card-accent, var(--color-border-strong));
+}
+.inbox-accent--open .inbox-status__dot {
+  box-shadow: 0 0 6px color-mix(in srgb, var(--card-accent) 75%, transparent);
+}
+.inbox-status__icon { flex: none; color: var(--color-text-secondary); }
+.inbox-status__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── No leidos: insignia numerica junto al estado ── */
+.inbox-unread {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--color-accent);
+  color: var(--color-text-on-accent, #fff);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.theme-light-clean .inbox-unread { color: #fff; }
+
+/* Con no leidos la tarjeta se marca con un borde de acento sutil (el estado sigue en la pildora) */
+.inbox-card--unread {
+  border-color: color-mix(in srgb, var(--color-accent) 55%, var(--color-border-default));
+}
+
+/* ── Vista previa del ultimo mensaje ── */
+.inbox-card__preview {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.inbox-card__preview--unread { color: var(--color-text-primary); font-weight: 600; }
+.inbox-card__preview-text--image { display: inline-flex; align-items: center; gap: 4px; }
+.inbox-card__preview-icon { flex: none; }
+.inbox-card__preview-text--empty { color: var(--color-text-muted); font-style: italic; }
+
+/* ── Aviso suave: el otro participante esta desactivado o bloqueado ── */
+.inbox-card__notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 4px 6px;
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-status-cancelled) 12%, var(--color-bg-surface));
+  color: color-mix(in srgb, var(--color-status-cancelled) 70%, var(--color-text-primary));
+  font-size: 0.6875rem;
+  line-height: 1.3;
+}
+.inbox-card__notice-icon { flex: none; margin-top: 1px; }
+
+/* ── Subcabecera del chat: boton de cerrar (solo staff) ── */
+.inbox-subheader__action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background var(--ease-fast), color var(--ease-fast), border-color var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.inbox-subheader__action:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.inbox-subheader__action:disabled { cursor: default; opacity: 0.6; }
+@media (hover: hover) and (pointer: fine) {
+  .inbox-subheader__action:not(:disabled):hover {
+    border-color: var(--color-accent);
+    color: var(--color-accent);
+    background: var(--color-accent-dim);
+  }
+}
+
+/* ── Aviso del compositor con boton (Reabrir) ── */
+.chat-composer-notice__text { flex: 1; min-width: 0; }
+.chat-composer-notice__action {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-accent);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.chat-composer-notice__action:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.chat-composer-notice__action:disabled { cursor: default; opacity: 0.7; }
+@media (hover: hover) and (pointer: fine) {
+  .chat-composer-notice__action:not(:disabled):hover { background: var(--color-accent-dim); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inbox-subheader__action,
+  .chat-composer-notice__action { transition: none; }
+}
+
+/* ── Foco programatico del area de la lista (al volver de un dialogo): sin anillo, no es un control ── */
+.users-scroll:focus { outline: none; }
+
+/* ── Boton "Iniciar chat directo" (solo staff) y su buscador flotante ──────────────────────────────
+   El boton muestra icono y texto; en una barra estrecha (container query sobre .inbox-filters) queda solo el icono
+   (el aria-label y el title siempre estan). El popover se posiciona contra .tickets-bar, como la busqueda. */
+.inbox-filters { container: inbox-bar / inline-size; }
+
+.inbox-start { display: inline-flex; }
+.inbox-start__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent, #fff);
+  font-family: var(--font-ui);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  transition: filter var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.theme-light-clean .inbox-start__btn { color: #fff; }
+.inbox-start__btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.inbox-start__btn:disabled { cursor: default; opacity: 0.7; }
+.inbox-start__btn[aria-expanded='true'] { filter: brightness(1.12); }
+@media (hover: hover) {
+  .inbox-start__btn:not(:disabled):hover { filter: brightness(1.1); }
+}
+@container inbox-bar (max-width: 30rem) {
+  .inbox-start__text { display: none; }
+}
+
+.start-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+.start-pop:focus-within { border-color: var(--color-accent); }
+.start-pop__row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 8px 0 12px;
+}
+.start-pop__spinner { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; }
+.start-pop__state {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px;
+  border-top: 1px solid var(--color-border-subtle);
+  color: var(--color-text-muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+.start-pop__state--error { color: var(--color-status-cancelled); }
+
+.start-pop__list {
+  margin: 0;
+  padding: 4px 0;
+  list-style: none;
+  max-height: min(20rem, 55dvh);
+  overflow-y: auto;
+  border-top: 1px solid var(--color-border-subtle);
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) var(--sb-track);
+  overscroll-behavior: contain;
+  transition: opacity var(--ease-fast);
+}
+/* Resultados anteriores mientras llega la respuesta nueva: atenuados, no desaparecen */
+.start-pop__list--stale { opacity: 0.55; }
+
+.start-pop__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 12px;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.start-pop__item--active { background: var(--color-accent-dim); }
+@media (hover: hover) {
+  .start-pop__item:not(.start-pop__item--disabled):hover { background: var(--color-bg-overlay); }
+}
+.start-pop__item--disabled { cursor: default; opacity: 0.55; }
+.start-pop__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.start-pop__tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--color-status-cancelled);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .inbox-start__btn,
+  .start-pop__list { transition: none; }
+}

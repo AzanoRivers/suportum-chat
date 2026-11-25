@@ -6,6 +6,7 @@ import { useNotificationStore } from '../store/notificationStore'
 import { useAutoRefreshOnMount } from '../hooks/useAutoRefreshOnMount'
 import { useSessionVerifier } from '../hooks/useSessionVerifier'
 import { useMessageAlert } from '../hooks/useMessageAlert'
+import { useDirectSync } from '../hooks/useDirectSync'
 import { useBanState } from '../hooks/useBanState'
 import { useSocketAuth } from '../hooks/useSocketAuth'
 import { useSessionWatch } from '../hooks/useSessionWatch'
@@ -71,6 +72,7 @@ function SuportumChatInner({
   useAutoRefreshOnMount(apiUrl, Boolean(apiKey))
   useSessionVerifier(apiUrl)
   useMessageAlert(apiKey)
+  useDirectSync(apiUrl, apiKey)
   useBanState(apiKey)
   const checkSession = useSessionWatch()
   useSocketAuth(apiKey, checkSession)

@@ -1,3 +1,4 @@
+import { useMemo } from 'react'
 import { MessageCircle, Headset, Package, User } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { ChatPanel } from '../organisms/ChatPanel'
@@ -5,6 +6,10 @@ import { ClientOrders } from '../organisms/ClientOrders'
 import { ProfilePanel } from '../organisms/ProfilePanel'
 import { SupportApp } from './SupportApp'
 import { OsShell } from './OsShell'
+import { INBOX_APP } from './InboxApp'
+import { useAuthStore } from '../store/authStore'
+import { CLIENT_APP_IDS } from '../lib/launcherApps'
+import { orderAppsForRole } from '../lib/machines/directMachine'
 import type { AppDef } from './OsShell'
 
 interface ClientViewProps {
@@ -29,41 +34,47 @@ function GeneralChatApp({ apiUrl, apiKey, onClose }: { apiUrl: string; apiKey: s
   )
 }
 
-const CLIENT_APPS: AppDef[] = [
-  {
+const CLIENT_DEFS: Record<(typeof CLIENT_APP_IDS)[number], AppDef> = {
+  chat: {
     id: 'chat',
     icon: MessageCircle,
     labelKey: 'chat.general',
     color: '#4FC3FF',
     render: (p) => <GeneralChatApp {...p} />,
   },
-  {
+  support: {
     id: 'support',
     icon: Headset,
     labelKey: 'support.title',
     color: '#FF69B4',
     render: (p) => <SupportApp {...p} />,
   },
-  {
+  orders: {
     id: 'orders',
     icon: Package,
     labelKey: 'orders.title',
     color: '#00F5B0',
     render: ({ apiUrl, apiKey }) => <ClientOrders apiUrl={apiUrl} apiKey={apiKey} />,
   },
-  {
+  inbox: INBOX_APP,
+  profile: {
     id: 'profile',
     icon: User,
     labelKey: 'users.profile.title',
     color: '#C084FC',
     render: ({ apiUrl }) => <ProfilePanel apiUrl={apiUrl} />,
   },
-]
+}
+
+// Orden y filtro final contra la politica del contrato (appsForRole): el launcher no ofrece lo que el rol no ve.
+const CLIENT_APPS: AppDef[] = CLIENT_APP_IDS.map((id) => CLIENT_DEFS[id])
 
 export function ClientView({ apiUrl, apiKey, onClose }: ClientViewProps) {
+  const role = useAuthStore((s) => s.role)
+  const apps = useMemo(() => orderAppsForRole(role, CLIENT_APPS), [role])
   return (
     <OsShell
-      apps={CLIENT_APPS}
+      apps={apps}
       apiUrl={apiUrl}
       apiKey={apiKey}
       onClose={onClose}

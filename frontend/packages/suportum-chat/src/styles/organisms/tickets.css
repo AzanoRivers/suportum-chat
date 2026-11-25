@@ -12,12 +12,15 @@
 
 /* ── Barra superior (siempre visible) ─────────────────────────── */
 .tickets-filters {
+  position: relative;
+  z-index: 30;
   flex: none;
   padding: 8px 12px;
   background: var(--color-bg-surface);
   border-bottom: 1px solid var(--color-border-subtle);
 }
 .tickets-bar {
+  position: relative;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -78,8 +81,8 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.tickets-bar__search { margin-left: auto; display: inline-flex; }
 .tickets-bar__count {
-  margin-left: auto;
   color: var(--color-text-muted);
   font-size: 0.75rem;
   font-variant-numeric: tabular-nums;
@@ -240,7 +243,7 @@
 }
 .ticket-card--enter {
   animation: suportum-ticket-card-in 300ms ease-out both;
-  animation-delay: calc(var(--i, 0) * 45ms);
+  animation-delay: calc(min(var(--i, 0), 8) * 45ms);
 }
 .ticket-card:hover {
   background: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 16%, var(--color-bg-elevated));

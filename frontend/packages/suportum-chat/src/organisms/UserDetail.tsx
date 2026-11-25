@@ -3,6 +3,11 @@ import { useI18n } from '../i18n'
 import { useAuthStore } from '../store/authStore'
 import { Avatar } from '../atoms/Avatar'
 import { RoleBadge } from '../molecules/RoleBadge'
+import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
+import { Spinner } from '../atoms/Spinner'
+import { directErrorKey } from '../lib/directErrors'
+import { openDirectChat } from '../lib/inboxApi'
+import { canOpen } from '../lib/machines/directMachine'
 import { UserEditForm } from './UserEditForm'
 import { useUsers } from '../hooks/useUsers'
 import type { User } from '../store/userStore'
@@ -11,17 +16,39 @@ interface UserDetailProps {
   user: User
   apiUrl: string
   onDone: () => void
-  onStartDirectChat?: (roomId: string, roomName: string) => void
+  /** Se abrio (o se recupero) el chat directo con esta persona: navega al Buzon con ese chat. */
+  onOpenChat?: (chatId: string) => void
 }
 
-export function UserDetail({ user, apiUrl, onDone, onStartDirectChat }: UserDetailProps) {
+export function UserDetail({ user, apiUrl, onDone, onOpenChat }: UserDetailProps) {
   const { t } = useI18n()
-  const { userId } = useAuthStore()
+  const { userId, role } = useAuthStore()
   const { deactivateUser, updateUser } = useUsers(apiUrl, false)
   const [showEdit, setShowEdit] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [chatFeedback, setChatFeedback] = useState<Feedback | null>(null)
 
   const isCurrentUser = user.id === userId
   const canManage = !isCurrentUser
+
+  // La maquina de directos dice si se puede abrir: no con uno mismo, ni con una cuenta desactivada o bloqueada.
+  const openDecision = canOpen({
+    role,
+    isSelf: isCurrentUser,
+    targetActive: user.is_active,
+    targetBanned: user.banned === true,
+  })
+  const openBlockedText = openDecision.ok ? '' : t(directErrorKey(openDecision.code))
+
+  const handleStartDirect = async () => {
+    if (starting || !openDecision.ok) return
+    setStarting(true)
+    setChatFeedback(null)
+    const result = await openDirectChat(user.id)
+    setStarting(false)
+    if (result.ok) onOpenChat?.(result.chat.id)
+    else setChatFeedback({ type: 'error', message: t(directErrorKey(result.code)) })
+  }
 
   const handleDeactivate = async () => {
     await deactivateUser(user.id)
@@ -80,18 +107,25 @@ export function UserDetail({ user, apiUrl, onDone, onStartDirectChat }: UserDeta
         </div>
       </div>
 
+      {chatFeedback && (
+        <div className="px-3 pt-2 flex-none">
+          <FeedbackBanner feedback={chatFeedback} />
+        </div>
+      )}
+
       {/* Actions */}
       {canManage && (
         <div className="flex flex-wrap gap-2 p-3 border-t border-(--color-border-default) bg-(--color-bg-surface) flex-none">
-          {canManage && onStartDirectChat && (
+          {canManage && onOpenChat && (
             <button
               type="button"
-              onClick={() => {
-                const ids = [userId!, user.id].sort()
-                onStartDirectChat(`direct:${ids[0]}:${ids[1]}`, user.username)
-              }}
-              className="flex-1 py-2.5 text-sm font-medium border border-(--color-accent) text-(--color-accent) rounded-sm hover:bg-(--color-accent-dim) transition-colors"
+              onClick={() => { void handleStartDirect() }}
+              disabled={!openDecision.ok || starting}
+              title={openBlockedText || undefined}
+              aria-label={openBlockedText ? `${t('chat.startDirect')}: ${openBlockedText}` : undefined}
+              className="flex-1 flex items-center justify-center gap-2 py-2.5 text-sm font-medium border border-(--color-accent) text-(--color-accent) rounded-sm hover:bg-(--color-accent-dim) transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
             >
+              {starting && <Spinner size="sm" label={t('chat.startDirect')} />}
               {t('chat.startDirect')}
             </button>
           )}

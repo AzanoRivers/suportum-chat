@@ -13,7 +13,7 @@ import type { Ticket } from '../store/ticketStore'
 // que el usuario creo, solicitud de uno nuevo con asunto y vista de chat que se desliza
 // encima de la lista. El boton atras del escritorio vuelve a la lista (setBackHandler),
 // no al launcher.
-export function SupportApp({ apiUrl, apiKey, onClose, initialState, setBackHandler }: AppRenderProps) {
+export function SupportApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderProps) {
   const support = useSupport(apiKey)
 
   // Abrir Soporte quita el punto del icono del escritorio.
@@ -23,13 +23,7 @@ export function SupportApp({ apiUrl, apiKey, onClose, initialState, setBackHandl
     return () => setSupportOpen(false)
   }, [])
 
-  // Un chat directo (desde Usuarios) llega como initialState.directRoom.
-  const directRoom = (initialState as { directRoom?: { id: string; name: string } } | null | undefined)?.directRoom
-  const initialTarget: SupportChatTarget | null = directRoom
-    ? { kind: 'direct', id: directRoom.id, name: directRoom.name }
-    : null
-
-  const [target, setTarget] = useState<SupportChatTarget | null>(initialTarget)
+  const [target, setTarget] = useState<SupportChatTarget | null>(null)
 
   const openTarget = useCallback((next: SupportChatTarget) => setTarget(next), [])
   const goHome = useCallback(() => setTarget(null), [])

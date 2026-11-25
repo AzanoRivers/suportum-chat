@@ -1,7 +1,7 @@
 ﻿from pathlib import Path
 from typing import Any, Dict, Optional
 
-from pydantic import model_validator
+from pydantic import PositiveInt, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Directorio base dentro del proyecto backend (no en el temp del sistema operativo).
@@ -46,6 +46,24 @@ class Settings(BaseSettings):
     MESSAGE_RETENTION_DAYS: int = 60
     # Chats de Soporte activos (no resueltos ni cerrados) permitidos por usuario
     SUPPORT_MAX_ACTIVE_CHATS: int = 3
+
+    # Registro seguro (b07 seccion 10). Todos enteros positivos: un valor 0 o negativo hace fallar el arranque.
+    # Limite por IP en ventana movil de 1 h, contado desde account_creations
+    REGISTER_IP_MAX_PER_HOUR: PositiveInt = 10
+    # Limites estrictos por minuto: por IP y global (todas las IPs)
+    REGISTER_IP_MAX_PER_MINUTE: PositiveInt = 2
+    REGISTER_GLOBAL_MAX_PER_MINUTE: PositiveInt = 30
+    # Interruptor de circuito: cuentas creadas en los ultimos 60 min (global) a partir de las cuales todo registro responde 429 RATE_LIMITED
+    REGISTER_GLOBAL_MAX_PER_HOUR: PositiveInt = 1000
+    # Captcha de suma servidor-validado. Solo se desactiva en tests o desarrollo
+    REGISTER_CAPTCHA_ENABLED: bool = True
+    CAPTCHA_TTL_SECONDS: PositiveInt = 120
+    CAPTCHA_MAX_FAILS_PER_10MIN: PositiveInt = 10
+    CAPTCHA_MAX_PER_MINUTE: PositiveInt = 20
+    CAPTCHA_MAX_ACTIVE: PositiveInt = 5000
+    # Retencion de account_creations y security_events (dias)
+    ACCOUNT_CREATIONS_RETENTION_DAYS: PositiveInt = 7
+    SECURITY_EVENTS_RETENTION_DAYS: PositiveInt = 180
 
     # AWS SES: todos opcionales, el servicio de email se deshabilita si no están presentes
     AWS_SES_ACCESS_KEY_ID: Optional[str] = None

@@ -89,3 +89,38 @@
 .snap-start { scroll-snap-align: start; }
 /* Scroll suave webkit */
 .smooth-scroll { -webkit-overflow-scrolling: touch; }
+
+/* ── Texto de controles no seleccionable ─────────────────────────────
+   Botones, opciones de menu, pestanas, tarjetas clicables y tooltips no se pueden seleccionar ni copiar (ni arrastrar
+   su texto). El contenido de los chats, los campos de formulario y los valores que el usuario debe copiar siguen
+   siendo seleccionables. Scoped al widget para no afectar la pagina host. */
+.suportum-root button,
+.suportum-root [role='button'],
+.suportum-root [role='menuitem'],
+.suportum-root [role='menuitemradio'],
+.suportum-root [role='tab'],
+.suportum-root [role='option'],
+.suportum-root [role='tooltip'],
+.suportum-root .app-tooltip {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+.suportum-root input,
+.suportum-root textarea,
+.suportum-root [contenteditable='true'] {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Titulos de header (os-shell, chat-header, vistas de login/registro/setup/baneo), tira de usuario y barra de idioma del
+   home: texto decorativo, no seleccionable ni arrastrable. No toca chats ni campos de formulario. */
+.suportum-root .os-title,
+.suportum-root .chat-header__title,
+.suportum-root .view-header,
+.suportum-root .app-user-strip,
+.suportum-root .app-footer {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}

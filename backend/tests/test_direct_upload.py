@@ -6,7 +6,9 @@ Cubre:
 - La URL publica apunta al archivo real en disco.
 - El texto viaja con la imagen (content_type text+image) y el mensaje emitido
   trae la identidad de quien lo envia (user_id/username/role).
-- Un usuario ajeno a la sala directa no puede subir (403).
+- Un usuario ajeno a la sala directa no puede subir (403). Desde la feature 18 la sala directa es una fila de
+  `direct_chats` (el fixture la siembra con la migracion real): sin conversacion, ni siquiera un participante potencial
+  puede subir. Las reglas de cerrado, oculto, inactivo y bloqueado estan en test_direct_inbox.py.
 """
 import io
 from pathlib import Path
@@ -18,9 +20,11 @@ from httpx import ASGITransport, AsyncClient
 from PIL import Image
 
 import app.api.v1.upload as upload_module
+import app.core.direct_chats as direct_chats_module
 from app.config import settings
 from app.core.guards import get_scoped_project
 from app.database import get_db
+from direct_helpers import create_direct_tables, seed_direct
 
 PROJECT = "p1"
 ROOM = "direct:u1:u2"
@@ -45,9 +49,9 @@ async def client(tmp_path, monkeypatch):
     conn = await aiosqlite.connect(":memory:")
     await conn.executescript(
         """
-        CREATE TABLE projects (id TEXT PRIMARY KEY, api_key TEXT);
+        CREATE TABLE projects (id TEXT PRIMARY KEY, api_key TEXT, is_active INTEGER DEFAULT 1);
         CREATE TABLE users (
-            id TEXT PRIMARY KEY, project_id TEXT, username TEXT, role TEXT,
+            id TEXT PRIMARY KEY, project_id TEXT, username TEXT, role TEXT, is_active INTEGER DEFAULT 1,
             banned INTEGER NOT NULL DEFAULT 0, banned_until TEXT DEFAULT NULL
         );
         CREATE TABLE messages (
@@ -60,14 +64,18 @@ async def client(tmp_path, monkeypatch):
             filename TEXT, original_name TEXT, size_bytes INTEGER,
             width INTEGER, height INTEGER, url TEXT
         );
-        INSERT INTO projects VALUES ('p1', 'key123');
+        INSERT INTO projects (id, api_key) VALUES ('p1', 'key123');
         INSERT INTO users (id, project_id, username, role) VALUES ('u1', 'p1', 'ana', 'client');
+        INSERT INTO users (id, project_id, username, role) VALUES ('u2', 'p1', 'bob', 'agent');
         INSERT INTO users (id, project_id, username, role) VALUES ('u3', 'p1', 'eve', 'client');
         """
     )
+    await create_direct_tables(conn)
+    await seed_direct(conn, "u1", "u2", opened_by="u2")
 
     fake_sio = FakeSio()
     monkeypatch.setattr(upload_module, "sio", fake_sio)
+    monkeypatch.setattr(direct_chats_module, "sio", fake_sio)
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(tmp_path))
 
     state = {"user_id": "u1", "role": "client"}

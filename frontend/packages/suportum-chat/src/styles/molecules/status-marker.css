@@ -54,6 +54,9 @@
 .status-marker--refund     { --marker-color: var(--color-status-refund); }
 .status-marker--resolved   { --marker-color: var(--color-status-completed); }
 .status-marker--closed     { --marker-color: var(--color-status-closed); }
+/* Chats directos: cerrado en gris neutro, reabierto en el verde de activo */
+.status-marker--direct_closed   { --marker-color: var(--color-text-muted); }
+.status-marker--direct_reopened { --marker-color: var(--color-status-active); }
 
 @media (prefers-reduced-motion: reduce) {
   .status-marker { animation: none; }

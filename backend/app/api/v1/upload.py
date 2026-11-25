@@ -17,12 +17,16 @@ import aiosqlite
 from fastapi import APIRouter, Depends, Form, HTTPException, UploadFile, File, Request
 
 from app.core.bans import active_ban
+from app.core.direct_chats import emit_direct_updated, register_direct_message
 from app.core.chat_images import ImageProblem, insert_image_message, remove_saved_image, save_chat_image
 from app.core.guards import get_scoped_project
+from app.core.machines import direct_machine as dm
+from app.core.machines.engine import Denied
+from app.core.machines.facts import DIRECT_ROOM_PREFIX, load_direct_context
 from app.core.notifications import emit_message_notify
 from app.core.tickets import is_room_closed_for_sender, register_room_message
 from app.database import get_db
-from app.sockets.rooms import validate_room_access
+from app.sockets.rooms import room_denial_code, validate_room_access
 from app.sockets.server import sio
 
 logger = logging.getLogger("suportum")
@@ -58,9 +62,10 @@ async def upload_image(
     # 1. Validar acceso al room
     has_access = await validate_room_access(project_id, user_id, role, room_id, db)
     if not has_access:
+        # DIRECT_HIDDEN si es un directo propio que el usuario oculto; FORBIDDEN_ROOM en cualquier otro caso
         raise HTTPException(
             status_code=403,
-            detail={"error": {"code": "FORBIDDEN_ROOM"}},
+            detail={"error": {"code": await room_denial_code(project_id, user_id, room_id, db)}},
         )
 
     # Un chat de Soporte resuelto/cerrado no admite mas mensajes de su dueno.
@@ -75,6 +80,16 @@ async def upload_image(
             status_code=403,
             detail={"error": {"code": "TICKET_CLOSED"}},
         )
+
+    # Directo: mismas reglas que message:send (evento `send` de la maquina): chat abierto, no oculto, cuentas activas
+    if room_id.startswith(DIRECT_ROOM_PREFIX):
+        direct_ctx = await load_direct_context(db, project_id, room_id, user_id, role)
+        direct_decision = dm.DIRECT_MACHINE.fire(direct_ctx.state, "send", direct_ctx)
+        if isinstance(direct_decision, Denied):
+            raise HTTPException(
+                status_code=403,
+                detail={"error": {"code": direct_decision.code}},
+            )
 
     # Texto opcional que acompana a la imagen (mismo limite que message:send)
     caption = content.strip()
@@ -117,6 +132,9 @@ async def upload_image(
     img_height = saved.height
 
     await register_room_message(db, project_id, room_id, user_id, role)
+
+    # Directo: ultimo mensaje (solo imagen: sin vista previa), no leido del otro y reaparicion para ambos
+    direct_chat_id = await register_direct_message(db, project_id, room_id, user_id, caption, content_type)
 
     # Recuperar created_at real desde la DB
     async with db.execute(
@@ -169,6 +187,8 @@ async def upload_image(
                 room=room_id,
                 namespace=namespace,
             )
+            if direct_chat_id is not None:
+                await emit_direct_updated(db, project_id, direct_chat_id, namespace=namespace)
             await emit_message_notify(sio, db, namespace, project_id, room_id, user_id)
         except Exception:
             logger.exception(

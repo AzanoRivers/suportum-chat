@@ -1,9 +1,11 @@
-from typing import Optional
+import logging
+from typing import Any, Dict, Optional, Union
 from uuid import uuid4
 from sqlite3 import IntegrityError
 
 import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.core.auth import (
@@ -15,9 +17,12 @@ from app.core.auth import (
     verify_password,
 )
 from app.core.guards import get_scoped_project_even_if_banned
+from app.core import captcha, signup_guard
 from app.core.rate_limit import check_rate_limit, is_rate_limited, record_attempt
 from app.database import get_db
 from app.models.auth import LoginRequest, LoginResponse, MeResponse, RegisterRequest, SessionResponse
+
+logger = logging.getLogger("suportum.auth")
 
 router = APIRouter()
 
@@ -117,36 +122,90 @@ async def login(
     )
 
 
+def _error_json(code: str, status: int, retry_after: Optional[int] = None, captcha_data: Optional[Dict[str, Any]] = None) -> JSONResponse:
+    """
+    Error de registro. Solo el codigo (mas, en fallos de captcha, el desafio nuevo). Sin mensajes, limites, conteos ni
+    cabeceras X-RateLimit-*. `retry_after` ya debe venir en forma gruesa.
+    """
+    error: Dict[str, Any] = {"code": code}
+    if captcha_data is not None:
+        error["captcha"] = captcha_data
+    headers = {"Retry-After": str(retry_after)} if retry_after is not None else None
+    return JSONResponse(status_code=status, content={"error": error}, headers=headers)
+
+
+def _rate_limited(exact_retry_after: int) -> JSONResponse:
+    """Respuesta UNICA de cualquier bloqueo de creacion de cuentas: 429 RATE_LIMITED con Retry-After grueso."""
+    return _error_json("RATE_LIMITED", 429, signup_guard.coarse_retry_after(exact_retry_after))
+
+
+@router.get("/captcha")
+async def get_captcha(request: Request) -> JSONResponse:
+    """Desafio de dibujo del captcha de registro (ver core/captcha.py). El texto nunca se envia."""
+    if not settings.REGISTER_CAPTCHA_ENABLED:
+        raise HTTPException(status_code=404, detail="NOT_FOUND")
+    client_ip = _extract_client_ip(request)
+    wait = captcha.generation_retry_after(client_ip)
+    if wait > 0:
+        return _rate_limited(wait)
+    captcha.register_generation(client_ip)
+    return JSONResponse(content=captcha.new_challenge(client_ip), headers={"Cache-Control": "no-store"})
+
+
+async def _captcha_failure(client_ip: str, db: aiosqlite.Connection, reason: str) -> JSONResponse:
+    """Unico error publico de captcha: 400 CAPTCHA_INVALID con un desafio nuevo (el motivo real solo va al log)."""
+    logger.warning("register captcha rejected reason=%s", reason)
+    captcha.record_fail(client_ip)  # todo fallo cuenta: si no, reenviar ids viejos evadiria el limite
+    return _error_json("CAPTCHA_INVALID", 400, captcha_data=captcha.new_challenge(client_ip))
+
+
 @router.post("/register", response_model=LoginResponse, status_code=201)
 async def register(
     body: RegisterRequest,
     request: Request,
     response: Response,
     db: aiosqlite.Connection = Depends(get_db),
-) -> LoginResponse:
+) -> Union[LoginResponse, JSONResponse]:
     client_ip = _extract_client_ip(request)
-    if not check_rate_limit(f"register:{client_ip}", 10, 3600):
-        raise HTTPException(status_code=429, detail="RATE_LIMITED")
 
-    project_id = await _resolve_project(body.api_key, db)
-
-    hashed = hash_password(body.password)
-    user_id = str(uuid4())
-
+    # 1. Circuito global y limites (baratos), antes del captcha para no gastar desafios
+    admission = await signup_guard.admit(db, client_ip)
+    if not admission.ok:
+        logger.warning("register blocked reason=%s", admission.reason)
+        return _rate_limited(admission.retry_after)
     try:
-        await db.execute(
-            "INSERT INTO users (id, project_id, email, username, password, role) VALUES (?, ?, ?, ?, ?, ?)",
-            (user_id, project_id, body.email, body.username, hashed, "client"),
-        )
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        msg = str(exc).lower()
-        if "email" in msg:
-            raise HTTPException(status_code=409, detail="EMAIL_TAKEN")
-        if "username" in msg:
-            raise HTTPException(status_code=409, detail="USERNAME_TAKEN")
-        raise HTTPException(status_code=409, detail="INTERNAL_ERROR")
+        # 2. Captcha
+        if settings.REGISTER_CAPTCHA_ENABLED:
+            if captcha.fail_limited(client_ip):
+                await signup_guard.record_captcha_abuse(db, client_ip)
+                return _rate_limited(captcha.fail_retry_after(client_ip))
+            reason = captcha.verify(body.captcha_id, body.captcha_answer)
+            if reason is not None:
+                return await _captcha_failure(client_ip, db, reason)
+
+        # 3. Validaciones y base de datos
+        project_id = await _resolve_project(body.api_key, db)
+
+        hashed = hash_password(body.password)
+        user_id = str(uuid4())
+
+        try:
+            await db.execute(
+                "INSERT INTO users (id, project_id, email, username, password, role) VALUES (?, ?, ?, ?, ?, ?)",
+                (user_id, project_id, body.email, body.username, hashed, "client"),
+            )
+            await signup_guard.record_creation(db, client_ip, project_id, user_id)
+            await db.commit()
+        except IntegrityError as exc:
+            await db.rollback()
+            msg = str(exc).lower()
+            if "email" in msg:
+                raise HTTPException(status_code=409, detail="EMAIL_TAKEN")
+            if "username" in msg:
+                raise HTTPException(status_code=409, detail="USERNAME_TAKEN")
+            raise HTTPException(status_code=409, detail="INTERNAL_ERROR")
+    finally:
+        signup_guard.release(client_ip)
 
     payload = {"sub": user_id, "project_id": project_id, "role": "client"}
     access_token = create_access_token(payload, settings.ACCESS_TOKEN_EXPIRE_MINUTES)

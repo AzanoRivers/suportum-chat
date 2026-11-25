@@ -5,6 +5,7 @@ import { Spinner } from '../atoms/Spinner'
 import { WindowControls } from '../atoms/WindowControls'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { FormField } from '../molecules/FormField'
+import { Captcha } from '../molecules/Captcha'
 import { PasswordField } from '../molecules/PasswordField'
 import { ProjectLogo } from '../atoms/ProjectLogo'
 import { useAuthStore } from '../store/authStore'
@@ -12,6 +13,9 @@ import { shouldResetLoginForm } from '../lib/sessionWatch'
 import { useProjectBrandingPublic } from '../hooks/useProjectBrandingPublic'
 import { requestAuthAnimation } from '../lib/authAnimation'
 import { retryOnNetworkError } from '../lib/retry'
+import { useCaptcha } from '../hooks/useCaptcha'
+import { failureMessageKey, failureNeedsNewChallenge, submitRegister } from '../lib/captchaApi'
+import { captchaPayload, captchaRequired, isAnswerValid, shouldRetryWithSameChallenge } from '../lib/captchaMachine'
 import { useI18n, type Locale } from '../i18n'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -21,9 +25,11 @@ interface RegisterViewProps {
   apiKey: string
   onBack: () => void
   onClose: () => void
+  /** El panel esta siempre montado: el captcha solo se pide mientras la vista de registro es la visible. */
+  active: boolean
 }
 
-export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewProps) {
+export function RegisterView({ apiUrl, apiKey, onBack, onClose, active }: RegisterViewProps) {
   const { t, locale, setLocale } = useI18n()
   const { setSession, setVerified } = useAuthStore()
   const token = useAuthStore((s) => s.token)
@@ -34,6 +40,30 @@ export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewPr
   const [password, setPassword] = useState('')
   const [isLoading, setIsLoading] = useState(false)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
+  const [captchaAnswer, setCaptchaAnswer] = useState('')
+  const [failKey, setFailKey] = useState(0)
+  const captchaInputRef = useRef<HTMLInputElement>(null)
+  const captcha = useCaptcha(apiUrl, active)
+  const captchaState = captcha.state
+  const showCaptcha = captchaRequired(captchaState)
+  const blocked = captchaState.phase === 'blocked'
+  // El estado vigente al enviar, para que el reintento de red y los callbacks no lean uno viejo
+  const captchaStateRef = useRef(captchaState)
+  captchaStateRef.current = captchaState
+  // La respuesta VIGENTE (no la del cierre) y el id del desafio con que se envio el primer intento
+  const captchaAnswerRef = useRef(captchaAnswer)
+  captchaAnswerRef.current = captchaAnswer
+  const sentChallengeIdRef = useRef<string | null>(null)
+
+  // La respuesta no sobrevive a un desafio nuevo (ni al salir de la vista)
+  useEffect(() => { setCaptchaAnswer('') }, [captchaState.challengeSeq, active])
+
+  // Al terminar un bloqueo se rehabilita en silencio: el aviso ya no tiene sentido
+  const wasBlocked = useRef(false)
+  useEffect(() => {
+    if (wasBlocked.current && !blocked) setFeedback((f) => (f?.type === 'error' ? null : f))
+    wasBlocked.current = blocked
+  }, [blocked])
 
   // Panel siempre montado: se vacia el formulario al abrir o cerrar la sesion (ver LoginView)
   const prevToken = useRef(token)
@@ -43,6 +73,7 @@ export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewPr
       setUsername('')
       setPassword('')
       setFeedback(null)
+      setCaptchaAnswer('')
     }
     prevToken.current = token
   }, [token])
@@ -74,48 +105,56 @@ export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewPr
       setFeedback({ type: 'error', message: t('auth.validation.passwordMinLength') })
       return false
     }
+    if (captchaRequired(captchaStateRef.current)) {
+      if (!isAnswerValid(captchaAnswer)) {
+        setFeedback({ type: 'error', message: t('captcha.errors.empty') })
+        captchaInputRef.current?.focus()
+        return false
+      }
+    }
     return true
   }
 
   // Un intento de registro. 'network' = el servidor no respondio (sin red, caido, tiempo agotado);
   // 'done' = respondio: cuenta creada, o el error ya quedo en pantalla.
   const attemptRegister = async (): Promise<'done' | 'network'> => {
-    try {
-      const res = await fetch(`${apiUrl}/api/v1/auth/register`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, username, password, api_key: apiKey }),
-      })
+    const payload: Record<string, unknown> = { email, username, password, api_key: apiKey }
+    const extra = captchaPayload(captchaStateRef.current, captchaAnswerRef.current)
+    if (extra) Object.assign(payload, extra)
 
-      const data = await res.json() as {
-        access_token?: string
-        role?: 'client' | 'agent' | 'admin'
-        user_id?: string
-        project_id?: string
-        error?: { code: string }
-      }
+    const result = await submitRegister(apiUrl, payload)
 
-      if (!res.ok) {
-        setFeedback({ type: 'error', message: t(`errors.${data?.error?.code ?? 'INTERNAL_ERROR'}`) })
-        return 'done'
-      }
+    if (result.kind === 'network') return 'network'
 
-      if (data.access_token && data.role && data.user_id && data.project_id) {
-        requestAuthAnimation()
-        setSession(data.access_token, data.role, data.user_id, data.project_id)
-        setVerified()
-      }
+    if (result.kind === 'success') {
+      captcha.release()
+      requestAuthAnimation()
+      setSession(result.session.accessToken, result.session.role, result.session.userId, result.session.projectId)
+      setVerified()
       return 'done'
-    } catch {
-      return 'network'
     }
+
+    // Un mensaje para cada caso, nunca el codigo ni el texto del servidor (ver captchaApi.failureMessageKey)
+    setFeedback({ type: 'error', message: t(failureMessageKey(result)) })
+    setCaptchaAnswer('')
+    if (result.kind === 'blocked') {
+      captcha.block(result.retryAfterMs)
+    } else if (result.kind === 'invalid' && result.challenge) {
+      captcha.renew(result.challenge)
+      setFailKey((n) => n + 1)
+      captchaInputRef.current?.focus()
+    } else if (failureNeedsNewChallenge(result)) {
+      captcha.end()
+      captcha.refresh()
+      if (result.kind === 'invalid') setFailKey((n) => n + 1)
+    }
+    return 'done'
   }
 
   // Sin red no hay nada que corregir en el formulario: el aviso lleva un boton que reintenta con los mismos datos.
   const networkFeedback = (): Feedback => ({
     type: 'error',
-    message: t('errors.NETWORK_ERROR'),
+    message: t('captcha.errors.service'),
     action: { label: t('common.retry'), onClick: retryRegister },
   })
 
@@ -124,16 +163,34 @@ export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewPr
     if (!validate()) return
 
     setIsLoading(true)
+    captcha.begin()
+    sentChallengeIdRef.current = captchaStateRef.current.challenge?.id ?? null
     const outcome = await attemptRegister()
     if (outcome === 'network') setFeedback(networkFeedback())
+    captcha.end()
     setIsLoading(false)
   }
 
   // Hasta 3 intentos en 3 s, con el aviso visible y su loader. Ver LoginView.
+  // Lee el desafio y la respuesta vigentes. Si el desafio cambio desde el primer envio no reenvia la respuesta vieja:
+  // limpia el campo y pide resolver el nuevo.
   const retryRegister = async () => {
     setIsLoading(true)
-    const outcome = await retryOnNetworkError(attemptRegister, (o) => o === 'network')
-    if (outcome === 'network') setFeedback(networkFeedback())
+    captcha.begin()
+    const attempt = async (): Promise<'done' | 'network' | 'stale'> => {
+      const currentId = captchaStateRef.current.challenge?.id ?? null
+      if (!shouldRetryWithSameChallenge(sentChallengeIdRef.current, currentId)) return 'stale'
+      return attemptRegister()
+    }
+    const outcome = await retryOnNetworkError(attempt, (o) => o === 'network')
+    if (outcome === 'network') {
+      setFeedback(networkFeedback())
+    } else if (outcome === 'stale') {
+      setCaptchaAnswer('')
+      setFeedback({ type: 'error', message: t('captcha.errors.renewed') })
+      captchaInputRef.current?.focus()
+    }
+    captcha.end()
     setIsLoading(false)
   }
 
@@ -226,11 +283,24 @@ export function RegisterView({ apiUrl, apiKey, onBack, onClose }: RegisterViewPr
                 disabled={isLoading}
               />
 
+              {showCaptcha && (
+                <Captcha
+                  challenge={captchaState.challenge}
+                  phase={captchaState.phase}
+                  answer={captchaAnswer}
+                  onAnswerChange={(v) => { setCaptchaAnswer(v); clearFeedback() }}
+                  onRefresh={captcha.refresh}
+                  failKey={failKey}
+                  disabled={isLoading}
+                  inputRef={captchaInputRef}
+                />
+              )}
+
               <Button
                 type="submit"
                 variant="primary"
                 className="w-full mt-1"
-                disabled={isLoading}
+                disabled={isLoading || blocked || (showCaptcha && captchaState.phase !== 'ready' && captchaState.phase !== 'submitting')}
               >
                 {isLoading ? (
                   <>

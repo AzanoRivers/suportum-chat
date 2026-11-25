@@ -153,3 +153,49 @@ Sin features nuevas. Todo se opera con variables de entorno y reinicio (pensado 
 - Aviso proactivo (`sockets/auth_guard.py`): `schedule_expiry` programa UN temporizador por socket al `exp` (connect y cada `auth:refresh` valido lo reemplazan). Al cumplirse, si la sesion sigue con ese `exp`, emite `session:expired` con `{ code }` y arranca la misma gracia que ya desconecta. `disconnect` limpia ambos temporizadores (`cancel_session_timers`).
 - Nuevo codigo `AUTH_SESSION_REVOKED` en README, `guide.py` y `guide_ai.py`.
 - Pruebas: `tests/test_session_control.py`.
+
+## 10. Extension: registro seguro (captcha, limites, interruptor de circuito, eventos)
+
+Extension de esta feature, sin feature nueva. Protege `POST /api/v1/auth/register`. Codigo: `core/captcha.py`, `core/signup_guard.py`, `core/security_events.py`, migracion `009_signup_security.sql`, purga en `core/cleanup.py`. Pruebas: `tests/test_signup_protection.py` (y `tests/conftest.py`, que reinicia el estado en memoria antes de cada test).
+
+### 10.1 Orden de comprobaciones en register
+1. Circuito global y limites (baratos, sin gastar desafios). 2. Captcha. 3. Validaciones y base de datos (proyecto, hash, INSERT).
+
+### 10.2 Contrato publico (sin pistas)
+Solo existen dos codigos nuevos hacia afuera. Ningun cuerpo ni cabecera expone limites, conteos, nombres de variables, IPs, ids internos ni el motivo. No se agregan cabeceras `X-RateLimit-*`.
+- `RATE_LIMITED` (429), cuerpo exacto `{"error":{"code":"RATE_LIMITED"}}`, para TODO bloqueo: IP por minuto, IP por hora, global por minuto, circuito abierto, fallos de captcha por IP y generacion de desafios por IP. `Retry-After`: valor grueso, multiplo de 30 s hacia arriba, minimo 30 y maximo 300, nunca el tiempo exacto.
+- `CAPTCHA_INVALID` (400), para faltante, vencido, reutilizado, inexistente o incorrecto (indistinguibles): `{"error":{"code":"CAPTCHA_INVALID","captcha":{...desafio nuevo...}}}`. El id viejo ya no sirve.
+- `REGISTRATION_PAUSED`, `CAPTCHA_REQUIRED` y `CAPTCHA_EXPIRED` NO existen como codigos publicos. El motivo real solo vive en `security_events` y en los logs.
+- Los 5xx usan `INTERNAL_ERROR` generico (handlers globales). Un 409 (`EMAIL_TAKEN`, `USERNAME_TAKEN`) o un 401 ya consumio el captcha: el cliente debe pedir uno nuevo.
+
+### 10.3 Captcha de suma
+- `GET /api/v1/auth/captcha` (publico, `Cache-Control: no-store`). El servidor genera `a + b` (a en 2..19, b en 2..9) y guarda en memoria `captcha_id` (`secrets.token_urlsafe`), respuesta, expiracion (`CAPTCHA_TTL_SECONDS`) e IP que lo pidio. Respuesta: `{captcha_id, width: 220, height: 80, strokes: [[[x,y],...],...], noise: [[[x,y],...],...], expires_in}`. `strokes` son las polilineas de los glifos de `a+b=?` (fuente de trazos propia en `core/captcha.py`: digitos, `+`, `=`, `?`), cada glifo con rotacion, escala y desplazamiento aleatorios, jitter por punto y orden de trazos barajado. `noise` son lineas senuelo, segmentos cortos y arcos. Coordenadas con 1 decimal. El texto y los numeros nunca salen ni se loguean.
+- Un solo uso: se consume al validar, acierte o falle. El id es unico y NO esta atado a la IP (en redes moviles y NAT la IP cambia entre pedir y enviar); la IP solo se guarda para auditoria.
+- Body de register: `captcha_id`, `captcha_answer` (solo digitos, max 3). Son opcionales a nivel de esquema para que su ausencia responda `CAPTCHA_INVALID` y no `VALIDATION_ERROR`. Comparacion con `hmac.compare_digest`.
+- Fallos por IP: `CAPTCHA_MAX_FAILS_PER_10MIN` (todo fallo cuenta) y despues `429 RATE_LIMITED` (evento `CAPTCHA_ABUSE`). Generacion por IP: `CAPTCHA_MAX_PER_MINUTE`. Memoria acotada: `CAPTCHA_MAX_ACTIVE` desafios, limpieza de vencidos (se conservan un TTL mas) al generar y desalojo del mas viejo si sigue lleno.
+- `REGISTER_CAPTCHA_ENABLED=false` lo desactiva (solo tests o desarrollo); `GET /auth/captcha` responde entonces 404 `NOT_FOUND`.
+- **Limitacion honesta**: es un freno contra bots simples, no una defensa contra un bot dedicado (vision por computadora lo resuelve). Ahi mandan los limites por IP, el global y el circuito.
+
+### 10.4 Tablas
+- `account_creations(id INTEGER PK AUTOINCREMENT, ip, project_id, user_id, created_at)` (excepcion documentada a la regla de UUID: el `id` nunca se expone ni se referencia, solo se cuenta y se purga por `created_at`; la migracion 009 ya esta aplicada en bases existentes, por lo que no se edita) con indices `(ip, created_at)` y `(created_at)`. Una fila SOLO cuando la cuenta se crea con exito, en la misma transaccion que el INSERT de `users`. Retencion `ACCOUNT_CREATIONS_RETENTION_DAYS` (7).
+- `security_events(id uuid PK, kind, severity info|warning|critical, created_at, resolved_at, project_id, ip, payload JSON)` con indices `(kind, created_at)` y `(created_at)`. Retencion `SECURITY_EVENTS_RETENTION_DAYS` (180); un `REGISTRATION_CIRCUIT_OPEN` sin `resolved_at` nunca se purga.
+
+### 10.5 Limites y circuito (`core/signup_guard.py`)
+- Por IP por hora `REGISTER_IP_MAX_PER_HOUR` (10, ventana movil, desde la tabla). Estrictos por minuto: por IP `REGISTER_IP_MAX_PER_MINUTE` (2) y global `REGISTER_GLOBAL_MAX_PER_MINUTE` (30). Si la tabla falla se usa un respaldo en memoria y se loguea un warning; el registro sigue protegido.
+- Interruptor de circuito: si las cuentas de los ultimos 60 min (todas las IPs y proyectos) >= `REGISTER_GLOBAL_MAX_PER_HOUR` (1000), todo registro responde el mismo `429 RATE_LIMITED`. Se reabre solo cuando la ventana baja del limite. Abierto, decide desde memoria 5 s sin tocar la base; cerrado, una consulta indexada de a lo sumo ~1000 filas por intento (mas simple y correcto que un cache). Si el proceso se reinicia con un evento abierto, se adopta (ventana aun llena) o se cierra con `closed_reason=restart_reconcile`.
+- Consistencia en paralelo: un `asyncio.Lock` cubre "contar y reservar". Las reservas en vuelo cuentan contra los limites hasta liberarse, asi 10 peticiones simultaneas nunca superan un limite (un solo worker).
+
+### 10.6 Eventos de seguridad (`core/security_events.py`)
+- `REGISTRATION_CIRCUIT_OPEN` (critical) al abrir, payload `{triggered_at, window_seconds: 3600, limit, count_in_window, top_ips (10), top_projects (5), per_minute_peak, settings_snapshot, server_started_at, blocked_attempts}`. Al cerrar: `resolved_at` y `payload.closed_at`, `blocked_attempts`, `duration_seconds`. Los intentos bloqueados se acumulan en memoria y se vuelcan cada 25 intentos, cada 60 s y al cerrar (sin una fila por intento).
+- `REGISTRATION_RATE_LIMITED` (warning, `payload.scope` = `ip_minute` | `ip_hour`) y `CAPTCHA_ABUSE` (warning, `scope` `captcha_fails`): una fila por IP, alcance y hora con contador `hits` (vuelco cada 10 intentos o 60 s). Memoria acotada: el agregado en memoria se poda por ventana (1 h, volcando antes lo pendiente) y tiene tope duro de 5000 claves con desalojo de la mas vieja (volcando antes sus hits). Tope de 200 filas NUEVAS agregadas por hora: superado, el intento solo se cuenta en memoria (`suppressed_total`) y en log, sin insertar fila. Los contadores de captcha por IP (generacion 60 s, fallos 600 s) barren con su propia ventana y tienen tope duro de 20000 claves.
+- Toda escritura es a prueba de fallos y deja `logger.warning("security_event kind=... ip=... count=...")`.
+- Lectura para el monitor futuro (sin endpoint): `list_events(db, kind=None, since=None, limit=100)` devuelve los mas recientes primero, con `payload` ya como dict (`since` acepta `YYYY-MM-DD HH:MM:SS` o ISO UTC) y vuelca antes los contadores pendientes. Circuitos abiertos: `kind='REGISTRATION_CIRCUIT_OPEN'` con `resolved_at` nulo.
+
+### 10.7 Variables (`config.py`, `.env.example`)
+Enteros positivos validados al arrancar (`0` o negativo impide arrancar): `REGISTER_IP_MAX_PER_HOUR=10`, `REGISTER_IP_MAX_PER_MINUTE=2`, `REGISTER_GLOBAL_MAX_PER_MINUTE=30`, `REGISTER_GLOBAL_MAX_PER_HOUR=1000`, `CAPTCHA_TTL_SECONDS=120`, `CAPTCHA_MAX_FAILS_PER_10MIN=10`, `CAPTCHA_MAX_PER_MINUTE=20`, `CAPTCHA_MAX_ACTIVE=5000`, `ACCOUNT_CREATIONS_RETENTION_DAYS=7`, `SECURITY_EVENTS_RETENTION_DAYS=180`; booleano `REGISTER_CAPTCHA_ENABLED=true`.
+
+### 10.8 Riesgo: IP falseable
+`_extract_client_ip` (`api/v1/auth.py`) confia en `CF-Connecting-IP` y `X-Forwarded-For` sin comprobar su origen. Si el backend quedara expuesto sin Cloudflare, un cliente podria falsearlas y evadir los limites por IP. No se cambio la funcion (podria romper produccion). Recomendacion: restringir el origen a los rangos de Cloudflare en nginx (y no exponer el puerto 8001). El limite global por minuto y el circuito no dependen de la IP.
+
+### 10.9 Otras limitaciones
+Estado en memoria (captcha, reservas, contadores): se pierde al reiniciar, valido con 1 worker. Los limites por IP y por minuto cuentan solo cuentas creadas con exito; los intentos fallidos los frena el captcha. Los contadores agregados pueden ir hasta 10 intentos o 60 s por detras de la fila hasta el siguiente vuelco.

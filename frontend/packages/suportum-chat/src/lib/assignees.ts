@@ -57,14 +57,22 @@ export function isExactAssignee(list: readonly Assignee[], query: string): boole
   return needle !== '' && list.some((a) => a.username.toLowerCase() === needle)
 }
 
-/** Visibilidad de un comando segun rol y sala (la usa getAvailableCommands, aislada para poder probarla). */
+/**
+ * Visibilidad de un comando segun rol y tipo de sala (la usa getAvailableCommands, aislada para poder probarla).
+ * `adminOnly`: solo admin. `staffOnly`: admin y agent. `supportOnly`: solo sala ticket:. `directOnly`: solo sala direct:.
+ */
 export function isCommandAvailable(
-  def: Pick<ChatCommandDef, 'adminOnly' | 'supportOnly'>,
+  def: Pick<ChatCommandDef, 'adminOnly' | 'supportOnly'> & Partial<Pick<ChatCommandDef, 'staffOnly' | 'directOnly'>>,
   role: string | null,
   roomId?: string,
 ): boolean {
   const inSupportChat = roomId?.startsWith('ticket:') ?? false
-  return (!def.adminOnly || role === 'admin') && (!def.supportOnly || inSupportChat)
+  const inDirectChat = roomId?.startsWith('direct:') ?? false
+  const isStaff = role === 'admin' || role === 'agent'
+  return (!def.adminOnly || role === 'admin')
+    && (!def.staffOnly || isStaff)
+    && (!def.supportOnly || inSupportChat)
+    && (!def.directOnly || inDirectChat)
 }
 
 export type AssignMessageType = 'error' | 'warning' | 'info' | 'success'

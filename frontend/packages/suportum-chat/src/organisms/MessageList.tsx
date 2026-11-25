@@ -31,7 +31,7 @@ const JUMP_THRESHOLD = 240
 
 type ListItem =
   | { type: 'date'; dayKey: string; key: string }
-  | { type: 'status'; status: string; key: string }
+  | { type: 'status'; status: string; username: string; key: string }
   | { type: 'message'; message: Message; key: string; isFirstInGroup: boolean; isLastInGroup: boolean }
 
 // Dia LOCAL del mensaje. `created_at` viene en UTC: cortar el texto en 10 caracteres agruparia por dia UTC.
@@ -70,7 +70,7 @@ function buildList(messages: Message[]): ListItem[] {
 
     // Marca de cambio de estado: no es un mensaje de nadie y corta los grupos de mensajes.
     if (msg.content_type === 'system') {
-      items.push({ type: 'status', status: msg.content, key: `msg-${msg.id}` })
+      items.push({ type: 'status', status: msg.content, username: msg.username, key: `msg-${msg.id}` })
       prevUserId = ''
       continue
     }
@@ -302,7 +302,7 @@ export function MessageList({
         item.type === 'date' ? (
           <DateDivider key={item.key} dayKey={item.dayKey} todayKey={todayKey} />
         ) : item.type === 'status' ? (
-          <StatusMarker key={item.key} status={item.status} />
+          <StatusMarker key={item.key} status={item.status} username={item.username} />
         ) : (
           <MessageBubble
             key={item.key}

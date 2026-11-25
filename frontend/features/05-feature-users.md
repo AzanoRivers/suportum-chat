@@ -7,9 +7,9 @@ Agents ven su propio perfil. Clients ven su propio perfil básico.
 ## 2. Componentes a Implementar
 
 ### Molecules
-- `UserRow`: fila de usuario: avatar, username, email, rol badge, estado, acciones
+- `UserRow` (reemplazado por `UserCard`, ver 07 nota 11.4): tarjeta de usuario
 - `RoleBadge`: badge con colores: client (gris), agent (cian), admin (dorado)
-- `UserActions`: botones de acción por fila: editar, desactivar
+- `UserActions` (eliminado, ver 07 nota 11.4): acciones en el menú de opciones de la tarjeta
 
 ### Organisms
 - `AdminUsers`: tabla/lista de usuarios con filtros
@@ -150,3 +150,15 @@ Touch target mínimo: `min-h-14` por item.
 - [ ] ProfilePanel funciona para todos los roles (cambiar username/password)
 - [ ] Roles visibles en la lista con colores correctos
 - [ ] Reviewer confirma APPROVED
+
+## Nota f18 (2026-11-24): chat directo desde Usuarios y punto de aviso
+
+- El boton "Iniciar chat directo" del detalle de usuario (admin) ya NO abre el chat dentro de Soporte. Llama a
+  `POST /api/v1/direct-chats` (`lib/inboxApi.ts`, `openDirectChat`) y navega al app Buzon con
+  `onNavigateTo('inbox', { chatId })`. Se deshabilita con `canOpen` de la maquina de directos (objetivo inactivo,
+  bloqueado o uno mismo), con tooltip y `aria-label` que explican el motivo; los fallos del POST salen en un `FeedbackBanner`.
+- Usuarios dejo de mostrar punto de mensajes sin leer por chat directo: `UserCard` ya no recibe `hasUnread`, `AdminUsers`
+  ya no lee `unreadRooms` y `notificationStore` perdio `usersIconDot`, `usersOpen` y `setUsersOpen`. Los no leidos de los
+  directos viven en el servidor y los muestra el icono y las tarjetas del Buzon.
+- Usuarios es solo del admin y se defiende al renderizar: `UsersAdminApp` y `AdminUsers` no montan nada si
+  `canSeeApp(role, 'users')` es falso (ver f18).

@@ -391,6 +391,148 @@ para no romper el `memo`); tocar de nuevo o fuera la deselecciona; no se interfi
 seleccionado. El dropdown cierra con clic fuera y Escape; boton con `aria-haspopup="menu"` y
 `aria-expanded`, dropdown `role="menu"` e item `role="menuitem"`. `prefers-reduced-motion` sin transicion.
 
+### 11.4 Nota: app Usuarios como Tickets (filtros plegables, grilla de tarjetas, menu de opciones)
+Sustituye a `UserRow` y `UserActions` de `05-feature-users.md` (eliminados; la fila con botones siempre
+visibles ya no existe). Filtros: `organisms/UserFilters.tsx` copia el patron de `TicketFilters` (barra con boton
+Filtros, badge de filtros aplicados, chevron y conteo "n de total", panel `Collapse` con rol, estado y
+bloqueados con su contador). El boton de invitar va en la misma barra, a la derecha; ya no hay header ni
+titulo (Tickets tampoco lo tiene). Estado de vista en `store/userViewStore.ts` (reset en `clearListOwner` de
+`store/sessionReset.ts`, al cerrar sesion) y logica pura en `lib/userView.ts` (`filterUsers`, `countBanned`,
+`appliedUserFilterCount`, `userVisualState`). La barra, el panel y los estados vacios reusan las clases
+`tickets-*`; lo propio (grilla, tarjeta, pildora, menu) esta en `styles/organisms/users.css`.
+Grilla: `repeat(auto-fill, minmax(min(100%, 160px), 1fr))`: 2 columnas en el widget pequeno (397px utiles),
+2 en un telefono de 375px, 4 expandido. `molecules/UserCard.tsx` (memo): pildora de estado en la cabecera
+(Activo verde con punto, Inactivo gris con contenido atenuado, Bloqueado rojo con icono Ban y borde rojo),
+avatar, nombre, RoleBadge, email truncado, punto de no leido, datos del bloqueo (hasta cuando, quien, motivo,
+enlace de historial) y fecha de creacion relativa (`created_at`). El backend no envia ultima actividad ni
+ultima conexion de usuarios, por eso no se muestran. Entrada escalonada solo en la primera carga.
+Opciones: permisos en la funcion pura `lib/userActions.ts` (`getUserActions`: solo admin, nunca sobre uno
+mismo, sin bloquear admins, desactivar solo si esta activo, desbloquear solo si esta bloqueado; con tests).
+Sin acciones no hay boton ni espacio. El boton de tres puntos sigue el patron del chevron de mensajes (oculto
+con espacio reservado; visible con hover real, `:focus-visible`, menu abierto o tarjeta seleccionada; una
+seleccion a la vez en `AdminUsers`, deseleccion con pointerdown fuera, Escape cierra y devuelve el foco via
+`hooks/useMenuDismiss.ts`). En tactil con acciones el primer toque selecciona la tarjeta (revela el boton) y
+tocar la seleccionada abre el chat (`resolveCardTap`); con raton o sin acciones el clic abre directo. El
+dropdown es absoluto dentro de la tarjeta, abre hacia abajo o arriba segun el sitio dentro del scroll
+(`lib/menuPlacement.ts`), con `z-index` elevado mientras esta abierto. Desactivar no pide confirmacion
+(no existe un patron de confirmacion en el proyecto); los fallos de desbloquear y desactivar salen en el
+`FeedbackBanner`.
+
+### 11.5 Nota: paginacion en cliente de Tickets y Usuarios
+Decision de arquitectura: el backend NO pagina (`GET /api/v1/users` y tickets devuelven la lista completa) y no se
+tocan backend ni contratos. La paginacion es en cliente sobre la lista ya filtrada y ordenada: filtros, orden,
+conteos ("n de total" cuenta el total filtrado, no la pagina) y actualizaciones en vivo siguen correctos, y en el
+DOM solo hay N tarjetas (20 por defecto), que era el cuello de botella con cientos. Si algun dia hay miles de
+registros, el siguiente paso es paginacion en servidor (limit/offset o cursor con filtros y orden en el backend).
+Logica pura en `lib/pagination.ts`: `PAGE_SIZES = [20, 40, 60]`, `DEFAULT_PAGE_SIZE = 20`, `normalizePageSize`
+(cualquier otro valor cae a 20), `pageCount`, `clampPage`, `sliceAt`, `pageRange` ("a-b de n") y `pageWindow`
+(maximo 5 elementos con elipsis: `1 2 3 ... 20`, `1 ... 10 ... 20`, `1 ... 18 19 20`).
+Estado en `ticketViewStore` y `userViewStore`: `page`, `pageSize`, `setPage`, `setPageSize`. Cambiar filtros u
+orden vuelve a la pagina 1. Cambiar el tamano tambien vuelve a la pagina 1 (lo mas simple y predecible, sin
+aproximar el primer item visible). Si la lista se achica (filtrar, desactivar, cambios en vivo) la lista pinta
+`clampPage(page, total, size)` y sincroniza el store en un efecto, sin saltos. `reset` (cierre de sesion) y
+`resetFilters` devuelven a la pagina 1. El tamano es preferencia del dispositivo: se guarda en `localStorage`
+(`suportum:pageSize`, compartida por ambas listas) con lectura y escritura en try/catch y validada contra
+`PAGE_SIZES`; el reset de sesion no la borra (se relee). La pagina vive en el store: abrir un ticket o usuario y
+volver conserva la pagina y el scroll vuelve a donde estaba (el scroll solo sube al cambiar de pagina o tamano,
+`hooks/useScrollTopOnChange.ts`, `smooth` salvo reduced-motion).
+UI: `molecules/Pagination.tsx` (memo, `styles/molecules/pagination.css`), pie fijo fuera del scroll de la grilla,
+solo visible con mas de 20 elementos. `nav` con `aria-label`, botones anterior/siguiente (deshabilitados en los
+extremos), numeros con `aria-current="page"`, objetivos de 44px, foco visible, hover solo con `(hover: hover)`,
+indicador "Mostrando a-b de n" y el tamano con `SegmentedControl` (20 | 40 | 60). La entrada escalonada solo
+ocurre en la primera carga de la pagina 1. `TicketCard` pasa a `memo` con `onOpen(ticket)` estable (el store), igual
+que `UserCard`, y las tarjetas usan `key` por id, asi paginar o recibir un cambio en vivo solo redibuja lo que cambio.
+Tests: `tests/pagination.test.mts`.
+
+### 11.6 Nota: transicion de las grillas al filtrar, ordenar o paginar (Tickets y Usuarios)
+Tecnica elegida: **dos fases sobre el bloque** (salida y luego entrada), no FLIP. FLIP exige medir cada tarjeta antes
+y despues del cambio de DOM (con 60 tarjetas, lecturas de layout en un momento delicado del ciclo de React), no
+sabe que hacer con las tarjetas que cambian de fila en una grilla `auto-fill` responsive (cambian de columnas segun
+el ancho del panel) ni con las que entran y salen de la pagina, y es fragil con virtualizacion futura. Las dos
+fases no leen layout, son solo `transform` y `opacity`, y son iguales en ambas listas. Costo asumido: las tarjetas
+que se mantienen no se deslizan a su nuevo lugar, tambien se desvanecen y reaparecen (mismo nodo DOM, por `key`
+de id, asi que el foco no se pierde).
+Valores (`lib/listTransition.ts`, CSS en `styles/organisms/list-transition.css`): salida 140ms (`ease-in`, opacidad
+a 0 y -4px), entrada 180ms (`ease-out`, opacidad desde 0 y +8px). Escalonado `--i * --tx-step`: escalon maximo 35ms
+y tope total de 140ms (con 60 tarjetas el escalon baja a ~2,4ms), asi la entrada completa dura como mucho ~320ms.
+Estado vacio: fundido de 220ms (`.tx-fade-in`). El mismo lenguaje de la entrada inicial (translateY + opacidad).
+Senal: `viewChange` en `ticketViewStore` y `userViewStore`, un contador que sube SOLO en acciones del usuario:
+alternar/reemplazar/limpiar estados, orden, filtros de rol/estado/bloqueados, tamano de pagina, `resetFilters` y
+la nueva accion `changePage` (la usa el paginador). `setPage` (re-acotado de la lista, sin accion del usuario)
+no lo toca, y las acciones sin efecto real (mismo orden, mismo tamano, misma pagina) tampoco (`bumpViewChange`,
+`sameIds`). Cambios en vivo por socket, refresco silencioso, primer montaje y volver de un detalle no modifican
+el contador, por lo que no animan (el hook arranca con el contador actual como "ya visto"). Tampoco anima durante
+la entrada inicial (`enabled = !intro`) ni con `prefers-reduced-motion: reduce` (cambio instantaneo).
+Hook `hooks/useListTransition.ts`: detecta el cambio de contador en el propio render (congela los items anteriores
+sin pintar un frame con los nuevos), un unico temporizador por fase (sin JS por frame; se cancela al desmontar).
+Cambiar otro filtro a mitad de la salida conserva lo congelado y el temporizador (el destino es siempre lo mas
+reciente); a mitad de la entrada vuelve a salir desde lo visible. Si no habia tarjetas en pantalla entra directo
+sin esperar una salida. `will-change` solo existe mientras la grilla tiene `tx-grid--out/--in` y se limpia al volver
+a `tx-grid`. Las tarjetas salientes llevan `pointer-events: none`; en la entrada los clics funcionan. El paginador
+y el conteo (`aria-live`) viven fuera de la grilla y no cambian. `--i` ahora se publica siempre en las tarjetas
+(posicion), y la entrada inicial topa con `min(var(--i), 8)` en CSS. Una tarjeta nueva por socket aparece sin
+animar (la entrada suave suelta de esa tarjeta se dejo fuera a proposito, para no animar fuera de una accion).
+Tests: `tests/listTransition.test.mts` (escalonado con tope, decision de animar, fases, contador y senal en ambos
+stores).
+
+### 11.7 Nota: busqueda y selector de tamano de pagina en las barras de Tickets y Usuarios
+- **Busqueda:** boton de lupa (solo icono) en la barra que abre un campo flotante (`molecules/SearchMenu.tsx`),
+  posicionado en absoluto bajo la barra a todo su ancho, sin empujar la lista. Autofoco al abrir, boton X para limpiar,
+  Escape cierra y devuelve el foco, clic fuera cierra y la busqueda aplicada se conserva. Enter aplica de inmediato y
+  cierra. Con busqueda activa el icono lleva un punto y su `aria-label` dice "Busqueda activa: ...". El input es
+  `type="search"` de 16px, con `enterkeyhint="search"` y sin autocorrect, autocapitalize ni spellcheck.
+- **Logica pura:** `lib/searchText.ts` (normaliza con NFD, minusculas, espacios colapsados, tope de 80 caracteres, AND
+  por palabras). Tickets buscan en titulo, cliente, agente asignado e id corto (el visible en el detalle). Usuarios en
+  username y email. Cada lista precalcula un indice de texto con `useMemo` dependiente de la lista, no de la busqueda.
+  Se aplica antes de filtrar por estado, ordenar y paginar, asi el conteo "n de total" la refleja.
+- **Estado:** `search` en `ticketViewStore` y `userViewStore`. `setSearch` vuelve a la pagina 1 y sube `viewChange`
+  solo si el valor normalizado cambia. El campo aplica con debounce de 200 ms (input local inmediato). `reset` y
+  `resetFilters` (incluido "limpiar todo" de sin coincidencias) la limpian. No cuenta en el badge de filtros.
+- **Tamano de pagina:** el conteo de la barra es ahora un boton con chevron (`molecules/PageSizeMenu.tsx`) que abre un
+  menu flotante 20 | 40 | 60 ("Por pagina"), siempre disponible. `role="menu"` con `menuitemradio` y `aria-checked`,
+  flechas, Home, End y Escape, foco devuelto al boton, y apertura hacia arriba o abajo con `lib/menuPlacement.ts`.
+  `Pagination` ya no lleva el selector y solo aparece con mas de una pagina (`shouldShowPagination`).
+- **Comun:** ambos usan `useMenuDismiss`, solo uno abierto a la vez (estado en la barra), animan solo opacity y
+  transform (respetan `prefers-reduced-motion`), hover solo en `@media (hover: hover)`. Estilos en
+  `styles/molecules/popover.css`. i18n `search.*` y `pagination.sizeButton`. La barra queda con `z-index: 30` sobre la grilla.
+- **Tests:** `tests/search.test.mts` (helper, tickets, usuarios, acciones de ambos stores, visibilidad del paginador).
+- **Pendiente:** prueba visual humana (posicion del popover en el widget pequeno y expandido, teclado en iOS, flip del menu).
+- **Extension (f18 fase 2B):** la barra del Buzon suma un tercer popover, el buscador de personas de "Iniciar chat directo"
+  (`molecules/StartChatMenu.tsx`), con el mismo posicionamiento y `useMenuDismiss`; `InboxFilters.actionSlot` acepta una funcion con
+  el control del popover para que siga habiendo uno solo abierto. Tambien se reutiliza el lenguaje del aviso de sesion en un dialogo
+  modal (`molecules/DirectDeleteDialog.tsx`, `styles/molecules/dialog.css`) con el bloqueo `store/modalLockStore.ts`. Detalle en f18, seccion 9.
+
+### 11.8 Nota: tooltip de descripcion en los iconos del home
+
+- **Comportamiento:** el cursor quieto 0,5 s sobre un icono del launcher (incluido cerrar sesion) muestra una etiqueta HUD con el nombre del app y una frase corta.
+  Salir antes cancela. Al ocultarse hace un fundido de 120 ms. Si se pasa a otro icono justo despues de cerrar uno (ventana de 400 ms),
+  el nuevo aparece con 250 ms en vez de 0,5 s (el retraso corto sigue siendo menor que el principal). Solo uno visible a la vez.
+- **Dispositivos:** el cursor solo programa timer con hover real (`matchMedia('(hover: hover) and (pointer: fine)')` y `pointerType === 'mouse'`);
+  en tactil no se programa nada. El CSS de la burbuja vive tambien dentro de ese media query. Decision: el foco por teclado
+  (`:focus-visible`) la muestra tras el mismo retraso, pero como el CSS es solo hover/fine, en la practica solo en dispositivos con raton
+  (portatil con teclado). En tactil con teclado bluetooth no aparece. Escape la cierra (WCAG 1.4.13).
+- **Cancelacion:** `pointerleave`, `blur`, clic, Escape, scroll del home, `entrance` animando (el hook queda `disabled`) y desmontaje.
+  Los listeners de Escape y scroll solo existen mientras hay un tooltip programado o visible.
+- **Piezas:** `lib/tooltip.ts` (constantes `TOOLTIP_DELAY_MS` etc., decision, retraso corto con marca del ultimo cierre, posicion con
+  `pickMenuSide` y clamp), `hooks/useHoverTooltip.ts` (un timer, estado y `bind(id, { title, text, color })`), `molecules/TooltipBubble.tsx`,
+  `styles/molecules/tooltip.css`. La burbuja cuelga del `.app-launcher` (no del boton, la grilla recorta con overflow) y se coloca con
+  `--tip-x/--tip-y/--tip-arrow`. Una sola lectura de `getBoundingClientRect` (icono y home) al mostrar; la altura del panel
+  se estima por longitud de titulo y texto (`estimateTooltipHeight`) para elegir arriba o abajo sin render invisible ni segundo layout.
+  Animacion solo opacity, transform, clip-path y filter brightness; con `prefers-reduced-motion` solo fundido. `pointer-events: none`, z-index 10 (bajo dialogos 35 y aviso de sesion 40).
+- **Diseno (ajuste):** etiqueta HUD / terminal en lugar de burbuja de chat. Elegido: panel sin radio con borde fino al 45% del
+  `--app-color`, linea de acento de 2px a la izquierda, dos corchetes de esquina tipo mira (arriba derecha, abajo izquierda), glow
+  estatico suave, fondo oscuro translucido con `backdrop-filter` ligero (6px, con `-webkit-`; solo hover/fine, nunca en iOS tactil).
+  Tipografia `--font-mono` 0.7rem: titulo del app en mayusculas con prefijo `> ` y cursor `_` que parpadea 4 veces (sin parpadeo con
+  reduced-motion), descripcion debajo. Conector: trazo de 1px y 10px de largo con un punto en el extremo del icono (reemplaza la
+  flechita), alineado arriba y abajo y compensado por el clamp con `--tip-arrow`. Entrada de 180 ms: barrido `clip-path` de izquierda a
+  derecha con destello y un tic horizontal de 2px; salida: fundido de 120 ms. `will-change` solo en la animacion de entrada. Tema claro:
+  fondo claro, texto oscuro, titulo con el color del app mezclado con oscuro para contraste AA. Se descartaron las esquinas cortadas con
+  `clip-path` (no admiten borde en el corte sin capas extra) y el glitch multicapa (recargaba).
+- **A11y:** `role="tooltip"` con id estable; el boton lleva `aria-describedby` solo mientras esta visible. El nombre accesible no cambia.
+- **i18n:** `launcher.tips.<appId>` y `launcher.tips.signOut` en es/en. Sin clave, no hay tooltip. El id de la app deriva la clave (sin campo extra en `AppDef`).
+- **Tests:** `tests/tooltip.test.mts` (logica pura, estimacion de altura y cobertura i18n de los ids de los tres roles).
+- **Pendiente:** prueba visual humana (tema claro, widget compacto y expandido, posicion arriba/abajo, convivencia con la entrada glitch).
+
 ## 12. Criterios de Aprobación (Done)
 - [ ] Cero findings en grep de auditoría iOS (clip, backdrop sin webkit, 100vh sin dvh, text-sm en inputs)
 - [ ] Todos los estados vacíos implementados
@@ -402,3 +544,9 @@ seleccionado. El dropdown cierra con clic fuera y Escape; boton con `aria-haspop
 - [ ] `pnpm publish --dry-run` muestra solo `dist/` y `README.md`
 - [ ] `CHANGELOG.md` existe y tiene la entrada de la versión actual
 - [ ] Reviewer confirma APPROVED
+
+### 11.9 Nota: texto no seleccionable, barra de idioma a la derecha y chispas glitch
+
+- **Texto no seleccionable:** `user-select: none` (con `-webkit-`) y `-webkit-touch-callout: none` para `.os-title`, `.chat-header__title`, `.view-header` (login, registro, setup, baneo), `.app-user-strip` y `.app-footer`, ampliando la regla comun de `styles/utilities.css`, acotada a `.suportum-root`. Chats e inputs siguen seleccionables. Los headers no tienen arrastre ni doble clic propio, no hay handlers que romper.
+- **Barra de idioma:** `.app-footer` con `justify-content: flex-end` y `flex-wrap`: [Globe + etiqueta + ES EN] pegados al extremo derecho. Padding con `max(..., env(safe-area-inset-*))`. El hover de `.app-lang-btn` ahora va en `@media (hover: hover)`.
+- **Chispas al cambiar idioma:** `lib/langSparks.ts` (`LANG_SPARKS_MS` 450, `shouldFireLangSparks`, cuenta de chispas) con `tests/langSparks.test.mts`. `AppLauncher` pone `.app-lang--sparks` en el footer con un unico `setTimeout` (limpiado al re-disparar y al desmontar). La paridad `.app-lang--a/.app-lang--b` alterna el nombre de la animacion para reiniciarla sin remontar los botones. 5 spans `aria-hidden` por boton, animados solo en el activo, solo `transform`/`opacity` con `steps()`, custom properties `--sx/--sy/--sd` por `:nth-child`. Parpadeo glitch (translateX 1-2 px + brightness) en la etiqueta y el boton activo. `will-change` solo durante la clase. Reduced motion: sin nada. Tema claro: colores de chispa oscurecidos (`#0066cc`, `#d6285a`). CSS en `styles/organisms/lang-sparks.css`.

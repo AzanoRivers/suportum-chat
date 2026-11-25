@@ -115,3 +115,16 @@ test('assignResultMessage: tipo y usuario presente', () => {
   assert.equal(assignResultMessage({ ok: false, code: 'ALREADY_ASSIGNED' }, t).message, 'Ese usuario ya tiene este ticket.')
   assert.equal(assignResultMessage({ ok: false, code: 'NOPE' }, t).message, es.chat.commandFailed)
 })
+
+test('isCommandAvailable: staffOnly y directOnly (/close, /reopen)', () => {
+  const def = { adminOnly: false, supportOnly: false, staffOnly: true, directOnly: true }
+  assert.equal(isCommandAvailable(def, 'admin', 'direct:a:b'), true)
+  assert.equal(isCommandAvailable(def, 'agent', 'direct:a:b'), true)
+  assert.equal(isCommandAvailable(def, 'client', 'direct:a:b'), false)
+  assert.equal(isCommandAvailable(def, null, 'direct:a:b'), false)
+  assert.equal(isCommandAvailable(def, 'admin', 'general'), false)
+  assert.equal(isCommandAvailable(def, 'admin', 'ticket:abc'), false)
+  assert.equal(isCommandAvailable(def, 'admin'), false)
+  // adminOnly sigue excluyendo al agent aunque sea staff
+  assert.equal(isCommandAvailable({ ...def, adminOnly: true }, 'agent', 'direct:a:b'), false)
+})

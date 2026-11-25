@@ -1,6 +1,6 @@
 from fastapi import APIRouter
 
-from app.api.v1 import setup, auth, messages, tickets, orders, users, upload, projects
+from app.api.v1 import setup, auth, messages, tickets, orders, users, upload, projects, direct_chats
 
 router = APIRouter()
 
@@ -12,3 +12,4 @@ router.include_router(orders.router,   prefix="/orders",   tags=["orders"])
 router.include_router(users.router,    prefix="/users",    tags=["users"])
 router.include_router(upload.router,   prefix="/upload",   tags=["upload"])
 router.include_router(projects.router, prefix="/projects", tags=["projects"])
+router.include_router(direct_chats.router, prefix="/direct-chats", tags=["direct-chats"])

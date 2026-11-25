@@ -25,19 +25,80 @@ const modeOf = (role: string | null, room: string, text: string, env?: AssigneeE
 
 // --- comandos disponibles ---
 
-test('getAvailableCommands: por rol y sala', () => {
+test('getAvailableCommands: matriz rol x tipo de sala (general, ticket, direct)', () => {
   const names = (role: string | null, room: string) => getAvailableCommands(role, room).map((c) => c.name)
-  assert.deepEqual(names('client', TICKET), [])
+  const TEST = ['test', 'testadmin', 'testnotify', 'testnotifyadmin']
+  // client y sin rol: ningun comando en ninguna sala
+  for (const room of [GENERAL, TICKET, DIRECT]) {
+    assert.deepEqual(names('client', room), [], `client ${room}`)
+    assert.deepEqual(names(null, room), [], `sin rol ${room}`)
+  }
+  // agent: solo /close y /reopen, y solo en directos
+  assert.deepEqual(names('agent', GENERAL), [])
   assert.deepEqual(names('agent', TICKET), [])
-  assert.deepEqual(names(null, GENERAL), [])
-  assert.deepEqual(names('admin', GENERAL), ['test', 'testadmin', 'testnotify', 'testnotifyadmin', 'ban', 'unban'])
-  assert.deepEqual(names('admin', DIRECT), ['test', 'testadmin', 'testnotify', 'testnotifyadmin', 'ban', 'unban'])
-  assert.deepEqual(
-    names('admin', TICKET),
-    ['test', 'testadmin', 'testnotify', 'testnotifyadmin', 'changestatus', 'assign', 'ban', 'unban'],
-  )
+  assert.deepEqual(names('agent', DIRECT), ['close', 'reopen'])
+  // admin
+  assert.deepEqual(names('admin', GENERAL), [...TEST, 'ban', 'unban'])
+  assert.deepEqual(names('admin', TICKET), [...TEST, 'changestatus', 'assign', 'ban', 'unban'])
+  assert.deepEqual(names('admin', DIRECT), [...TEST, 'ban', 'unban', 'close', 'reopen'])
   assert.equal(isAssignAvailable(getAvailableCommands('admin', TICKET)), true)
   assert.equal(isAssignAvailable(getAvailableCommands('admin', GENERAL)), false)
+  assert.equal(isAssignAvailable(getAvailableCommands('admin', DIRECT)), false)
+})
+
+test('/changestatus y /assign nunca aparecen en directos; /close y /reopen nunca fuera de ellos', () => {
+  for (const role of ['admin', 'agent', 'client', null]) {
+    const direct = getAvailableCommands(role, DIRECT).map((c) => c.name)
+    assert.ok(!direct.includes('changestatus') && !direct.includes('assign'), `${role}`)
+    for (const room of [GENERAL, TICKET, undefined]) {
+      const other = getAvailableCommands(role, room).map((c) => c.name)
+      assert.ok(!other.includes('close') && !other.includes('reopen'), `${role} ${room}`)
+    }
+  }
+})
+
+test('/close y /reopen: sin argumentos, completos y listos al escribirlos', () => {
+  for (const role of ['admin', 'agent']) {
+    for (const text of ['/close', '/reopen', '/close ', '/reopen ']) {
+      const s = type(start(role, DIRECT), text)
+      assert.equal(s.mode, 'ready', `${role} ${text}`)
+      assert.equal(composerView(s).tooltip, 'none', `${role} ${text}`)
+      assert.equal(sendBlock(s, false), null, `${role} ${text}`)
+    }
+    // mientras se teclea el nombre, sigue la lista de comandos
+    const typing = type(start(role, DIRECT), '/clo')
+    assert.equal(typing.mode, 'command_name')
+    assert.deepEqual(composerView(typing).commandMatches.map((c) => c.name), ['close'])
+  }
+  // un client o un agent fuera de un directo lo envia como texto
+  assert.equal(modeOf('client', DIRECT, '/close'), 'idle')
+  assert.equal(modeOf('agent', GENERAL, '/close'), 'idle')
+  // el admin en un ticket tiene otros comandos: "/reopen" es un nombre sin coincidencias (como "/zzz"), sin sugerencias
+  assert.equal(modeOf('admin', TICKET, '/reopen'), 'command_name')
+  assert.equal(composerView(type(start('admin', TICKET), '/reopen')).tooltip, 'none')
+  assert.equal(modeOf('admin', TICKET, '/reopen now'), 'idle')
+  // los comandos con argumentos a secas siguen sin poder enviarse
+  assert.equal(sendBlock(type(start('admin', DIRECT), '/ban'), false), 'bare_command')
+})
+
+test('/ban y /unban en un directo sugieren el username de la otra persona', () => {
+  const withPeer = (text: string, room = DIRECT, peer: string | null = 'Ana') => {
+    const s0 = createComposerState(getAvailableCommands('admin', room), null, room, '', peer)
+    return composerView(composerReduce(s0, { type: 'text_changed', value: text }))
+  }
+  const v = withPeer('/ban ')
+  assert.equal(v.tooltip, 'participant')
+  assert.equal(v.participant?.username, 'Ana')
+  assert.equal(v.participant?.command.name, 'ban')
+  assert.equal(withPeer('/unban an').tooltip, 'participant')
+  // ya completo, otro prefijo, sala distinta o sin peer: nada
+  assert.equal(withPeer('/ban ana').tooltip, 'none')
+  assert.equal(withPeer('/ban zoe').tooltip, 'none')
+  assert.equal(withPeer('/ban ', GENERAL).tooltip, 'none')
+  assert.equal(withPeer('/ban ', DIRECT, null).tooltip, 'none')
+  assert.equal(withPeer('/ban ana 7 spam').tooltip, 'none')
+  // /changestatus conserva sus valores propios y /test no sugiere persona
+  assert.equal(withPeer('/test ').tooltip, 'none')
 })
 
 // --- secuencias de texto ---

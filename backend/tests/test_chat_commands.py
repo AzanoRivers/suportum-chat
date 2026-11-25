@@ -16,6 +16,7 @@ import pytest_asyncio
 import app.sockets.events as events
 from app.core.chat_commands import MAX_DELAY_SECONDS, parse_delay, resolve_command
 from app.sockets.events import _fetch_history
+from direct_helpers import create_direct_tables, seed_direct
 
 PROJECT = "p1"
 ROOM = "general"
@@ -78,7 +79,7 @@ async def db():
     await conn.executescript(
         """
         CREATE TABLE users (
-            id TEXT PRIMARY KEY, project_id TEXT, username TEXT, role TEXT,
+            id TEXT PRIMARY KEY, project_id TEXT, username TEXT, role TEXT, is_active INTEGER DEFAULT 1,
             banned INTEGER NOT NULL DEFAULT 0, banned_until TEXT DEFAULT NULL
         );
         CREATE TABLE messages (
@@ -95,6 +96,9 @@ async def db():
         INSERT INTO users (id, project_id, username, role) VALUES ('client-1', 'p1', 'ana', 'client');
         """
     )
+    # Los directos ya no se abren solos: la conversacion de admin-1 y client-1 existe (feature 18)
+    await create_direct_tables(conn)
+    await seed_direct(conn, "admin-1", "client-1")
     yield conn
     await conn.close()
 

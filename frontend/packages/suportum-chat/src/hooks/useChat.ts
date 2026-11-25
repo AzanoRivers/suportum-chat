@@ -3,6 +3,7 @@ import { apiClient } from '../lib/api'
 import { useAuthStore } from '../store/authStore'
 import { useChatStore, type Message } from '../store/chatStore'
 import { useNotificationStore } from '../store/notificationStore'
+import { isDirectSocketError } from '../lib/directErrors'
 import { useSocket } from './useSocket'
 import { useSocketStatus } from './useSocketStatus'
 
@@ -36,6 +37,8 @@ export function useChat(roomId: string, apiUrl: string, apiKey: string) {
   const typingUsers = typingByRoom[roomId] ?? []
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
   const [commandResult, setCommandResult] = useState<CommandResult | null>(null)
+  // Codigo del ultimo error de envio del servidor (chat directo cerrado, destinatario desactivado...), o null.
+  const [sendError, setSendError] = useState<string | null>(null)
 
   // Mientras el chat esta montado el usuario lo esta viendo: sus avisos se descartan y los
   // nuevos mensajes de esta sala no cuentan como sin leer.
@@ -77,12 +80,18 @@ export function useChat(roomId: string, apiUrl: string, apiKey: string) {
       if (data.room_id === roomId) removeMessage(roomId, data.message_id)
     }
 
+    // El servidor rechaza un envio con `error {code}`: solo los errores de los chats directos se muestran aqui.
+    const onError = (data: { code?: string }) => {
+      if (isDirectSocketError(data?.code)) setSendError(data.code)
+    }
+
     socket.on('message:new', onMessageNew)
     socket.on('message:history', onMessageHistory)
     socket.on('message:history_more', onMessageHistoryMore)
     socket.on('typing', onTyping)
     socket.on('message:deleted', onMessageDeleted)
     socket.on('command:result', setCommandResult)
+    socket.on('error', onError)
 
     return () => {
       socket.emit('room:leave', { room_id: roomId })
@@ -92,6 +101,7 @@ export function useChat(roomId: string, apiUrl: string, apiKey: string) {
       socket.off('typing', onTyping)
       socket.off('message:deleted', onMessageDeleted)
       socket.off('command:result', setCommandResult)
+      socket.off('error', onError)
 
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current)
@@ -151,6 +161,8 @@ export function useChat(roomId: string, apiUrl: string, apiKey: string) {
     deleteMessage,
     commandResult,
     clearCommandResult: () => setCommandResult(null),
+    sendError,
+    clearSendError: () => setSendError(null),
     hasMore,
     isLoadingMore,
     loadMore,

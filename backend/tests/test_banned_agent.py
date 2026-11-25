@@ -7,7 +7,9 @@ Cubre:
   bloqueado, un agente libre, un agente con el bloqueo vencido y un admin no se ven afectados.
 - `/auth/me` NO se bloquea (`get_scoped_project_even_if_banned`): si fallara con 403 el cliente cerraria la sesion en vez de
   mostrar el aviso de bloqueo.
-- Sockets: un agente bloqueado no puede unirse a salas, pedir historial ni abrir chats directos.
+- Sockets: un agente bloqueado no puede unirse a salas ni pedir historial. Los directos se abren por REST
+  (POST /direct-chats, que el agente bloqueado tampoco puede usar: guarda get_scoped_project); el evento de socket
+  `direct:open` ya no existe (feature 18).
 - `evict_from_rooms`: al bloquearlo se le saca de sus salas (menos de su sala personal).
 """
 import aiosqlite
@@ -191,11 +193,11 @@ async def test_banned_agent_cannot_join_rooms_or_load_history(monkeypatch, db):
     assert seen == [] and sio.entered == []  # ni siquiera se evaluo el acceso a la sala
 
 
-async def test_banned_agent_cannot_open_direct_chats(monkeypatch, db):
-    sio, _seen = await _wire(monkeypatch, db, "g1", "agent")
-    await events.on_direct_open("/ns", "sid", {"target_user_id": "g2"})
-    assert _errors(sio) == ["USER_BANNED"]
-    assert sio.entered == []
+async def test_direct_open_socket_event_no_longer_exists():
+    # Antes un agente bloqueado no podia abrir directos por socket; el evento era codigo muerto y se elimino
+    assert not hasattr(events, "on_direct_open")
+    assert "direct:open" not in events.sio.handlers.get("*", {})
+    assert "room:join" in events.sio.handlers.get("*", {})  # la comprobacion mira el registro real
 
 
 async def test_free_agents_and_banned_clients_are_not_stopped_by_the_agent_guard(monkeypatch, db):

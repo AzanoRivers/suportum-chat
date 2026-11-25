@@ -9,6 +9,7 @@ import { useTicketStore } from '../store/ticketStore'
 import { formatNumericDateTime } from '../lib/dateFormat'
 import { getAvailableCommands, isAssignAvailable } from '../lib/machines/composerMachine'
 import { assignResultMessage } from '../lib/assignees'
+import { directErrorKey } from '../lib/directErrors'
 import { useAuthStore } from '../store/authStore'
 import { useVirtualKeyboard } from '../hooks/useVirtualKeyboard'
 import { ChatHeader } from './ChatHeader'
@@ -41,6 +42,8 @@ function moderationFeedback(result: CommandResult, t: (key: string) => string): 
       return { type: 'warning', message: t('chat.banReasonRequired') }
     case 'REASON_TOO_LONG':
       return { type: 'error', message: t('chat.banReasonTooLong').replace('{max}', String(result.max_length ?? '')) }
+    case 'TARGET_NOT_PARTICIPANT':
+      return { type: 'warning', message: t(directErrorKey(result.code)) }
     case 'INVALID_ARGS':
       return { type: 'error', message: t(result.command === 'unban' ? 'chat.unbanUsage' : 'chat.banUsage') }
     default:
@@ -58,15 +61,29 @@ interface ChatPanelProps {
   hideHeader?: boolean
   /** Si se indica, reemplaza al input (p. ej. chat de Soporte finalizado). */
   composerNotice?: string
+  /** Boton del aviso que reemplaza al input (p. ej. "Reabrir" en un chat directo cerrado). */
+  composerNoticeAction?: { label: string; onClick: () => void; busy?: boolean; ariaLabel?: string }
+  /** Chat directo: username de la otra persona (sugerencia de /ban y /unban en el compositor). */
+  directPeer?: string
+}
+
+// Respuesta a /close y /reopen en un chat directo (los demas comandos tienen su propio texto).
+function directStatusFeedback(result: CommandResult, t: (key: string) => string): Feedback {
+  if (result.ok) {
+    return { type: 'success', message: t(result.command === 'reopen' ? 'inbox.commandReopened' : 'inbox.commandClosed') }
+  }
+  if (result.code === 'INVALID_ARGS') return { type: 'warning', message: t('inbox.commandNoArgs') }
+  const warning = result.code === 'DIRECT_CLOSED' || result.code === 'DIRECT_NOT_CLOSED' || result.code === 'NOT_A_DIRECT_CHAT'
+  return { type: warning ? 'warning' : 'error', message: t(directErrorKey(result.code)) }
 }
 
 export function ChatPanel({
-  roomId, roomName, apiUrl, apiKey, onClose, onBack, hideHeader, composerNotice,
+  roomId, roomName, apiUrl, apiKey, onClose, onBack, hideHeader, composerNotice, composerNoticeAction, directPeer,
 }: ChatPanelProps) {
   const {
     messages, typingUsers, sendMessage, sendImage, handleTyping, deleteMessage,
     hasMore, isLoadingMore, loadMore, isConnected, connectionPhase, reconnect,
-    commandResult, clearCommandResult,
+    commandResult, clearCommandResult, sendError, clearSendError,
   } = useChat(roomId, apiUrl, apiKey)
   const { t } = useI18n()
   useVirtualKeyboard()
@@ -96,8 +113,18 @@ export function ChatPanel({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [commandResult])
 
+  // Un error de envio del servidor (chat cerrado, destinatario desactivado...) tambien se muestra unos segundos.
+  useEffect(() => {
+    if (!sendError) return
+    const timer = setTimeout(clearSendError, 6000)
+    return () => clearTimeout(timer)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sendError])
+
   const commandFeedback: Feedback | null = useMemo(() => {
+    if (sendError) return { type: 'error', message: t(directErrorKey(sendError)) }
     if (!commandResult) return null
+    if (commandResult.command === 'close' || commandResult.command === 'reopen') return directStatusFeedback(commandResult, t)
     if (commandResult.command === 'assign') return assignResultMessage(commandResult, t)
     if (commandResult.command === 'ban' || commandResult.command === 'unban') {
       return moderationFeedback(commandResult, t)
@@ -114,7 +141,7 @@ export function ChatPanel({
       return { type: 'warning', message: t('chat.commandNotInSupport') }
     }
     return { type: 'error', message: t('chat.commandFailed') }
-  }, [commandResult, t])
+  }, [commandResult, sendError, t])
 
   return (
     <div className="chat-panel">
@@ -134,7 +161,7 @@ export function ChatPanel({
       {!notice && <FeedbackBanner feedback={commandFeedback} />}
 
       {notice ? (
-        <ComposerNotice text={notice} />
+        <ComposerNotice text={notice} action={banNotice ? undefined : composerNoticeAction} />
       ) : (
         <MessageInput
           roomId={roomId}
@@ -144,6 +171,7 @@ export function ChatPanel({
           disabled={!isConnected}
           commands={commands}
           assignee={assigneeSource}
+          peer={roomId.startsWith('direct:') ? directPeer ?? null : null}
         />
       )}
     </div>

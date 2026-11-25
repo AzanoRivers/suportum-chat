@@ -1,0 +1,183 @@
+/* Popovers de la barra de las listas (Tickets y Usuarios): busqueda flotante y menu de tamano de pagina.
+   Se posicionan en absoluto sobre el contenido (sin empujar la grilla) y solo animan opacity y transform. */
+
+@keyframes popover-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.popover-in { animation: popover-in 140ms ease-out both; }
+
+/* ── Boton de solo icono de la barra (lupa) ───────────────────── */
+.bar-icon-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  transition: background var(--ease-fast), color var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.bar-icon-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.bar-icon-btn[aria-expanded='true'],
+.bar-icon-btn--active { color: var(--color-accent); }
+.bar-icon-btn__dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--color-accent);
+  box-shadow: 0 0 0 2px var(--color-bg-surface);
+}
+@media (hover: hover) {
+  .bar-icon-btn:hover { background: var(--color-accent-dim); color: var(--color-text-primary); }
+}
+
+/* ── Busqueda flotante: bajo la barra, a todo su ancho ────────── */
+.search-pop {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+.search-pop:focus-within { border-color: var(--color-accent); }
+.search-pop__icon { flex: none; color: var(--color-text-muted); }
+.search-pop__input {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-ui);
+  /* 16px minimo: evita el auto-zoom de iOS Safari al enfocar */
+  font-size: 1rem;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.search-pop__input::placeholder { color: var(--color-text-muted); }
+.search-pop__input::-webkit-search-cancel-button,
+.search-pop__input::-webkit-search-decoration { -webkit-appearance: none; appearance: none; display: none; }
+.search-pop__clear {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.search-pop__clear:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+@media (hover: hover) {
+  .search-pop__clear:hover { background: var(--color-accent-dim); color: var(--color-text-primary); }
+}
+
+/* ── Menu de tamano de pagina (el conteo de la barra) ─────────── */
+.size-menu {
+  position: relative;
+  display: inline-flex;
+}
+.size-menu__btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 44px;
+  padding: 0 4px 0 8px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  font-family: var(--font-ui);
+  cursor: pointer;
+  transition: background var(--ease-fast), color var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.size-menu__btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.size-menu__btn[aria-expanded='true'] { color: var(--color-text-primary); }
+@media (hover: hover) {
+  .size-menu__btn:hover { background: var(--color-accent-dim); color: var(--color-text-primary); }
+}
+.size-menu__chevron {
+  flex: none;
+  transition: transform 200ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.size-menu__chevron--open { transform: rotate(180deg); }
+.size-menu__list {
+  position: absolute;
+  right: 0;
+  z-index: 40;
+  min-width: 140px;
+  padding: 4px 0;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-md);
+  background: var(--color-bg-elevated);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+.size-menu__list--down { top: calc(100% + 4px); }
+.size-menu__list--up { bottom: calc(100% + 4px); }
+.size-menu__title {
+  display: block;
+  padding: 4px 13px;
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.size-menu__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 13px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-family: var(--font-ui);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.size-menu__item--checked { color: var(--color-accent); font-weight: 600; }
+.size-menu__item:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+@media (hover: hover) {
+  .size-menu__item:hover { background: var(--color-bg-overlay); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .popover-in { animation: none; }
+  .bar-icon-btn,
+  .size-menu__btn,
+  .size-menu__chevron { transition: none; }
+}

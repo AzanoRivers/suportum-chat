@@ -54,6 +54,8 @@ async def test_env(tmp_path, monkeypatch):
 
     monkeypatch.setattr(settings, "DATABASE_URL", str(db_path))
     monkeypatch.setattr(settings, "UPLOAD_DIR", str(upload_dir))
+    # Estos tests cubren el limite de LOGIN. El registro con captcha tiene sus tests en test_signup_protection.py
+    monkeypatch.setattr(settings, "REGISTER_CAPTCHA_ENABLED", False)
 
     await close_db()
     import app.core.rate_limit as rl

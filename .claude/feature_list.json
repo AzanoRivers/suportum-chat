@@ -1,6 +1,6 @@
 {
   "project": "suportum-chat",
-  "last_updated": "2026-10-20",
+  "last_updated": "2026-11-25",
   "backend_features": [
     {
       "id": "b00",
@@ -95,6 +95,21 @@
       "completed": "2026-10-20",
       "depends_on": ["b01", "b02", "b10"],
       "notes": "Rediseno del chat directo sobre tickets: 8 estados (pending/open automaticos), limite de 3 activos por usuario, POST /tickets con primer mensaje, GET /tickets?mine=true con limits, PATCH solo staff, dueno no reabre. Migracion 004 (staff_replied_at + backfill una sola vez). Sala personal user:{id} y ticket:updated en vivo. Chats de Soporte exentos de la purga por retencion. Tests: test_support_chats (17). Pendiente de Reviewer."
+    },
+    {
+      "id": "b18",
+      "name": "Buzon de chats directos (backend)",
+      "file": "backend/features/18-feature-direct-inbox.md",
+      "status": "implemented",
+      "completed": "2026-11-25",
+      "depends_on": [
+        "b01",
+        "b04",
+        "b07",
+        "b11",
+        "b15"
+      ],
+      "notes": "Tablas direct_chats y direct_chat_members (migracion 008 con backfill; 010 quita un indice redundante), maquina pura direct_machine con contrato JSON compartido, REST /api/v1/direct-chats (listar, abrir, buscar usuarios max 10, cerrar, reabrir, ocultar, leido) con rol vigente leido de DB, acceso solo para los dos participantes en REST, socket, historial y upload, no leidos persistentes, eventos direct:updated y direct:removed, comandos /close /reopen /ban /unban en directos, purga solo de directos cerrados viejos con borrado real de archivos, direct:open eliminado. Corrige dos bugs previos (purga de archivos huerfanos y handler de errores anidados). Reviewer completo rechazo la primera version (test inestable por carrera de reloj y rol del token en REST); corregido y verificado por reviewer-light. Suite backend 3147 tests."
     }
   ],
   "frontend_features": [
@@ -297,6 +312,21 @@
       "completed": "2026-11-18",
       "depends_on": ["f03", "f13", "f16"],
       "notes": "Barra compacta con estado, titulo, cliente y agente y boton de mas informacion; panel de detalle plegable cerrado por defecto. Reviewer completo aprobado (177 pruebas de frontend). Pendiente de prueba visual manual (alto del encabezado a 360 px, copiar en Safari iOS, tema claro)."
+    },
+    {
+      "id": "f18",
+      "name": "Buzon de chats directos (frontend)",
+      "file": "frontend/features/18-feature-direct-inbox.md",
+      "status": "implemented",
+      "completed": "2026-11-25",
+      "depends_on": [
+        "f05",
+        "f11",
+        "f12",
+        "f15",
+        "b18"
+      ],
+      "notes": "App Buzon para client, agent y admin (Usuarios solo admin por maquina de acceso con el contrato del backend), lista con filtros plegables, busqueda, selector de tamano, paginacion cliente y transicion, tarjetas con estado notorio y menu de acciones, chat dentro del Buzon con back al Buzon, iniciar chat directo con buscador flotante (max 10), dialogo de advertencia al borrar por rol, comandos en directos, no leidos persistentes. Retirado el flujo viejo de directos en Soporte. Pendiente de prueba visual manual contra el backend real."
     }
   ]
 }

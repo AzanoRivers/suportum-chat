@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { MessageCircle, Headset, Tag, Package, User } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { SlideStack } from '../organisms/SlideStack'
@@ -15,6 +15,9 @@ import { OrderDetail } from '../organisms/OrderDetail'
 import { ProfilePanel } from '../organisms/ProfilePanel'
 import { SupportApp } from './SupportApp'
 import { OsShell } from './OsShell'
+import { INBOX_APP } from './InboxApp'
+import { AGENT_APP_IDS } from '../lib/launcherApps'
+import { orderAppsForRole } from '../lib/machines/directMachine'
 import { BannedAccountView } from '../organisms/BannedAccountView'
 import { useBanStore } from '../store/banStore'
 import type { AppDef, AppRenderProps } from '../organisms/AppLauncher'
@@ -93,51 +96,57 @@ function OrderAgentApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderPro
   )
 }
 
-const AGENT_APPS: AppDef[] = [
-  {
+const AGENT_DEFS: Record<(typeof AGENT_APP_IDS)[number], AppDef> = {
+  chat: {
     id: 'chat',
     icon: MessageCircle,
     labelKey: 'chat.general',
     color: '#4FC3FF',
     render: (p) => <GeneralChatApp {...p} />,
   },
-  {
+  support: {
     id: 'support',
     icon: Headset,
     labelKey: 'support.title',
     color: '#FF69B4',
     render: (p) => <SupportApp {...p} />,
   },
-  {
+  tickets: {
     id: 'tickets',
     icon: Tag,
     labelKey: 'tickets.title',
     color: '#FFC857',
     render: (p) => <TicketAgentApp {...p} />,
   },
-  {
+  orders: {
     id: 'orders',
     icon: Package,
     labelKey: 'orders.title',
     color: '#00F5B0',
     render: (p) => <OrderAgentApp {...p} />,
   },
-  {
+  inbox: INBOX_APP,
+  profile: {
     id: 'profile',
     icon: User,
     labelKey: 'users.profile.title',
     color: '#C084FC',
     render: ({ apiUrl }) => <ProfilePanel apiUrl={apiUrl} />,
   },
-]
+}
+
+// Orden y filtro final contra la politica del contrato (appsForRole): el launcher no ofrece lo que el rol no ve.
+const AGENT_APPS: AppDef[] = AGENT_APP_IDS.map((id) => AGENT_DEFS[id])
 
 export function AgentView({ apiUrl, apiKey, onClose }: AgentViewProps) {
   const banned = useBanStore((s) => s.banned)
+  const role = useAuthStore((s) => s.role)
+  const apps = useMemo(() => orderAppsForRole(role, AGENT_APPS), [role])
   // Un agente bloqueado no puede hacer absolutamente nada: en vez del panel solo ve el aviso y la salida.
   if (banned) return <BannedAccountView apiUrl={apiUrl} onClose={onClose} />
   return (
     <OsShell
-      apps={AGENT_APPS}
+      apps={apps}
       apiUrl={apiUrl}
       apiKey={apiKey}
       onClose={onClose}

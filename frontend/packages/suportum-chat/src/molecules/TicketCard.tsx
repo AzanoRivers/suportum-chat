@@ -1,4 +1,4 @@
-import type { CSSProperties } from 'react'
+import { memo, type CSSProperties } from 'react'
 import { CalendarPlus, Clock } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { relativeTime } from '../lib/relativeTime'
@@ -9,26 +9,24 @@ import type { Ticket } from '../store/ticketStore'
 
 interface TicketCardProps {
   ticket: Ticket
-  onClick: () => void
-  /** Posicion en la lista: escalona la animacion de entrada. Solo se usa si `animate` es true. */
+  /** Debe ser estable (el store): la tarjeta es memo y solo se redibuja si cambia su ticket. */
+  onOpen: (ticket: Ticket) => void
+  /** Posicion en la lista: escalona la entrada inicial y la transicion de la grilla. */
   index?: number
   /** Activa la entrada escalonada (solo en la primera carga de la lista). */
   animate?: boolean
 }
 
-// Maximo de escalones: en listas largas las ultimas tarjetas no esperan demasiado.
-const MAX_STAGGER = 8
-
 // Tarjeta de un ticket en la grilla del staff. El color sale del estado (status-accent--<estado>).
-// La unica propiedad inline es --i (custom property para escalonar la entrada).
-export function TicketCard({ ticket, onClick, index = 0, animate = false }: TicketCardProps) {
+// La unica propiedad inline es --i (custom property con la posicion: escalona la entrada y la transicion de la grilla).
+export const TicketCard = memo(function TicketCard({ ticket, onOpen, index = 0, animate = false }: TicketCardProps) {
   const { t } = useI18n()
-  const style = animate ? ({ '--i': Math.min(index, MAX_STAGGER) } as CSSProperties) : undefined
+  const style = { '--i': index } as CSSProperties
 
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={() => onOpen(ticket)}
       style={style}
       className={[
         'ticket-card',
@@ -60,4 +58,4 @@ export function TicketCard({ ticket, onClick, index = 0, animate = false }: Tick
       </span>
     </button>
   )
-}
+})

@@ -22,6 +22,11 @@ Los diferidos sirven para probar el aviso de mensaje nuevo con el widget minimiz
   /unban <usuario>        quita el bloqueo
   /assign <usuario>       asigna el chat de Soporte actual a un admin o agente (usuario o correo, una sola
       palabra). No envia mensaje. Solo sirve dentro de un chat de Soporte
+
+Comandos del staff (admin y agent) que solo sirven dentro de un chat directo (sala direct:a:b), feature 18:
+  /close                  cierra el chat directo (solo lectura). Deja una marca de sistema en el chat
+  /reopen                 reabre un chat directo cerrado
+Dentro de un directo, /ban y /unban solo aceptan al OTRO participante como <usuario>.
 """
 from dataclasses import dataclass
 from typing import Any, Dict, List, Optional, Tuple
@@ -53,8 +58,11 @@ class ChatCommand:
     # Pasos de validacion en orden (nombres del registro de command_machine). El primero que falla rechaza el
     # comando con su codigo de error.
     steps: Tuple[str, ...] = ()
-    # Donde funciona: "any" (cualquier sala) o "ticket" (solo dentro de un chat de Soporte).
+    # Donde funciona: "any" (cualquier sala), "ticket" (solo dentro de un chat de Soporte) o "direct" (solo dentro de
+    # un chat directo).
     room_kind: str = "any"
+    # Lo pueden usar admin y agent (admin_only sigue siendo "solo admin"). Un client que lo escribe lo envia como texto.
+    staff_only: bool = False
     # Argumentos tal como se muestran en la ayuda.
     usage: str = ""
 
@@ -90,12 +98,15 @@ COMMANDS: Dict[str, ChatCommand] = {
             name="ban", admin_only=True, action=True, argument_optional=True, usage="<user> [days] <reason>",
             steps=(
                 "require_active_admin", "require_ban_args", "require_reason", "require_reason_length",
-                "resolve_target_user", "require_not_admin_target",
+                "resolve_target_user", "require_direct_target", "require_not_admin_target",
             ),
         ),
         ChatCommand(
             name="unban", admin_only=True, action=True, argument_optional=True, usage="<user>",
-            steps=("require_active_admin", "require_single_token", "resolve_target_user", "require_target_banned"),
+            steps=(
+                "require_active_admin", "require_single_token", "resolve_target_user", "require_direct_target",
+                "require_target_banned",
+            ),
         ),
         ChatCommand(
             name="assign", admin_only=True, action=True, argument_optional=True, room_kind="ticket", usage="<user>",
@@ -103,6 +114,14 @@ COMMANDS: Dict[str, ChatCommand] = {
                 "require_active_admin", "require_ticket_room", "require_ticket_exists", "require_single_token",
                 "resolve_target_user", "ticket_allows_assign",
             ),
+        ),
+        ChatCommand(
+            name="close", admin_only=False, staff_only=True, action=True, argument_optional=True, room_kind="direct",
+            steps=("require_direct_room", "require_no_argument", "direct_allows_close"),
+        ),
+        ChatCommand(
+            name="reopen", admin_only=False, staff_only=True, action=True, argument_optional=True, room_kind="direct",
+            steps=("require_direct_room", "require_no_argument", "direct_allows_reopen"),
         ),
     )
 }
@@ -114,6 +133,7 @@ def catalog() -> List[Dict[str, Any]]:
         {
             "name": c.name,
             "admin_only": c.admin_only,
+            "staff_only": c.staff_only,
             "room": c.room_kind,
             "usage": c.usage,
             "action": c.action,

@@ -1,0 +1,127 @@
+/* Tooltip del home: etiqueta HUD / terminal (corchetes de esquina, linea de acento, conector con punto), sin forma de burbuja.
+   Solo dispositivos con hover real. Posicion: --tip-x/--tip-y (px, relativas al home), --tip-arrow (desplazamiento del conector),
+   --app-color (color del app). Animacion solo opacity, transform, clip-path y filter: brightness. */
+.app-tooltip { display: none; }
+
+@media (hover: hover) and (pointer: fine) {
+  .app-launcher > .app-tooltip {
+    --tip-c: var(--app-color, var(--color-accent));
+    --tip-title: var(--tip-c);
+    --tip-link: 10px;
+    display: block;
+    position: absolute;
+    left: var(--tip-x);
+    top: var(--tip-y);
+    z-index: 10;
+    pointer-events: none;
+    width: max-content;
+    max-width: 220px;
+    transform: translateX(-50%);
+  }
+  .app-launcher > .app-tooltip--up { transform: translate(-50%, -100%); }
+  /* Tema claro: el color del app se oscurece en el titulo para sostener contraste AA */
+  .theme-light-clean .app-launcher > .app-tooltip { --tip-title: color-mix(in srgb, var(--tip-c) 45%, #1a1a2e); }
+
+  .app-tooltip-panel {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 7px 11px 8px 13px;
+    border: 1px solid color-mix(in srgb, var(--tip-c) 45%, transparent);
+    border-left: 2px solid var(--tip-c);
+    border-radius: 0;
+    background: color-mix(in srgb, var(--color-bg-base) 90%, transparent);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    box-shadow: 0 0 10px color-mix(in srgb, var(--tip-c) 28%, transparent), 0 4px 12px rgba(0, 0, 0, 0.25);
+    color: var(--color-text-primary);
+    font-family: var(--font-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+    font-size: 0.7rem;
+    line-height: 1.4;
+    letter-spacing: 0.02em;
+    text-align: left;
+    overflow-wrap: break-word;
+    opacity: 0;
+  }
+  .theme-light-clean .app-tooltip-panel {
+    background: color-mix(in srgb, var(--color-bg-surface) 94%, transparent);
+    box-shadow: 0 0 8px color-mix(in srgb, var(--tip-c) 20%, transparent), 0 3px 10px rgba(26, 26, 46, 0.18);
+  }
+  /* Corchetes tipo mira en dos esquinas opuestas (arriba derecha, abajo izquierda) */
+  .app-tooltip-panel::before,
+  .app-tooltip-panel::after {
+    content: '';
+    position: absolute;
+    width: 7px;
+    height: 7px;
+    pointer-events: none;
+  }
+  .app-tooltip-panel::before { top: -1px; right: -1px; border-top: 2px solid var(--tip-c); border-right: 2px solid var(--tip-c); }
+  .app-tooltip-panel::after { bottom: -1px; left: -2px; border-bottom: 2px solid var(--tip-c); border-left: 2px solid var(--tip-c); }
+
+  .app-tooltip-title {
+    font-size: 0.66rem;
+    font-weight: 700;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--tip-title);
+  }
+  .app-tooltip-title::before { content: '> '; opacity: 0.7; }
+  .app-tooltip-caret { margin-left: 1px; animation: app-tooltip-blink 0.9s steps(1) 4 both; }
+  .app-tooltip-text { color: var(--color-text-secondary); }
+  .theme-light-clean .app-tooltip-text { color: var(--color-text-primary); }
+
+  /* Conector: trazo fino de --tip-link con un punto en el extremo del icono; --tip-arrow compensa el clamp horizontal */
+  .app-tooltip-link {
+    position: absolute;
+    left: calc(50% + var(--tip-arrow, 0px));
+    width: 1px;
+    height: var(--tip-link);
+    margin-left: -0.5px;
+    background: var(--tip-c);
+  }
+  .app-tooltip-link::after {
+    content: '';
+    position: absolute;
+    left: -2px;
+    width: 5px;
+    height: 5px;
+    background: var(--tip-c);
+    box-shadow: 0 0 6px var(--tip-c);
+  }
+  .app-tooltip--down .app-tooltip-link { top: calc(-1 * var(--tip-link)); }
+  .app-tooltip--down .app-tooltip-link::after { top: -2px; }
+  .app-tooltip--up .app-tooltip-link { bottom: calc(-1 * var(--tip-link)); }
+  .app-tooltip--up .app-tooltip-link::after { bottom: -2px; }
+
+  /* will-change solo durante la animacion: las clases --visible/--leaving existen solo mientras el tooltip esta montado */
+  .app-tooltip--visible .app-tooltip-panel { will-change: transform, clip-path, filter; animation: app-tooltip-on 180ms steps(8, end) both; }
+  .app-tooltip--leaving .app-tooltip-panel { animation: app-tooltip-out 120ms ease-in both; }
+  .app-tooltip--visible .app-tooltip-link { animation: app-tooltip-fade 120ms linear both; }
+  .app-tooltip--leaving .app-tooltip-link { animation: app-tooltip-out 120ms ease-in both; }
+
+  /* Encendido: barrido de izquierda a derecha con destello y un tic horizontal; despues queda estable */
+  @keyframes app-tooltip-on {
+    0% { opacity: 1; clip-path: inset(0 100% 0 0); filter: brightness(1.8); }
+    60% { opacity: 1; clip-path: inset(0 0 0 0); transform: translateX(-2px); filter: brightness(1.5); }
+    75% { opacity: 1; transform: translateX(2px); filter: brightness(1.3); }
+    100% { opacity: 1; clip-path: inset(0 0 0 0); transform: translateX(0); filter: brightness(1); }
+  }
+  @keyframes app-tooltip-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes app-tooltip-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes app-tooltip-blink {
+    0%, 50% { opacity: 1; }
+    50.01%, 100% { opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .app-tooltip--visible .app-tooltip-panel { will-change: auto; animation: app-tooltip-fade 120ms linear both; }
+    .app-tooltip-caret { animation: none; opacity: 0; }
+  }
+}

@@ -337,14 +337,19 @@ async def test_proactive_session_expired_then_disconnect(fake):
     assert guard.pending_grace_count() == 0
 
 
-async def test_valid_refresh_during_grace_reschedules_and_prevents_disconnect(fake):
+async def test_valid_refresh_during_grace_reschedules_and_prevents_disconnect(fake, monkeypatch):
+    # Linea de tiempo (s): el aviso sale en 0.1 y la gracia vence en 0.1 + 0.4 = 0.5. El refresh llega en ~0.2, con
+    # 0.3 s de margen real. Antes la gracia era 0.05 y el refresh llegaba en 0.15: exactamente el instante en que
+    # vencia la gracia (carrera de reloj, fallaba ~20 % de las veces incluso aislado).
+    monkeypatch.setattr(settings, "SOCKET_AUTH_GRACE_SECONDS", 0.4)
     exp = time.time() + 0.1
     fake.session = _session(exp, int(time.time()))
     guard.schedule_expiry(NS, SID, exp)
-    await asyncio.sleep(0.15)
-    assert len(_expired_events(fake)) == 1
-    assert await events.on_auth_refresh(NS, SID, {"token": _client_token()}) == {"ok": True}
     await asyncio.sleep(0.2)
+    assert len(_expired_events(fake)) == 1
+    assert guard.pending_grace_count() == 1
+    assert await events.on_auth_refresh(NS, SID, {"token": _client_token()}) == {"ok": True}
+    await asyncio.sleep(0.5)  # pasa de largo el instante en que habria vencido la gracia
     assert fake.disconnected == []
     assert guard.pending_expiry_count() == 1  # reprogramado al nuevo exp
     assert guard.pending_grace_count() == 0

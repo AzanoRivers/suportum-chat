@@ -4,6 +4,7 @@ from typing import List
 from fastapi.responses import HTMLResponse
 
 from app.core.chat_commands import catalog as command_catalog
+from app.core.machines.direct_machine import APPS_BY_ROLE
 from app.core.machines.ticket_machine import TICKET_MACHINE
 
 _GUIDE_HTML = """<!DOCTYPE html>
@@ -225,6 +226,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
         <li><a href="#en-users">Users</a></li>
         <li><a href="#en-upload">Upload</a></li>
         <li><a href="#en-projects">Projects</a></li>
+        <li><a href="#en-direct">Direct chats (Inbox)</a></li>
         <li><a href="#en-socketio">Socket.IO events</a></li>
         <li><a href="#en-errors">Error codes</a></li>
       </ol>
@@ -323,8 +325,16 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <span class="path">/api/v1/auth/register</span>
           <span class="auth-badge">public</span>
         </div>
-        <pre><code>{ "api_key": "sproj_...", "email": "...", "username": "...", "password": "..." }</code></pre>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Registers a new user with role <code>client</code>. Same response shape as login.</p>
+        <pre><code>{ "api_key": "sproj_...", "email": "...", "username": "...", "password": "...", "captcha_id": "...", "captcha_answer": "17" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Registers a new user with role <code>client</code>. Same response shape as login. Protected by a server-validated sum captcha and creation limits. Any block answers <code>429 RATE_LIMITED</code> with a coarse <code>Retry-After</code> (30 to 300 s), the same for every cause. Any captcha failure answers <code>400 CAPTCHA_INVALID</code> with a fresh <code>error.captcha</code> challenge ready to draw (the old id is dead).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/auth/captcha</span>
+          <span class="auth-badge">public</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Drawing challenge for the sign-up sum: <code>{ captcha_id, width: 220, height: 80, strokes: [[[x, y], ...]], noise: [[[x, y], ...]], expires_in }</code>. Paint <code>strokes</code> and <code>noise</code> as polylines on a canvas; the user types the sum result. Single use, 120 s. The text never travels. Limited per IP (<code>RATE_LIMITED</code>). It is a brake against simple bots, not a defence against a dedicated one.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -578,6 +588,71 @@ _GUIDE_HTML = """<!DOCTYPE html>
       </div>
     </section>
 
+    <section id="en-direct">
+      <h2>Direct chats (Inbox)</h2>
+      <p>A direct chat is one conversation per pair of users, with the room id <code>direct:{min_id}:{max_id}</code>. Only admins and agents start chats, with anyone in the project; clients see the chats opened with them in their Inbox and answer there. <strong>Only the two participants can read or write in it</strong>: no admin exception. Anyone else gets <code>404 NOT_FOUND</code> from these endpoints and <code>FORBIDDEN_ROOM</code> from the socket and from <code>GET /messages</code> and <code>POST /upload</code>. A closed chat is read only. Closed chats are deleted after the retention period (60 days by default); open ones are never deleted. The rules live in a pure state machine (<code>app/core/machines/direct_machine.py</code>) whose table is shared with the frontend.</p>
+      <h3>Apps by role</h3>
+      <p>Which apps the launcher shows each role. <code>users</code> is admin only.</p>
+      __GUIDE_APPS_EN__
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/direct-chats</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">List the caller's direct chats (the ones they did not delete), most recent first, in one response (no pagination: the client filters and paginates). Returns <code>{ chats: [{ id, room_id, status, opened_by, created_at, closed_by, closed_at, last_message_at, last_message_sender_id, last_message_preview, last_message_type, unread_count, other: { id, username, role, is_active, banned } }] }</code>. <code>status</code> is <code>open</code> or <code>closed</code>. <code>last_message_preview</code> is the text cut to 80 characters, or <code>null</code> when the last message is only an image: label it with <code>last_message_type</code> (<code>text</code> | <code>image</code> | <code>text+image</code>). <code>unread_count</code> and <code>other</code> are the caller's.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/direct-chats</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Open or get the single chat of a pair. Body: <code>{ target_user_id }</code>. <code>201</code> when it is created, <code>200</code> when it already existed (closed ones too, and it reappears if the caller had deleted it). Returns <code>{ chat }</code>. Clients never start chats (<code>FORBIDDEN</code>). Errors: <code>USER_NOT_FOUND</code>, <code>CANNOT_CHAT_SELF</code>, <code>TARGET_INACTIVE</code>, <code>TARGET_BANNED</code>, <code>VALIDATION_ERROR</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/direct-chats/search-users?q=</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Find users to start a chat with: active users of the project whose username contains <code>q</code> (1 to 40 characters, case and accent insensitive, <code>%</code> and <code>_</code> are literal), without the caller, alphabetical, at most 10. Returns <code>{ users: [{ id, username, role, banned }] }</code>. Banned users are returned marked, but opening a chat with them fails with <code>TARGET_BANNED</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/direct-chats/{id}/close</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Close the chat (read only for everybody) and leave a system mark in it. Only an admin or agent who takes part in it. <code>409 DIRECT_CLOSED</code> if it already was. Returns <code>{ chat }</code>. Same effect as <code>/close</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/direct-chats/{id}/reopen</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Reopen a closed chat. Only an admin or agent who takes part in it. <code>409 DIRECT_NOT_CLOSED</code> if it was not closed. Returns <code>{ chat }</code>. Same effect as <code>/reopen</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/direct-chats/{id}</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Delete for me: hides the chat only for the caller (the other person still sees it) and resets their unread count. Returns 204, and is idempotent. The same chat reappears when the other person writes again or when staff opens it again. While a client has it hidden, they cannot send in it.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/direct-chats/{id}/read</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Mark the chat as read (unread count to 0). Returns <code>{ chat }</code>. <code>409 DIRECT_HIDDEN</code> if the caller deleted it. Joining the room with <code>room:join</code> also marks it as read.</p>
+      </div>
+      <div class="note">Real-time: <code>direct:updated</code> and <code>direct:removed</code> arrive in the personal room of each participant (see Socket.IO events). A message in a direct chat is rejected with <code>DIRECT_CLOSED</code>, <code>DIRECT_HIDDEN</code>, <code>USER_INACTIVE</code>, <code>TARGET_INACTIVE</code> or <code>USER_BANNED</code>; in <code>POST /upload</code> the same codes answer with HTTP 403.</div>
+    </section>
+
     <section id="en-socketio">
       <h2>Socket.IO events</h2>
       <p>Connect to <code>wss://chat.azanolabs.com/&lt;api_key&gt;</code> with <code>auth: { token: "&lt;access_token&gt;" }</code>.</p>
@@ -585,7 +660,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
       <div class="table-wrap"><table>
         <thead><tr><th>Event</th><th>Payload</th><th>Description</th></tr></thead>
         <tbody>
-          <tr><td><code>room:join</code></td><td><code>{ room_id }</code></td><td>Join a chat room and receive its history</td></tr>
+          <tr><td><code>room:join</code></td><td><code>{ room_id }</code></td><td>Join a chat room and receive its history. Joining a direct chat marks it as read (and emits <code>direct:updated</code> to the user)</td></tr>
           <tr><td><code>room:leave</code></td><td><code>{ room_id }</code></td><td>Leave a chat room</td></tr>
           <tr><td><code>message:send</code></td><td><code>{ room_id, content, content_type }</code></td><td>Send a message. <code>content_type</code>: <code>text</code> | <code>image</code> | <code>text+image</code></td></tr>
           <tr><td><code>message:load_more</code></td><td><code>{ room_id, before_id }</code></td><td>Load the previous page of history (50 messages before <code>before_id</code>, the oldest one loaded). Answered with <code>message:history_more</code></td></tr>
@@ -593,8 +668,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>ban:state</code></td><td><code>{}</code></td><td>Ask for the user's own ban state. The server replies with <code>user:ban</code></td></tr>
           <tr><td><code>typing:start</code></td><td><code>{ room_id }</code></td><td>Notify others you are typing</td></tr>
           <tr><td><code>typing:stop</code></td><td><code>{ room_id }</code></td><td>Notify others you stopped typing</td></tr>
-          <tr><td><code>direct:open</code></td><td><code>{ target_user_id }</code></td><td>Open a direct channel to a user (agent/admin only)</td></tr>
-          <tr><td><code>message:delete</code></td><td><code>{ message_id, room_id }</code></td><td>Delete a message (admin only)</td></tr>
+          <tr><td><code>message:delete</code></td><td><code>{ message_id, room_id }</code></td><td>Delete a message (admin only; in a direct chat, only if the admin takes part in it)</td></tr>
         </tbody>
       </table></div>
       <h3>Server &rarr; Client</h3>
@@ -604,13 +678,14 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>message:history</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>Last 50 messages after <code>room:join</code>. <code>has_more</code>: older messages exist</td></tr>
           <tr><td><code>message:history_more</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>Page of older messages requested with <code>message:load_more</code></td></tr>
           <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Sent to the recipient's personal room when someone else writes in a direct, Support or General chat they may not have open. No content</td></tr>
-          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Reply to an action command such as <code>/changestatus</code>, <code>/ban</code>, <code>/unban</code> or <code>/assign</code> (admin only). Sent only to the sender. <code>/assign &lt;user&gt;</code> works only inside a Support chat and answers <code>{ command: "assign", ok: true, user, role }</code> (and emits <code>ticket:updated</code>) or <code>ok: false</code> with a <code>code</code> (see the error codes)</td></tr>
+          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Reply to an action command such as <code>/changestatus</code>, <code>/ban</code>, <code>/unban</code>, <code>/assign</code> (admin only), <code>/close</code> or <code>/reopen</code> (admin and agent, direct chats only). Sent only to the sender. <code>/assign &lt;user&gt;</code> works only inside a Support chat and answers <code>{ command: "assign", ok: true, user, role }</code> (and emits <code>ticket:updated</code>) or <code>ok: false</code> with a <code>code</code> (see the error codes)</td></tr>
           <tr><td><code>session:expired</code></td><td><code>{ code }</code></td><td>Proactive notice when the token of an open socket reaches its expiry without a valid <code>auth:refresh</code>. <code>code</code> is <code>AUTH_TOKEN_EXPIRED</code> or <code>AUTH_SESSION_REVOKED</code>. The server disconnects the socket after the grace window unless a valid <code>auth:refresh</code> arrives</td></tr>
           <tr><td><code>user:ban</code></td><td><code>{ banned, until }</code></td><td>Sent to a user's personal room when an admin bans or unbans them with <code>/ban</code> or <code>/unban</code>, and as the reply to <code>ban:state</code>. <code>until</code> is an ISO date, or <code>null</code> for a permanent ban. A banned user cannot send messages in any chat (<code>USER_BANNED</code>) but can still read</td></tr>
           <tr><td><code>message:new</code></td><td><code>{ id, room_id, user_id, username, role, content, content_type, created_at }</code></td><td>New message broadcast to the room</td></tr>
           <tr><td><code>message:deleted</code></td><td><code>{ message_id, room_id }</code></td><td>Message removed by admin</td></tr>
           <tr><td><code>typing</code></td><td><code>{ room_id, username, active }</code></td><td>Typing indicator update</td></tr>
-          <tr><td><code>room:opened</code></td><td><code>{ room_id, participants[] }</code></td><td>Direct room opened by an agent</td></tr>
+          <tr><td><code>direct:updated</code></td><td><code>{ chat }</code></td><td>Sent to the personal room (<code>user:&lt;id&gt;</code>) of each participant, with the chat as THAT user sees it (same shape as <code>GET /direct-chats</code> items): new message (unread count, last message, the chat reappears if it was deleted), close, reopen, read from another tab. Not sent to someone who deleted the chat</td></tr>
+          <tr><td><code>direct:removed</code></td><td><code>{ id, room_id }</code></td><td>Sent to the personal room of the user who deleted the chat for themselves, so their other tabs remove it</td></tr>
           <tr><td><code>error</code></td><td><code>{ code }</code></td><td>See error codes section</td></tr>
         </tbody>
       </table></div>
@@ -631,7 +706,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>AUTH_SESSION_REVOKED</code></td><td>401</td><td>Token issued before <code>SESSIONS_VALID_AFTER</code>: all sessions were revoked, log in again</td></tr>
           <tr><td><code>AUTH_INVALID_CREDENTIALS</code></td><td>401</td><td>Wrong email, password, or api_key</td></tr>
           <tr><td><code>FORBIDDEN</code></td><td>403</td><td>User lacks required role</td></tr>
-          <tr><td><code>FORBIDDEN_ROOM</code></td><td>403</td><td>User not allowed in that room</td></tr>
+          <tr><td><code>FORBIDDEN_ROOM</code></td><td>403</td><td>User not allowed in that room (a direct chat is only for its two participants; it does not reveal whether it exists)</td></tr>
           <tr><td><code>NOT_FOUND</code></td><td>404</td><td>Resource not found</td></tr>
           <tr><td><code>PROJECT_NOT_FOUND</code></td><td>404</td><td>Unknown api_key or inactive project</td></tr>
           <tr><td><code>USERNAME_TAKEN</code></td><td>409</td><td>Username already registered in this project</td></tr>
@@ -643,7 +718,8 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>INVALID_TRANSITION</code></td><td>422</td><td>State machine transition not allowed</td></tr>
           <tr><td><code>MESSAGE_TOO_LONG</code></td><td>422</td><td>Message exceeds 4000 characters</td></tr>
           <tr><td><code>INVALID_ROOM_ID</code></td><td>422</td><td>Room ID format invalid</td></tr>
-          <tr><td><code>RATE_LIMITED</code></td><td>429</td><td>Too many requests</td></tr>
+          <tr><td><code>RATE_LIMITED</code></td><td>429</td><td>Too many requests, or any sign-up block (limits, circuit breaker, captcha abuse). Coarse <code>Retry-After</code></td></tr>
+          <tr><td><code>CAPTCHA_INVALID</code></td><td>400</td><td>Sign-up captcha missing, expired, reused or wrong. Carries a new <code>captcha</code> challenge</td></tr>
           <tr><td><code>USER_BANNED</code></td><td>403</td><td>The user was banned by an admin and cannot send messages, upload images or create Support chats</td></tr>
           <tr><td><code>REASON_REQUIRED</code></td><td>400</td><td>A ban needs a reason (<code>/ban</code> and <code>POST /users/{id}/ban</code>)</td></tr>
           <tr><td><code>REASON_TOO_LONG</code></td><td>400</td><td>The ban reason is longer than 200 characters</td></tr>
@@ -652,8 +728,15 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>INVALID_ARGS</code></td><td>-</td><td>Command result: wrong arguments. <code>/assign</code> takes exactly one word (username or email)</td></tr>
           <tr><td><code>USER_NOT_FOUND</code> / <code>AMBIGUOUS_USER</code></td><td>-</td><td>Command result: nobody matches, or several accounts match the name</td></tr>
           <tr><td><code>NOT_STAFF</code></td><td>-</td><td><code>/assign</code>: the target is a client, only admins and agents can be assigned</td></tr>
-          <tr><td><code>USER_INACTIVE</code></td><td>-</td><td><code>/assign</code>: the target account is deactivated</td></tr>
-          <tr><td><code>TARGET_BANNED</code></td><td>-</td><td><code>/assign</code>: the target is an agent with an active ban</td></tr>
+          <tr><td><code>USER_INACTIVE</code></td><td>-</td><td><code>/assign</code>: the target account is deactivated. In a direct chat: the sender's own account is deactivated (HTTP 403 in uploads)</td></tr>
+          <tr><td><code>TARGET_BANNED</code></td><td>-</td><td><code>/assign</code>: the target is an agent with an active ban. <code>POST /direct-chats</code> (409): the person has an active ban</td></tr>
+          <tr><td><code>DIRECT_CLOSED</code></td><td>409</td><td>The direct chat is closed (read only). In <code>POST /upload</code>: 403</td></tr>
+          <tr><td><code>DIRECT_NOT_CLOSED</code></td><td>409</td><td>Reopen a direct chat that is not closed</td></tr>
+          <tr><td><code>DIRECT_HIDDEN</code></td><td>409</td><td>The caller deleted this direct chat for themselves, so they cannot join it or write in it until it reappears. In <code>room:join</code>, <code>GET /messages</code> and <code>POST /upload</code> the answer is <code>DIRECT_HIDDEN</code> (HTTP 403)</td></tr>
+          <tr><td><code>TARGET_INACTIVE</code></td><td>409</td><td>The other person's account is deactivated: no chat can be started with them and messages to them are rejected</td></tr>
+          <tr><td><code>CANNOT_CHAT_SELF</code></td><td>400</td><td>A chat cannot be opened with yourself</td></tr>
+          <tr><td><code>NOT_A_DIRECT_CHAT</code></td><td>-</td><td>Command result: <code>/close</code> and <code>/reopen</code> are reserved staff commands that only work inside a direct chat. Typed in General or Support they answer this code and the message is NOT sent as text</td></tr>
+          <tr><td><code>TARGET_NOT_PARTICIPANT</code></td><td>-</td><td>Command result: inside a direct chat <code>/ban</code> and <code>/unban</code> only accept the other participant</td></tr>
           <tr><td><code>IS_TICKET_OWNER</code></td><td>-</td><td><code>/assign</code>: a ticket cannot be assigned to the person who opened it</td></tr>
           <tr><td><code>TICKET_FINAL</code></td><td>-</td><td><code>/assign</code>: the ticket is resolved, closed or refunded. Change its status first with <code>/changestatus</code></td></tr>
           <tr><td><code>ALREADY_ASSIGNED</code></td><td>-</td><td><code>/assign</code>: the target is already the assigned agent. Nothing changes</td></tr>
@@ -682,6 +765,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
         <li><a href="#es-users">Usuarios</a></li>
         <li><a href="#es-upload">Upload</a></li>
         <li><a href="#es-projects">Proyectos</a></li>
+        <li><a href="#es-direct">Chats directos (Buz&oacute;n)</a></li>
         <li><a href="#es-socketio">Eventos Socket.IO</a></li>
         <li><a href="#es-errors">C&oacute;digos de error</a></li>
       </ol>
@@ -780,8 +864,16 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <span class="path">/api/v1/auth/register</span>
           <span class="auth-badge">p&uacute;blico</span>
         </div>
-        <pre><code>{ "api_key": "sproj_...", "email": "...", "username": "...", "password": "..." }</code></pre>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Registra un nuevo usuario con rol <code>client</code>. Misma forma de respuesta que login.</p>
+        <pre><code>{ "api_key": "sproj_...", "email": "...", "username": "...", "password": "...", "captcha_id": "...", "captcha_answer": "17" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Registra un nuevo usuario con rol <code>client</code>. Misma forma de respuesta que login. Protegido por un captcha de suma validado en el servidor y l&iacute;mites de creaci&oacute;n. Cualquier bloqueo responde <code>429 RATE_LIMITED</code> con un <code>Retry-After</code> grueso (30 a 300 s), igual para toda causa. Cualquier fallo de captcha responde <code>400 CAPTCHA_INVALID</code> con un desaf&iacute;o <code>error.captcha</code> nuevo listo para dibujar (el id viejo ya no sirve).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/auth/captcha</span>
+          <span class="auth-badge">p&uacute;blico</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Desaf&iacute;o de dibujo de la suma del registro: <code>{ captcha_id, width: 220, height: 80, strokes: [[[x, y], ...]], noise: [[[x, y], ...]], expires_in }</code>. Pintar <code>strokes</code> y <code>noise</code> como polil&iacute;neas en un canvas; el usuario escribe el resultado de la suma. Un solo uso, 120 s. El texto nunca viaja. Limitado por IP (<code>RATE_LIMITED</code>). Es un freno contra bots simples, no una defensa contra uno dedicado.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -1027,6 +1119,71 @@ _GUIDE_HTML = """<!DOCTYPE html>
       </div>
     </section>
 
+    <section id="es-direct">
+      <h2>Chats directos (Buz&oacute;n)</h2>
+      <p>Un chat directo es una conversaci&oacute;n por pareja de usuarios, con la sala <code>direct:{id_menor}:{id_mayor}</code>. Solo admin y agent inician chats, con cualquiera del proyecto; el client ve en su Buz&oacute;n los chats que le abrieron y responde ah&iacute;. <strong>Solo los dos participantes pueden leer o escribir</strong>: sin excepci&oacute;n para admin. Cualquier otra persona recibe <code>404 NOT_FOUND</code> en estos endpoints y <code>FORBIDDEN_ROOM</code> en el socket, en <code>GET /messages</code> y en <code>POST /upload</code>. Un chat cerrado es de solo lectura. Los chats cerrados se borran pasado el per&iacute;odo de retenci&oacute;n (60 d&iacute;as por defecto); los abiertos nunca se borran. Las reglas viven en una m&aacute;quina de estados pura (<code>app/core/machines/direct_machine.py</code>) cuya tabla se comparte con el frontend.</p>
+      <h3>Apps por rol</h3>
+      <p>Qu&eacute; apps muestra el launcher a cada rol. <code>users</code> es solo del admin.</p>
+      __GUIDE_APPS_ES__
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/direct-chats</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Lista los chats directos de quien consulta (los que no borr&oacute;), del m&aacute;s reciente al m&aacute;s viejo, en una sola respuesta (sin paginar: el cliente filtra y pagina). Devuelve <code>{ chats: [{ id, room_id, status, opened_by, created_at, closed_by, closed_at, last_message_at, last_message_sender_id, last_message_preview, last_message_type, unread_count, other: { id, username, role, is_active, banned } }] }</code>. <code>status</code> es <code>open</code> o <code>closed</code>. <code>last_message_preview</code> es el texto cortado a 80 caracteres, o <code>null</code> si el &uacute;ltimo mensaje es solo una imagen: se rotula con <code>last_message_type</code> (<code>text</code> | <code>image</code> | <code>text+image</code>). <code>unread_count</code> y <code>other</code> son los de quien consulta.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/direct-chats</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Abre u obtiene el chat &uacute;nico de una pareja. Body: <code>{ target_user_id }</code>. <code>201</code> si lo crea, <code>200</code> si ya exist&iacute;a (tambi&eacute;n cerrado, y reaparece si quien lo abre lo hab&iacute;a borrado). Devuelve <code>{ chat }</code>. Un client nunca inicia chats (<code>FORBIDDEN</code>). Errores: <code>USER_NOT_FOUND</code>, <code>CANNOT_CHAT_SELF</code>, <code>TARGET_INACTIVE</code>, <code>TARGET_BANNED</code>, <code>VALIDATION_ERROR</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/direct-chats/search-users?q=</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Busca usuarios con quienes iniciar un chat: usuarios activos del proyecto cuyo nombre de usuario contiene <code>q</code> (1 a 40 caracteres, sin distinguir may&uacute;sculas ni acentos, <code>%</code> y <code>_</code> son literales), sin quien consulta, en orden alfab&eacute;tico, m&aacute;ximo 10. Devuelve <code>{ users: [{ id, username, role, banned }] }</code>. Los bloqueados vienen marcados, pero abrir un chat con ellos falla con <code>TARGET_BANNED</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/direct-chats/{id}/close</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Cierra el chat (solo lectura para todos) y deja una marca de sistema en &eacute;l. Solo un admin o agent que participa. <code>409 DIRECT_CLOSED</code> si ya lo estaba. Devuelve <code>{ chat }</code>. Mismo efecto que <code>/close</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/direct-chats/{id}/reopen</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Reabre un chat cerrado. Solo un admin o agent que participa. <code>409 DIRECT_NOT_CLOSED</code> si no estaba cerrado. Devuelve <code>{ chat }</code>. Mismo efecto que <code>/reopen</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/direct-chats/{id}</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Borrar para m&iacute;: oculta el chat solo para quien lo borra (la otra persona lo sigue viendo) y pone sus no le&iacute;dos en 0. Devuelve 204 y es idempotente. El mismo chat reaparece cuando la otra persona vuelve a escribir o cuando el staff lo abre de nuevo. Mientras un client lo tiene oculto no puede enviar en &eacute;l.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/direct-chats/{id}/read</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Marca el chat como le&iacute;do (no le&iacute;dos en 0). Devuelve <code>{ chat }</code>. <code>409 DIRECT_HIDDEN</code> si quien consulta lo borr&oacute;. Unirse a la sala con <code>room:join</code> tambi&eacute;n lo marca como le&iacute;do.</p>
+      </div>
+      <div class="note">Tiempo real: <code>direct:updated</code> y <code>direct:removed</code> llegan a la sala personal de cada participante (ver eventos Socket.IO). Un mensaje en un chat directo se rechaza con <code>DIRECT_CLOSED</code>, <code>DIRECT_HIDDEN</code>, <code>USER_INACTIVE</code>, <code>TARGET_INACTIVE</code> o <code>USER_BANNED</code>; en <code>POST /upload</code> los mismos c&oacute;digos responden con HTTP 403.</div>
+    </section>
+
     <section id="es-socketio">
       <h2>Eventos Socket.IO</h2>
       <p>Conectar a <code>wss://chat.azanolabs.com/&lt;api_key&gt;</code> con <code>auth: { token: "&lt;access_token&gt;" }</code>.</p>
@@ -1034,7 +1191,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
       <div class="table-wrap"><table>
         <thead><tr><th>Evento</th><th>Payload</th><th>Descripci&oacute;n</th></tr></thead>
         <tbody>
-          <tr><td><code>room:join</code></td><td><code>{ room_id }</code></td><td>Unirse a una sala y recibir historial</td></tr>
+          <tr><td><code>room:join</code></td><td><code>{ room_id }</code></td><td>Unirse a una sala y recibir historial. Unirse a un chat directo lo marca como le&iacute;do (y emite <code>direct:updated</code> al usuario)</td></tr>
           <tr><td><code>room:leave</code></td><td><code>{ room_id }</code></td><td>Salir de una sala</td></tr>
           <tr><td><code>message:send</code></td><td><code>{ room_id, content, content_type }</code></td><td>Enviar mensaje. <code>content_type</code>: <code>text</code> | <code>image</code> | <code>text+image</code></td></tr>
           <tr><td><code>message:load_more</code></td><td><code>{ room_id, before_id }</code></td><td>Cargar la p&aacute;gina anterior del historial (50 mensajes previos a <code>before_id</code>, el m&aacute;s viejo cargado). Se responde con <code>message:history_more</code></td></tr>
@@ -1042,8 +1199,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>ban:state</code></td><td><code>{}</code></td><td>Pedir el estado de bloqueo propio. El servidor responde con <code>user:ban</code></td></tr>
           <tr><td><code>typing:start</code></td><td><code>{ room_id }</code></td><td>Notificar que est&aacute;s escribiendo</td></tr>
           <tr><td><code>typing:stop</code></td><td><code>{ room_id }</code></td><td>Notificar que dejaste de escribir</td></tr>
-          <tr><td><code>direct:open</code></td><td><code>{ target_user_id }</code></td><td>Abrir canal directo con un usuario (solo agent/admin)</td></tr>
-          <tr><td><code>message:delete</code></td><td><code>{ message_id, room_id }</code></td><td>Eliminar mensaje (solo admin)</td></tr>
+          <tr><td><code>message:delete</code></td><td><code>{ message_id, room_id }</code></td><td>Eliminar mensaje (solo admin; en un chat directo, solo si el admin participa)</td></tr>
         </tbody>
       </table></div>
       <h3>Servidor &rarr; Cliente</h3>
@@ -1053,13 +1209,14 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>message:history</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>&Uacute;ltimos 50 mensajes al hacer <code>room:join</code>. <code>has_more</code>: hay mensajes m&aacute;s viejos</td></tr>
           <tr><td><code>message:history_more</code></td><td><code>{ room_id, messages[], has_more }</code></td><td>P&aacute;gina de mensajes m&aacute;s viejos pedida con <code>message:load_more</code></td></tr>
           <tr><td><code>message:notify</code></td><td><code>{ room_id }</code></td><td>Se env&iacute;a a la sala personal del destinatario cuando otra persona escribe en un chat directo, de Soporte o General que quiz&aacute; no tiene abierto. Sin contenido</td></tr>
-          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Respuesta a un comando de acci&oacute;n como <code>/changestatus</code>, <code>/ban</code>, <code>/unban</code> o <code>/assign</code> (solo admin). Se env&iacute;a solo a quien lo ejecut&oacute;. <code>/assign &lt;usuario&gt;</code> solo funciona dentro de un chat de Soporte y responde <code>{ command: "assign", ok: true, user, role }</code> (y emite <code>ticket:updated</code>) u <code>ok: false</code> con un <code>code</code> (ver los c&oacute;digos de error)</td></tr>
+          <tr><td><code>command:result</code></td><td><code>{ command, ok, code?, status?, statuses? }</code></td><td>Respuesta a un comando de acci&oacute;n como <code>/changestatus</code>, <code>/ban</code>, <code>/unban</code>, <code>/assign</code> (solo admin), <code>/close</code> o <code>/reopen</code> (admin y agent, solo en chats directos). Se env&iacute;a solo a quien lo ejecut&oacute;. <code>/assign &lt;usuario&gt;</code> solo funciona dentro de un chat de Soporte y responde <code>{ command: "assign", ok: true, user, role }</code> (y emite <code>ticket:updated</code>) u <code>ok: false</code> con un <code>code</code> (ver los c&oacute;digos de error)</td></tr>
           <tr><td><code>session:expired</code></td><td><code>{ code }</code></td><td>Aviso proactivo cuando el token de un socket abierto llega a su vencimiento sin un <code>auth:refresh</code> v&aacute;lido. <code>code</code> es <code>AUTH_TOKEN_EXPIRED</code> o <code>AUTH_SESSION_REVOKED</code>. El servidor desconecta el socket tras la ventana de gracia salvo que llegue un <code>auth:refresh</code> v&aacute;lido</td></tr>
           <tr><td><code>user:ban</code></td><td><code>{ banned, until }</code></td><td>Se env&iacute;a a la sala personal del usuario cuando un admin lo bloquea o desbloquea con <code>/ban</code> o <code>/unban</code>, y como respuesta a <code>ban:state</code>. <code>until</code> es una fecha ISO, o <code>null</code> si el bloqueo es permanente. Un usuario bloqueado no puede enviar mensajes en ning&uacute;n chat (<code>USER_BANNED</code>) pero s&iacute; leer</td></tr>
           <tr><td><code>message:new</code></td><td><code>{ id, room_id, user_id, username, role, content, content_type, created_at }</code></td><td>Nuevo mensaje broadcast a la sala</td></tr>
           <tr><td><code>message:deleted</code></td><td><code>{ message_id, room_id }</code></td><td>Mensaje eliminado por admin</td></tr>
           <tr><td><code>typing</code></td><td><code>{ room_id, username, active }</code></td><td>Indicador de escritura</td></tr>
-          <tr><td><code>room:opened</code></td><td><code>{ room_id, participants[] }</code></td><td>Sala directa abierta por un agente</td></tr>
+          <tr><td><code>direct:updated</code></td><td><code>{ chat }</code></td><td>Se env&iacute;a a la sala personal (<code>user:&lt;id&gt;</code>) de cada participante, con el chat tal como lo ve ESE usuario (misma forma que los items de <code>GET /direct-chats</code>): mensaje nuevo (no le&iacute;dos, &uacute;ltimo mensaje, el chat reaparece si estaba borrado), cierre, reapertura, lectura desde otra pesta&ntilde;a. No se env&iacute;a a quien borr&oacute; el chat</td></tr>
+          <tr><td><code>direct:removed</code></td><td><code>{ id, room_id }</code></td><td>Se env&iacute;a a la sala personal de quien borr&oacute; el chat para s&iacute;, para que sus otras pesta&ntilde;as lo quiten</td></tr>
           <tr><td><code>error</code></td><td><code>{ code }</code></td><td>Ver secci&oacute;n de c&oacute;digos de error</td></tr>
         </tbody>
       </table></div>
@@ -1080,7 +1237,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>AUTH_SESSION_REVOKED</code></td><td>401</td><td>Token emitido antes de <code>SESSIONS_VALID_AFTER</code>: todas las sesiones fueron revocadas, volver a iniciar sesi&oacute;n</td></tr>
           <tr><td><code>AUTH_INVALID_CREDENTIALS</code></td><td>401</td><td>Email, password o api_key incorrectos</td></tr>
           <tr><td><code>FORBIDDEN</code></td><td>403</td><td>Usuario sin el rol requerido</td></tr>
-          <tr><td><code>FORBIDDEN_ROOM</code></td><td>403</td><td>Usuario no tiene acceso a esa sala</td></tr>
+          <tr><td><code>FORBIDDEN_ROOM</code></td><td>403</td><td>Usuario no tiene acceso a esa sala (un chat directo es solo de sus dos participantes; no revela si existe)</td></tr>
           <tr><td><code>NOT_FOUND</code></td><td>404</td><td>Recurso no encontrado</td></tr>
           <tr><td><code>PROJECT_NOT_FOUND</code></td><td>404</td><td>api_key desconocido o proyecto inactivo</td></tr>
           <tr><td><code>USERNAME_TAKEN</code></td><td>409</td><td>Nombre de usuario ya registrado en este proyecto</td></tr>
@@ -1092,7 +1249,8 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>INVALID_TRANSITION</code></td><td>422</td><td>Transici&oacute;n de estado no permitida</td></tr>
           <tr><td><code>MESSAGE_TOO_LONG</code></td><td>422</td><td>Mensaje supera 4000 caracteres</td></tr>
           <tr><td><code>INVALID_ROOM_ID</code></td><td>422</td><td>Formato de room_id inv&aacute;lido</td></tr>
-          <tr><td><code>RATE_LIMITED</code></td><td>429</td><td>Demasiadas peticiones</td></tr>
+          <tr><td><code>RATE_LIMITED</code></td><td>429</td><td>Demasiadas peticiones, o cualquier bloqueo del registro (l&iacute;mites, circuito, abuso de captcha). <code>Retry-After</code> grueso</td></tr>
+          <tr><td><code>CAPTCHA_INVALID</code></td><td>400</td><td>Captcha del registro faltante, vencido, reutilizado o incorrecto. Trae un desaf&iacute;o <code>captcha</code> nuevo</td></tr>
           <tr><td><code>USER_BANNED</code></td><td>403</td><td>Un admin bloque&oacute; al usuario: no puede enviar mensajes, subir im&aacute;genes ni crear chats de Soporte</td></tr>
           <tr><td><code>REASON_REQUIRED</code></td><td>400</td><td>Un bloqueo necesita un motivo (<code>/ban</code> y <code>POST /users/{id}/ban</code>)</td></tr>
           <tr><td><code>REASON_TOO_LONG</code></td><td>400</td><td>El motivo del bloqueo supera los 200 caracteres</td></tr>
@@ -1101,8 +1259,15 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>INVALID_ARGS</code></td><td>-</td><td>Resultado de comando: argumentos incorrectos. <code>/assign</code> recibe exactamente una palabra (usuario o correo)</td></tr>
           <tr><td><code>USER_NOT_FOUND</code> / <code>AMBIGUOUS_USER</code></td><td>-</td><td>Resultado de comando: nadie coincide, o varias cuentas coinciden con el nombre</td></tr>
           <tr><td><code>NOT_STAFF</code></td><td>-</td><td><code>/assign</code>: el destino es cliente, solo se asigna a admins y agentes</td></tr>
-          <tr><td><code>USER_INACTIVE</code></td><td>-</td><td><code>/assign</code>: la cuenta destino est&aacute; desactivada</td></tr>
-          <tr><td><code>TARGET_BANNED</code></td><td>-</td><td><code>/assign</code>: el destino es un agente con bloqueo vigente</td></tr>
+          <tr><td><code>USER_INACTIVE</code></td><td>-</td><td><code>/assign</code>: la cuenta destino est&aacute; desactivada. En un chat directo: la cuenta de quien env&iacute;a est&aacute; desactivada (HTTP 403 en subidas)</td></tr>
+          <tr><td><code>TARGET_BANNED</code></td><td>-</td><td><code>/assign</code>: el destino es un agente con bloqueo vigente. <code>POST /direct-chats</code> (409): la persona tiene un bloqueo vigente</td></tr>
+          <tr><td><code>DIRECT_CLOSED</code></td><td>409</td><td>El chat directo est&aacute; cerrado (solo lectura). En <code>POST /upload</code>: 403</td></tr>
+          <tr><td><code>DIRECT_NOT_CLOSED</code></td><td>409</td><td>Reabrir un chat directo que no est&aacute; cerrado</td></tr>
+          <tr><td><code>DIRECT_HIDDEN</code></td><td>409</td><td>Quien consulta borr&oacute; este chat directo para s&iacute;: no puede unirse ni escribir hasta que reaparezca. En <code>room:join</code>, <code>GET /messages</code> y <code>POST /upload</code> la respuesta es <code>DIRECT_HIDDEN</code> (HTTP 403)</td></tr>
+          <tr><td><code>TARGET_INACTIVE</code></td><td>409</td><td>La cuenta de la otra persona est&aacute; desactivada: no se puede iniciar un chat con ella y los mensajes a ella se rechazan</td></tr>
+          <tr><td><code>CANNOT_CHAT_SELF</code></td><td>400</td><td>No se puede abrir un chat con uno mismo</td></tr>
+          <tr><td><code>NOT_A_DIRECT_CHAT</code></td><td>-</td><td>Resultado de comando: <code>/close</code> y <code>/reopen</code> son comandos reservados de staff que solo funcionan dentro de un chat directo. Escritos en General o Soporte responden este c&oacute;digo y el mensaje NO se env&iacute;a como texto</td></tr>
+          <tr><td><code>TARGET_NOT_PARTICIPANT</code></td><td>-</td><td>Resultado de comando: dentro de un chat directo <code>/ban</code> y <code>/unban</code> solo aceptan a la otra persona</td></tr>
           <tr><td><code>IS_TICKET_OWNER</code></td><td>-</td><td><code>/assign</code>: un ticket no se asigna a quien lo abri&oacute;</td></tr>
           <tr><td><code>TICKET_FINAL</code></td><td>-</td><td><code>/assign</code>: el ticket est&aacute; resuelto, cerrado o reembolsado. Primero cambia el estado con <code>/changestatus</code></td></tr>
           <tr><td><code>ALREADY_ASSIGNED</code></td><td>-</td><td><code>/assign</code>: el destino ya es el agente asignado. No cambia nada</td></tr>
@@ -1140,11 +1305,12 @@ _TEXT = {
         "settable": "Statuses staff can set, in order", "auto": "Automatic",
         "auto_text": "<code>pending</code> on creation, and <code>pending</code> becomes <code>open</code> with the first staff reply",
         "cmd_title": "Chat commands",
-        "cmd_intro": "Commands are resolved on the server, only for admins. Each one runs through a command state machine "
+        "cmd_intro": "Commands are resolved on the server, for admins (and <code>/close</code> and <code>/reopen</code>, for admins and agents). Each one runs through a command state machine "
                      "(received, resolved or literal, authorized, validated, executed or rejected) and its validation steps "
                      "run in the listed order: the first failing step decides the error code.",
         "cols": ("Command", "Arguments", "Where", "Validation steps, in order"),
-        "any": "any chat", "ticket": "Support chat only",
+        "any": "any chat", "ticket": "Support chat only", "direct": "direct chat only",
+        "apps": {"client": "Client", "agent": "Agent", "admin": "Admin"},
     },
     "es": {
         "states_title": "M&aacute;quina de estados del ticket",
@@ -1154,11 +1320,12 @@ _TEXT = {
         "settable": "Estados que el staff puede fijar, en orden", "auto": "Autom&aacute;ticos",
         "auto_text": "<code>pending</code> al crear, y <code>pending</code> pasa a <code>open</code> con la primera respuesta del staff",
         "cmd_title": "Comandos de chat",
-        "cmd_intro": "Los comandos los resuelve el servidor, solo para admins. Cada uno recorre una m&aacute;quina de estados de comandos "
+        "cmd_intro": "Los comandos los resuelve el servidor, para admins (y <code>/close</code> y <code>/reopen</code>, para admins y agentes). Cada uno recorre una m&aacute;quina de estados de comandos "
                      "(received, resolved o literal, authorized, validated, executed o rejected) y sus pasos de validaci&oacute;n "
                      "corren en el orden indicado: el primer paso que falla decide el c&oacute;digo de error.",
         "cols": ("Comando", "Argumentos", "D&oacute;nde", "Pasos de validaci&oacute;n, en orden"),
-        "any": "cualquier chat", "ticket": "solo chat de Soporte",
+        "any": "cualquier chat", "ticket": "solo chat de Soporte", "direct": "solo chat directo",
+        "apps": {"client": "Client", "agent": "Agent", "admin": "Admin"},
     },
 }
 
@@ -1173,7 +1340,7 @@ def render_machines(lang: str) -> str:
     meta = TICKET_MACHINE.meta
     rows = "".join(
         "<tr><td><code>/%s</code></td><td><code>%s</code></td><td>%s</td><td>%s</td></tr>" % (
-            c["name"], html.escape(c["usage"]) or "-", t["ticket"] if c["room"] == "ticket" else t["any"],
+            c["name"], html.escape(c["usage"]) or "-", t.get(c["room"], t["any"]),
             _codes(c["steps"]),
         )
         for c in command_catalog()
@@ -1192,8 +1359,20 @@ def render_machines(lang: str) -> str:
     )
 
 
+def render_apps(lang: str) -> str:
+    """Apps que ve cada rol, generadas desde la politica de acceso de la maquina de directos (una sola fuente de verdad)."""
+    names = _TEXT[lang]["apps"]
+    items = "".join(
+        "<li><strong>%s</strong>: %s</li>" % (names[role], _codes(list(apps))) for role, apps in APPS_BY_ROLE.items()
+    )
+    return "<ul>%s</ul>" % items
+
+
 def get_guide() -> HTMLResponse:
-    content = _GUIDE_HTML.replace("__GUIDE_MACHINES_EN__", render_machines("en")).replace(
-        "__GUIDE_MACHINES_ES__", render_machines("es")
+    content = (
+        _GUIDE_HTML.replace("__GUIDE_MACHINES_EN__", render_machines("en"))
+        .replace("__GUIDE_MACHINES_ES__", render_machines("es"))
+        .replace("__GUIDE_APPS_EN__", render_apps("en"))
+        .replace("__GUIDE_APPS_ES__", render_apps("es"))
     )
     return HTMLResponse(content=content)

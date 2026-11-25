@@ -1,9 +1,12 @@
 import { useAuthStore } from './authStore'
 import { useChatStore } from './chatStore'
+import { useInboxStore } from './inboxStore'
+import { useInboxViewStore } from './inboxViewStore'
 import { useOrderStore } from './orderStore'
 import { useSupportStore } from './supportStore'
 import { useTicketStore } from './ticketStore'
 import { useUserStore } from './userStore'
+import { useUserViewStore } from './userViewStore'
 import { createOwnerTracker, ownerKey, ownerSwitched } from '../lib/sessionOwner'
 
 const tracker = createOwnerTracker()
@@ -14,14 +17,19 @@ function resetStaffStores(): void {
   useTicketStore.getState().reset()
   useOrderStore.getState().reset()
   useUserStore.getState().reset()
+  // Los chats directos (Buzon) son del usuario: se descartan con la sesion y al cambiar de dueno.
+  useInboxStore.getState().reset()
 }
 
-/** Logout: descarta todas las listas (tickets, pedidos, usuarios, chats de Soporte) y olvida al dueno. */
+/** Logout: descarta todas las listas (tickets, pedidos, usuarios, chats de Soporte, Buzon), las vistas de Usuarios y Buzon y olvida al dueno. */
 export function clearListOwner(): void {
   tracker.clear()
   useChatStore.getState().reset()
   resetStaffStores()
   useSupportStore.getState().reset(null)
+  // La vista de Usuarios (filtros y panel) tambien es de la sesion que cierra.
+  useUserViewStore.getState().reset()
+  useInboxViewStore.getState().reset()
 }
 
 /**

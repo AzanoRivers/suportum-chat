@@ -15,6 +15,10 @@ class RegisterRequest(BaseModel):
     username: str
     password: str
     api_key: str
+    # Captcha de suma (GET /auth/captcha). Opcionales a proposito: si faltan, el registro responde CAPTCHA_INVALID
+    # con un desafio nuevo en vez de VALIDATION_ERROR, igual que cualquier otro fallo de captcha.
+    captcha_id: Optional[str] = None
+    captcha_answer: Optional[str] = None
 
     @field_validator("username")
     @classmethod

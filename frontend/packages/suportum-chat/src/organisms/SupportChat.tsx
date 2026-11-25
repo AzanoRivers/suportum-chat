@@ -21,8 +21,6 @@ export type SupportChatTarget =
   // Aun no existe en el servidor: se crea al enviar el primer mensaje.
   | { kind: 'draft'; title: string }
   | { kind: 'ticket'; id: string }
-  // Chat directo entre usuarios (se abre desde la pantalla Usuarios).
-  | { kind: 'direct'; id: string; name: string }
 
 interface SupportChatProps {
   target: SupportChatTarget
@@ -178,23 +176,5 @@ export function SupportChat({ target, apiUrl, apiKey, onClose, onCreate, onCreat
     return <DraftChat title={target.title} onCreate={onCreate} onCreated={onCreated} onBack={onBack} />
   }
 
-  if (target.kind === 'ticket') {
-    return <TicketChat chatId={target.id} apiUrl={apiUrl} apiKey={apiKey} onClose={onClose} />
-  }
-
-  return (
-    <div className="flex flex-col h-full overflow-hidden">
-      <Subheader title={target.name} />
-      <div className="flex-1 min-h-0 overflow-hidden">
-        <ChatPanel
-          roomId={target.id}
-          roomName={target.name}
-          apiUrl={apiUrl}
-          apiKey={apiKey}
-          onClose={onClose}
-          hideHeader
-        />
-      </div>
-    </div>
-  )
+  return <TicketChat chatId={target.id} apiUrl={apiUrl} apiKey={apiKey} onClose={onClose} />
 }

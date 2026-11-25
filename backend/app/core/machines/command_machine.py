@@ -17,14 +17,17 @@ Cada `ChatCommand` declara `steps=(...)`: nombres que se resuelven en STEPS. Un 
 el codigo de error que devuelve. Pasos reutilizables: require_active_admin, require_ticket_room,
 require_ticket_exists, require_single_token, resolve_target_user, require_valid_status, require_ban_args,
 require_reason, require_reason_length, require_not_admin_target, require_target_banned, ticket_allows_set_status,
-ticket_allows_assign, owner_room_open, delivery_capacity. El orden de errores de /ban, /unban, /assign y
-/changestatus vive solo en las listas `steps` de app/core/chat_commands.py.
+ticket_allows_assign, owner_room_open, delivery_capacity y, para los chats directos (feature 18),
+require_direct_room, require_no_argument, direct_allows_close, direct_allows_reopen y require_direct_target. El orden
+de errores de /ban, /unban, /assign, /changestatus, /close y /reopen vive solo en las listas `steps` de
+app/core/chat_commands.py.
 """
 from dataclasses import dataclass, replace
 from typing import Any, Dict, List, Optional, Tuple
 
 from app.core.bans import MAX_REASON_LENGTH
 from app.core.chat_commands import COMMANDS, ChatCommand, parse_delay, split_slash
+from app.core.machines import direct_machine as dm
 from app.core.machines import ticket_machine as tm
 from app.core.machines.engine import Allowed, Denied, Guard, Machine, State, Transition
 
@@ -69,6 +72,8 @@ class CommandContext:
     target_code: str = ""
     target_facts: Optional[tm.TargetFacts] = None
     target_has_ban: bool = False
+    # Hechos del chat directo de la sala (solo si la sala es direct:* y el comando los pide)
+    direct: Optional[dm.DirectContext] = None
     # Entregas diferidas pendientes en el servidor
     pending_deliveries: int = 0
 
@@ -91,7 +96,11 @@ def _role_is_allowed(ctx: CommandContext, payload: object) -> Optional[str]:
     command = COMMANDS.get(split[0]) if split is not None else None
     if command is None:
         return "NOT_A_COMMAND"
-    return "ROLE_NOT_ALLOWED" if command.admin_only and ctx.role != "admin" else None
+    if command.admin_only and ctx.role != "admin":
+        return "ROLE_NOT_ALLOWED"
+    if command.staff_only and ctx.role not in dm.STAFF_ROLES:
+        return "ROLE_NOT_ALLOWED"
+    return None
 
 
 def _has_argument(ctx: CommandContext, payload: object) -> Optional[str]:
@@ -164,6 +173,40 @@ def _require_target_banned(ctx: CommandContext, payload: object) -> Optional[str
     return None if ctx.target_has_ban else "NOT_BANNED"
 
 
+def _require_direct_room(ctx: CommandContext, payload: object) -> Optional[str]:
+    return None if ctx.room_id.startswith("direct:") else "NOT_A_DIRECT_CHAT"
+
+
+def _require_no_argument(ctx: CommandContext, payload: object) -> Optional[str]:
+    """Un comando sin argumentos no acepta texto detras: "/close la puerta" no cierra nada."""
+    return "INVALID_ARGS" if ctx.argument.strip() else None
+
+
+def _direct_denial(ctx: CommandContext, event: str) -> Optional[str]:
+    """Traduce la decision de la maquina de directos (close o reopen) al codigo que ve quien ejecuto el comando."""
+    direct = ctx.direct
+    if direct is None:
+        return "NOT_FOUND"
+    decision = dm.DIRECT_MACHINE.fire(direct.state, event, direct)
+    return decision.code if isinstance(decision, Denied) else None
+
+
+def _direct_allows_close(ctx: CommandContext, payload: object) -> Optional[str]:
+    return _direct_denial(ctx, "close")
+
+
+def _direct_allows_reopen(ctx: CommandContext, payload: object) -> Optional[str]:
+    return _direct_denial(ctx, "reopen")
+
+
+def _require_direct_target(ctx: CommandContext, payload: object) -> Optional[str]:
+    """En un chat directo, /ban y /unban solo aceptan al OTRO participante. En otras salas no aplica."""
+    if not ctx.room_id.startswith("direct:") or ctx.target is None:
+        return None
+    other = ctx.direct.other_id if ctx.direct is not None else None
+    return None if other is not None and ctx.target[0] == other else "TARGET_NOT_PARTICIPANT"
+
+
 def _ticket_denial(decision: object) -> Optional[str]:
     """Traduce el rechazo de la maquina del ticket al codigo que ve quien ejecuto el comando."""
     if isinstance(decision, Denied):
@@ -222,6 +265,11 @@ STEPS: Dict[str, Step] = {
         _step("require_ban_args", VALIDATE, _require_ban_args),
         _step("require_reason", VALIDATE, _require_reason),
         _step("require_reason_length", VALIDATE, _require_reason_length),
+        _step("require_direct_room", VALIDATE, _require_direct_room),
+        _step("require_no_argument", VALIDATE, _require_no_argument),
+        _step("direct_allows_close", VALIDATE, _direct_allows_close),
+        _step("direct_allows_reopen", VALIDATE, _direct_allows_reopen),
+        _step("require_direct_target", VALIDATE, _require_direct_target),
         _step("require_not_admin_target", VALIDATE, _require_not_admin_target),
         _step("require_target_banned", VALIDATE, _require_target_banned),
         _step("ticket_allows_set_status", VALIDATE, _ticket_allows_set_status),
@@ -353,7 +401,7 @@ def rejection_extras(ctx: CommandContext, code: str) -> Dict[str, Any]:
         if code in ("USER_NOT_FOUND", "AMBIGUOUS_USER"):
             ref = ctx.ban_args[0] if (name == "ban" and ctx.ban_args is not None) else (ctx.single_token or "")
             return {"user": ref}
-        if code in ("CANNOT_BAN_ADMIN", "NOT_BANNED"):
+        if code in ("CANNOT_BAN_ADMIN", "NOT_BANNED", "TARGET_NOT_PARTICIPANT"):
             return {"user": username}
         return {}
     if name == "assign":

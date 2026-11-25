@@ -4,7 +4,7 @@ REST endpoint para historial de mensajes.
 GET /api/v1/messages/{room_id}
   - Requiere JWT valido (Bearer token)
   - Filtra siempre por project_id extraido del JWT
-  - Valida acceso al room igual que en Socket.IO
+  - Valida acceso al room igual que en Socket.IO (un directo solo lo lee su participante, feature 18)
   - Mismo contrato que el historial por Socket.IO (core/history.py): user_id, username, role,
     adjuntos, e identidad simulada de /test y /testadmin
 """
@@ -18,7 +18,7 @@ from app.core.errors import error_response
 from app.core.guards import get_scoped_project
 from app.core.history import HISTORY_PAGE_SIZE, fetch_history
 from app.database import get_db
-from app.sockets.rooms import validate_room_access
+from app.sockets.rooms import room_denial_code, validate_room_access
 
 logger = logging.getLogger("suportum")
 
@@ -59,7 +59,8 @@ async def get_messages(
 
     has_access = await validate_room_access(project_id, user_id, role, room_id, db)
     if not has_access:
-        raise HTTPException(status_code=403, detail="FORBIDDEN_ROOM")
+        # DIRECT_HIDDEN si es un directo propio que el usuario oculto; FORBIDDEN_ROOM en cualquier otro caso
+        raise HTTPException(status_code=403, detail=await room_denial_code(project_id, user_id, room_id, db))
 
     messages, has_more = await fetch_history(project_id, room_id, db, limit=limit, before_id=before_id)
     return {"room_id": room_id, "messages": messages, "has_more": has_more}

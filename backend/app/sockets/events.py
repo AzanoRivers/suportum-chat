@@ -22,7 +22,15 @@ HISTORY_LOAD_MORE_RATE_WINDOW = 60
 from app.sockets.server import sio
 from app.core.auth import decode_token
 from app.core.project import get_project_by_api_key
-from app.core.bans import active_ban, ban_target, get_user_by_id, is_banned_agent, unban_target
+from app.core.bans import active_ban, ban_target, is_banned_agent, unban_target
+from app.core.direct_chats import (
+    change_status as change_direct_status,
+    emit_direct_updated,
+    get_member_chat,
+    mark_read as mark_direct_read,
+    refresh_last_message,
+    register_direct_message,
+)
 from app.core.chat_commands import parse_delay, resolve_command, simulated_identity
 from app.core.ids import new_message_id
 from app.core.history import HISTORY_PAGE_SIZE, fetch_history as _fetch_history
@@ -30,7 +38,9 @@ from app.core.notifications import emit_ban_state, emit_message_notify
 from app.core.machines.command_machine import (  # noqa: F401  (MAX_PENDING_DELIVERIES se reexporta)
     MAX_PENDING_DELIVERIES, CommandContext, complete, evaluate, rejection_extras,
 )
-from app.core.machines.facts import load_command_facts
+from app.core.machines import direct_machine as dm
+from app.core.machines.engine import Denied
+from app.core.machines.facts import DIRECT_ROOM_PREFIX, load_command_facts, load_direct_context
 from app.core.tickets import (
     assign_ticket,
     is_room_closed_for_sender,
@@ -40,14 +50,13 @@ from app.core.tickets import (
 from app.core.rate_limit import check_rate_limit
 from app.config import settings
 from app.database import get_db
-from app.sockets.rooms import validate_room_access
+from app.sockets.rooms import room_denial_code, validate_room_access
 from app.sockets.connections import evict_from_rooms
 from app.sockets.auth_guard import cancel_grace, cancel_session_timers, requires_fresh_token, schedule_expiry
 
 logger = logging.getLogger("suportum")
 
-# Mapping namespace -> {user_id: sid} para poder buscar el sid de un usuario
-# activo al abrir una sala directa. Se actualiza en connect y disconnect. Vive en
+# Mapping namespace -> {user_id: sid} para poder buscar el sid de un usuario conectado. Se actualiza en connect y disconnect. Vive en
 # sockets/connections.py para compartirlo con core/notifications.py (aviso del chat general).
 from app.sockets.connections import connected as _connected
 
@@ -59,6 +68,11 @@ from app.sockets.connections import connected as _connected
 async def _emit_error(sid: str, code: str, namespace: str) -> None:
     """Emite un error de Socket.IO sin campo message (R2)."""
     await sio.emit("error", {"code": code}, to=sid, namespace=namespace)
+
+
+async def _emit_room_denied(sid: str, namespace: str, db, project_id: str, user_id: str, room_id: str) -> None:
+    """Acceso a la sala denegado: FORBIDDEN_ROOM, o DIRECT_HIDDEN si es un directo propio que el usuario oculto."""
+    await _emit_error(sid, await room_denial_code(project_id, user_id, room_id, db), namespace)
 
 
 # ---------------------------------------------------------------------------
@@ -125,7 +139,7 @@ async def on_connect(namespace: str, sid: str, environ: dict, auth: Optional[dic
     # Aviso proactivo: un temporizador por socket al exp del token (se limpia en disconnect)
     schedule_expiry(namespace, sid, payload.get("exp"))
 
-    # Registrar sid del usuario para poder buscarlo en direct:open
+    # Registrar sid del usuario para poder buscarlo (p. ej. para sacarlo de una sala directa que borro)
     if namespace not in _connected:
         _connected[namespace] = {}
     _connected[namespace][user_id] = sid
@@ -268,7 +282,7 @@ async def on_room_join(namespace: str, sid: str, data: dict) -> None:
 
     has_access = await validate_room_access(project_id, user_id, role, room_id, db)
     if not has_access:
-        await _emit_error(sid, "FORBIDDEN_ROOM", namespace)
+        await _emit_room_denied(sid, namespace, db, project_id, user_id, room_id)
         return
 
     await sio.enter_room(sid, room_id, namespace=namespace)
@@ -288,6 +302,12 @@ async def on_room_join(namespace: str, sid: str, data: dict) -> None:
         to=sid,
         namespace=namespace,
     )
+
+    # Abrir un directo es leerlo: no leidos a 0 y direct:updated a las pestanas del propio usuario.
+    if room_id.startswith(DIRECT_ROOM_PREFIX):
+        chat = await get_member_chat(db, project_id, room_id, user_id)
+        if chat is not None:
+            await mark_direct_read(db, project_id, chat, user_id)
 
     logger.info(
         "room:join user=%s project=%s room=%s",
@@ -338,7 +358,7 @@ async def on_message_load_more(namespace: str, sid: str, data: dict) -> None:
 
     has_access = await validate_room_access(project_id, user_id, role, room_id, db)
     if not has_access:
-        await _emit_error(sid, "FORBIDDEN_ROOM", namespace)
+        await _emit_room_denied(sid, namespace, db, project_id, user_id, room_id)
         return
 
     messages, has_more = await _fetch_history(
@@ -425,7 +445,7 @@ async def on_message_send(namespace: str, sid: str, data: dict) -> None:
 
     has_access = await validate_room_access(project_id, user_id, role, room_id, db)
     if not has_access:
-        await _emit_error(sid, "FORBIDDEN_ROOM", namespace)
+        await _emit_room_denied(sid, namespace, db, project_id, user_id, room_id)
         return
 
     # Bloqueado (/ban): no puede enviar en ninguna sala, general, directa ni de Soporte.
@@ -442,6 +462,16 @@ async def on_message_send(namespace: str, sid: str, data: dict) -> None:
         if resolved is not None:
             command, content = resolved
             simulated_as = command.simulate_as
+
+    # Un mensaje en un chat directo pasa por el evento `send` de la maquina de directos (app/core/machines/
+    # direct_machine.py): participante, cuenta activa, sin bloqueo, no oculto, chat abierto y el otro activo. Los
+    # comandos de accion (/close, /reopen, /ban...) no envian mensaje: los decide la maquina de comandos.
+    if room_id.startswith(DIRECT_ROOM_PREFIX) and not (command is not None and command.action):
+        direct_ctx = await load_direct_context(db, project_id, room_id, user_id, role)
+        direct_decision = dm.DIRECT_MACHINE.fire(direct_ctx.state, "send", direct_ctx)
+        if isinstance(direct_decision, Denied):
+            await _emit_error(sid, direct_decision.code, namespace)
+            return
 
     if command is not None:
         # Recorrido del comando por la maquina (app/core/machines/command_machine.py): se cargan los hechos que
@@ -520,6 +550,15 @@ async def _execute_action_command(
             return
         await _emit_command_result(sid, namespace, name, True, user=target[1], role=target[2])
         logger.info("assign admin=%s project=%s room=%s role=%s", actor_id, project_id, room_id, target[2])
+        return
+
+    if name in ("close", "reopen"):
+        outcome = await change_direct_status(db, project_id, room_id, actor_id, ctx.role, name)
+        if not outcome.ok:
+            await _emit_command_result(sid, namespace, name, False, code=outcome.code)
+            return
+        await _emit_command_result(sid, namespace, name, True)
+        logger.info("%s actor=%s project=%s room=%s", name, actor_id, project_id, room_id)
         return
 
     if name == "ban" and target is not None and ctx.ban_args is not None:
@@ -611,6 +650,12 @@ async def _deliver_message(
     created_at: str = row[0] if row else ""
 
     identity = simulated_identity(simulated_as)
+
+    # Directo: ultimo mensaje, no leido del otro y reaparicion de la conversacion para ambos
+    direct_chat_id = await register_direct_message(
+        db, project_id, room_id, identity.user_id if identity else user_id, content, content_type, created_at,
+        unread_skip=notify_as or user_id,
+    )
     await sio.emit(
         "message:new",
         {
@@ -626,6 +671,8 @@ async def _deliver_message(
         room=room_id,
         namespace=namespace,
     )
+    if direct_chat_id is not None:
+        await emit_direct_updated(db, project_id, direct_chat_id, namespace=namespace)
     await emit_message_notify(sio, db, namespace, project_id, room_id, notify_as or user_id)
 
     logger.info(
@@ -649,6 +696,11 @@ async def _deliver_later(
     try:
         await asyncio.sleep(seconds)
         db = await get_db()
+        # Pasado el tiempo el directo pudo cerrarse, borrarse o el otro desactivarse: ya no se entrega
+        if room_id.startswith(DIRECT_ROOM_PREFIX):
+            direct_ctx = await load_direct_context(db, project_id, room_id, user_id, role)
+            if isinstance(dm.DIRECT_MACHINE.fire(direct_ctx.state, "send", direct_ctx), Denied):
+                return
         await _deliver_message(
             db, namespace, project_id, room_id, user_id, role, content, content_type, simulated_as,
             notify_as="sim:" + (simulated_as or "user"),
@@ -685,6 +737,11 @@ async def _handle_typing(sid: str, data: dict, namespace: str, active: bool) -> 
     user_id: str = session["user_id"]
     project_id: str = session["project_id"]
     db = await get_db()
+    # En un directo solo escribe quien participa y no lo tiene oculto (nadie se hace pasar por "escribiendo" en el de otros)
+    if room_id.startswith(DIRECT_ROOM_PREFIX) and not await validate_room_access(
+        project_id, user_id, session.get("role", ""), room_id, db,
+    ):
+        return
     # Un bloqueado (/ban) tampoco aparece "escribiendo". Avisar que dejo de escribir si se permite.
     if active and await active_ban(db, project_id, user_id) is not None:
         return
@@ -696,85 +753,6 @@ async def _handle_typing(sid: str, data: dict, namespace: str, active: bool) -> 
         room=room_id,
         skip_sid=sid,  # R6: no emitir al propio sender
         namespace=namespace,
-    )
-
-
-# ---------------------------------------------------------------------------
-# direct:open
-# ---------------------------------------------------------------------------
-
-@sio.on("direct:open", namespace="*")
-@requires_fresh_token("direct:open")
-async def on_direct_open(namespace: str, sid: str, data: dict) -> None:
-    session = await sio.get_session(sid, namespace=namespace)
-    if not session:
-        await _emit_error(sid, "AUTH_MISSING_TOKEN", namespace)
-        return
-
-    role: str = session["role"]
-    if role == "client":
-        await _emit_error(sid, "FORBIDDEN", namespace)
-        return
-
-    # Un agente bloqueado no puede abrir chats directos
-    db = await get_db()
-    if await is_banned_agent(db, session["project_id"], session["user_id"], role):
-        await _emit_error(sid, "USER_BANNED", namespace)
-        return
-
-    if not isinstance(data, dict):
-        await _emit_error(sid, "VALIDATION_ERROR", namespace)
-        return
-
-    target_user_id: Optional[str] = data.get("target_user_id")
-    if not target_user_id:
-        await _emit_error(sid, "VALIDATION_ERROR", namespace)
-        return
-
-    user_id: str = session["user_id"]
-
-    # Room canonico: min/max para evitar duplicados independientemente del orden
-    a = min(user_id, target_user_id)
-    b = max(user_id, target_user_id)
-    room_id = "direct:" + a + ":" + b
-
-    # Unir al iniciador
-    await sio.enter_room(sid, room_id, namespace=namespace)
-    active_rooms = session.get("rooms", [])
-    if room_id not in active_rooms:
-        active_rooms.append(room_id)
-        session["rooms"] = active_rooms
-        await sio.save_session(sid, session, namespace=namespace)
-
-    # Unir al target si esta conectado en este namespace
-    target_sid: Optional[str] = _connected.get(namespace, {}).get(target_user_id)
-    # ...salvo que sea un agente bloqueado: tampoco se le mete en salas nuevas
-    target = await get_user_by_id(db, session["project_id"], target_user_id)
-    target_banned = bool(target) and await is_banned_agent(db, session["project_id"], target_user_id, target[2])
-    if target_sid and target_sid != sid and not target_banned:
-        await sio.enter_room(target_sid, room_id, namespace=namespace)
-        try:
-            target_session = await sio.get_session(target_sid, namespace=namespace)
-            if target_session:
-                target_rooms = target_session.get("rooms", [])
-                if room_id not in target_rooms:
-                    target_rooms.append(room_id)
-                    target_session["rooms"] = target_rooms
-                    await sio.save_session(target_sid, target_session, namespace=namespace)
-        except Exception:
-            logger.exception("Error updating target session in direct:open")
-
-    payload = {
-        "room_id": room_id,
-        "participants": [user_id, target_user_id],
-    }
-
-    # Emitir a todo el room: ahora incluye al target si estaba conectado
-    await sio.emit("room:opened", payload, room=room_id, namespace=namespace)
-
-    logger.info(
-        "direct:open initiator=%s target=%s room=%s",
-        user_id, target_user_id, room_id,
     )
 
 
@@ -808,6 +786,13 @@ async def on_message_delete(namespace: str, sid: str, data: dict) -> None:
     project_id: str = session["project_id"]
     db = await get_db()
 
+    # En un directo el admin solo modera el suyo: tiene que ser participante (y no tenerlo oculto)
+    if room_id.startswith(DIRECT_ROOM_PREFIX) and not await validate_room_access(
+        project_id, session["user_id"], session["role"], room_id, db,
+    ):
+        await _emit_room_denied(sid, namespace, db, project_id, session["user_id"], room_id)
+        return
+
     async with db.execute(
         "SELECT id FROM messages WHERE id = ? AND project_id = ? AND room_id = ?",
         (message_id, project_id, room_id),
@@ -827,6 +812,12 @@ async def on_message_delete(namespace: str, sid: str, data: dict) -> None:
         room=room_id,
         namespace=namespace,
     )
+
+    # El ultimo mensaje de un directo pudo ser el borrado: se recalcula la vista previa
+    if room_id.startswith(DIRECT_ROOM_PREFIX):
+        direct_chat_id = await refresh_last_message(db, project_id, room_id)
+        if direct_chat_id is not None:
+            await emit_direct_updated(db, project_id, direct_chat_id, namespace=namespace)
 
     logger.info(
         "message:delete admin=%s message=%s room=%s",

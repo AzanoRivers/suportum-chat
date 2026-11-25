@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { useSessionNoticeStore } from '../store/sessionNoticeStore'
+import { useModalLockStore, selectModalOpen } from '../store/modalLockStore'
 import { isNoticeBlocking } from '../lib/sessionExpiry'
 import { consumeAuthAnimation } from '../lib/authAnimation'
 import { verifyProject, type VerifyStatus } from '../lib/api'
@@ -51,6 +52,9 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
   const { token, isVerified, role } = useAuthStore()
   // Con el aviso de sesion vencida abierto, el contenido de debajo queda inerte (sin foco, clics ni lectores de pantalla)
   const noticeBlocking = useSessionNoticeStore((s) => isNoticeBlocking(s.phase))
+  // Un dialogo modal abierto (p. ej. borrar un chat) tambien deja inerte el contenido de debajo
+  const modalOpen = useModalLockStore(selectModalOpen)
+  const shellBlocked = noticeBlocking || modalOpen
   const [currentApiKey, setCurrentApiKey] = useState(initialApiKey)
   const [shellStatus, setShellStatus] = useState<ShellStatus>('checking')
   const [showSetup, setShowSetup] = useState(false)
@@ -213,8 +217,8 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
         {/* Panel auth: login <> registro (siempre montado) */}
         <div
           className={['widget-slide-panel widget-auth-panel', isInApp ? 'is-app' : '', transitionEnabled ? 'animated' : ''].filter(Boolean).join(' ')}
-          inert={noticeBlocking}
-          aria-hidden={noticeBlocking ? true : undefined}
+          inert={shellBlocked}
+          aria-hidden={shellBlocked ? true : undefined}
         >
           {/* Sub-paneles login y registro se deslizan entre sí */}
           <div className="widget-auth-subpanels">
@@ -231,6 +235,7 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
                 apiUrl={apiUrl}
                 apiKey={currentApiKey}
                 onBack={() => setShowRegister(false)}
+                active={showRegister && !isInApp}
                 onClose={onClose}
               />
             </div>
@@ -240,8 +245,8 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
         {/* Panel app: home / views autenticadas (siempre montado) */}
         <div
           className={['widget-slide-panel widget-app-panel', isInApp ? 'is-app' : '', transitionEnabled ? 'animated' : ''].filter(Boolean).join(' ')}
-          inert={noticeBlocking}
-          aria-hidden={noticeBlocking ? true : undefined}
+          inert={shellBlocked}
+          aria-hidden={shellBlocked ? true : undefined}
         >
           {appContent}
         </div>

@@ -88,7 +88,6 @@ async def test_all_incoming_events_are_guarded(fake):
         (events.on_ban_state, {}),
         (events.on_typing_start, {"room_id": "general"}),
         (events.on_typing_stop, {"room_id": "general"}),
-        (events.on_direct_open, {"target_user_id": "u2"}),
         (events.on_message_delete, {"message_id": "m", "room_id": "r"}),
     ]
     for handler, data in calls:

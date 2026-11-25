@@ -18,7 +18,8 @@ import {
   type Assignee, type AssigneesStatus,
 } from '../assignees.ts'
 import {
-  CHAT_COMMANDS, filterCommands, getArgQuery, getCommandQuery, isBareCommand, tokenizeCommandInput,
+  CHAT_COMMANDS, filterCommands, getArgQuery, getCommandQuery, isBareCommand, isCompleteNoArgCommand,
+  participantSuggestion, tokenizeCommandInput,
   type ChatCommandDef, type CommandToken,
 } from '../chatCommands.ts'
 import type { TicketStatus } from '../ticketStatuses.ts'
@@ -43,6 +44,8 @@ export interface ComposerState {
   /** Comandos que esta persona puede ejecutar en esta sala (vacio: no hay comandos ni sugerencias). */
   commands: readonly ChatCommandDef[]
   assignees: AssigneeEnv | null
+  /** En un chat directo, el username de la otra persona (se sugiere como primer argumento de /ban y /unban). */
+  peer: string | null
   /** Hay una imagen adjunta: sin sugerencias ni colores de comandos. */
   hasFile: boolean
   /** El selector de emojis esta abierto: sin sugerencias. */
@@ -55,7 +58,7 @@ export type ComposerEvent =
   | { type: 'text_changed'; value: string }
   | { type: 'text_appended'; text: string }
   | { type: 'suggestion_selected'; value: string }
-  | { type: 'context_changed'; commands: readonly ChatCommandDef[]; roomId?: string | null; value?: string }
+  | { type: 'context_changed'; commands: readonly ChatCommandDef[]; roomId?: string | null; value?: string; peer?: string | null }
   | { type: 'assignees_changed'; assignees: AssigneeEnv | null }
   | { type: 'send_result'; accepted: boolean }
   | { type: 'attachment_changed'; hasFile: boolean }
@@ -73,7 +76,11 @@ interface ComposerContext {
 // Comandos disponibles
 // ---------------------------------------------------------------------------
 
-/** Comandos que `role` puede ejecutar en la sala `roomId` (admin y/o solo chat de Soporte). */
+/**
+ * Comandos que `role` puede ejecutar en la sala `roomId`. Matriz (rol x tipo de sala), ver CHAT_COMMANDS:
+ * admin: test*, ban, unban en todas; changestatus y assign solo en tickets; close y reopen solo en directos.
+ * agent: close y reopen solo en directos. client y sin rol: ninguno.
+ */
 export function getAvailableCommands(role: string | null, roomId?: string): ChatCommandDef[] {
   return CHAT_COMMANDS.filter((c) => isCommandAvailable(c, role, roomId))
 }
@@ -123,6 +130,8 @@ export function classifyComposerText(
   assignees: AssigneeEnv | null,
 ): ComposerMode {
   if (commands.length === 0) return 'idle'
+  // Un comando sin argumentos ("/close") escrito completo ya esta listo: Enter lo envia, no hace falta elegirlo.
+  if (isCompleteNoArgCommand(commands, value)) return 'ready'
   if (getCommandQuery(value) !== null) return 'command_name'
   const tokens = tokenizeCommandInput(value, commands)
   const command = commandOf(value, commands)
@@ -174,9 +183,10 @@ export function createComposerState(
   assignees: AssigneeEnv | null = null,
   roomId: string | null = null,
   draft = '',
+  peer: string | null = null,
 ): ComposerState {
   return {
-    mode: classifyComposerText(draft, commands, assignees), value: draft, roomId, commands, assignees,
+    mode: classifyComposerText(draft, commands, assignees), value: draft, roomId, commands, assignees, peer,
     hasFile: false, emojiOpen: false, dismissed: false,
   }
 }
@@ -193,7 +203,7 @@ function applyEvent(state: ComposerState, event: ComposerEvent): ComposerState {
       // El texto pasa a ser el borrador de la sala nueva (vacio si no hay): no se arrastra el de la anterior.
       return {
         ...state, commands: event.commands, roomId: event.roomId ?? state.roomId, value: event.value ?? '',
-        dismissed: false,
+        peer: event.peer === undefined ? state.peer : event.peer, dismissed: false,
       }
     case 'assignees_changed':
       return { ...state, assignees: event.assignees }
@@ -221,7 +231,7 @@ export function composerReduce(state: ComposerState, event: ComposerEvent): Comp
 // Vista derivada: que tooltip, que sugerencias, colores y envio
 // ---------------------------------------------------------------------------
 
-export type TooltipKind = 'none' | 'commands' | 'choices' | 'assignees'
+export type TooltipKind = 'none' | 'commands' | 'choices' | 'assignees' | 'participant'
 
 export interface ComposerView {
   mode: ComposerMode
@@ -231,6 +241,8 @@ export interface ComposerView {
   /** Comando con valores validos (/changestatus) y los que coinciden con lo escrito (tooltip `choices`). */
   choiceCommand: ChatCommandDef | null
   choiceMatches: TicketStatus[]
+  /** Sugerencia del otro participante tras /ban o /unban en un chat directo (tooltip `participant`), o null. */
+  participant: { command: ChatCommandDef; username: string } | null
   /** Texto tras "/assign " (tooltip `assignees`), o null. */
   assignQuery: string | null
   /** Asignables que coinciden con `assignQuery` (solo se navegan con `assignReady`). */
@@ -251,7 +263,10 @@ export function composerView(state: ComposerState): ComposerView {
   const argContext = enabled ? getArgQuery(value) : null
   const choiceCommand = argContext ? commands.find((c) => c.name === argContext.name && c.argChoices) ?? null : null
 
-  const commandMatches = commandQuery !== null ? filterCommands([...commands], commandQuery) : []
+  // Un comando sin argumentos ya completo ("/close") no abre la lista: Enter lo envia.
+  const noArgDone = commandQuery !== null && isCompleteNoArgCommand(commands, value)
+  const commandMatches = commandQuery !== null && !noArgDone ? filterCommands([...commands], commandQuery) : []
+  const participant = enabled && commandQuery === null ? participantSuggestion(commands, value, state.roomId, state.peer) : null
   let choiceMatches: TicketStatus[] = []
   if (commandQuery === null && argContext && choiceCommand?.argChoices) {
     const matches = choiceCommand.argChoices.filter((s) => s.startsWith(argContext.query))
@@ -259,7 +274,7 @@ export function composerView(state: ComposerState): ComposerView {
     const exact = matches.length === 1 && matches[0] === argContext.query
     choiceMatches = exact ? [] : matches
   }
-  const showSuggestions = (commandMatches.length > 0 || choiceMatches.length > 0) && !state.dismissed
+  const showSuggestions = (commandMatches.length > 0 || choiceMatches.length > 0 || participant !== null) && !state.dismissed
 
   // /assign: la lista pasa a ser la de admins y agentes (en lugar de las sugerencias de comandos). Si el nombre ya
   // esta completo no se vuelve a sugerir (Enter envia). Nunca impide escribir el comando a mano.
@@ -267,13 +282,15 @@ export function composerView(state: ComposerState): ComposerView {
   const assignReady = assignees?.status === 'ready'
   const showAssign = assignQuery !== null && !state.dismissed && !isExactPick(assignees, assignQuery)
 
-  const tooltip: TooltipKind = showAssign ? 'assignees' : showSuggestions ? (commandQuery !== null ? 'commands' : 'choices') : 'none'
+  const suggestionKind: TooltipKind = commandQuery !== null ? 'commands' : participant !== null ? 'participant' : 'choices'
+  const tooltip: TooltipKind = showAssign ? 'assignees' : showSuggestions ? suggestionKind : 'none'
   return {
     mode: state.mode,
     tooltip,
     commandMatches,
     choiceCommand,
     choiceMatches,
+    participant,
     assignQuery,
     assignMatches: assignQuery !== null && assignees ? filterAssignees(assignees.list, assignQuery) : [],
     assignReady,

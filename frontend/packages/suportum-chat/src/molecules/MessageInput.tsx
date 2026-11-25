@@ -24,6 +24,8 @@ interface MessageInputProps {
   commands?: ChatCommandDef[]
   /** Lista de asignables para /assign (solo admin en un chat de Soporte). Sin ella no hay lista de usuarios. */
   assignee?: AssigneeSource
+  /** Chat directo: username de la otra persona, se sugiere como primer argumento de /ban y /unban. */
+  peer?: string | null
 }
 
 export interface AssigneeSource {
@@ -44,7 +46,7 @@ const MAX_TEXTAREA_PX = 90
 
 const isMobile = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0
 
-export function MessageInput({ roomId, onSend, onSendImage, onTyping, disabled, commands = NO_COMMANDS, assignee }: MessageInputProps) {
+export function MessageInput({ roomId, onSend, onSendImage, onTyping, disabled, commands = NO_COMMANDS, assignee, peer = null }: MessageInputProps) {
   const { t } = useI18n()
   const focusedRef = useRef(false)
   const [pendingFile, setPendingFile] = useState<File | null>(null)
@@ -63,7 +65,7 @@ export function MessageInput({ roomId, onSend, onSendImage, onTyping, disabled, 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [assignee?.status, assignee?.list],
   )
-  const composer = useComposerMachine(roomId, commands, assignEnv)
+  const composer = useComposerMachine(roomId, commands, assignEnv, peer)
   const { value, view } = composer
   const showEmoji = composer.state.emojiOpen
 
@@ -122,8 +124,19 @@ export function MessageInput({ roomId, onSend, onSendImage, onTyping, disabled, 
       }))
       return { items, title: t('chat.statusesTitle') }
     }
+    if (view.tooltip === 'participant' && view.participant) {
+      const { command, username } = view.participant
+      // /ban sigue con los dias y el motivo (queda el espacio); /unban ya esta completo.
+      const items: SuggestionItem[] = [{
+        key: username,
+        name: username,
+        description: t('chat.participantDesc'),
+        value: command.args.length > 1 ? `/${command.name} ${username} ` : `/${command.name} ${username}`,
+      }]
+      return { items, title: t('chat.participantTitle') }
+    }
     return { items: [] as SuggestionItem[], title: '' }
-  }, [view.tooltip, view.commandMatches, view.choiceCommand, view.choiceMatches, t])
+  }, [view.tooltip, view.commandMatches, view.choiceCommand, view.choiceMatches, view.participant, t])
 
   // /assign: al escribir el usuario la lista pasa a ser la de admins y agentes (en lugar de las sugerencias de comandos).
   const showAssign = view.tooltip === 'assignees'
@@ -313,7 +326,7 @@ export function MessageInput({ roomId, onSend, onSendImage, onTyping, disabled, 
         />
       )}
 
-      {(view.tooltip === 'commands' || view.tooltip === 'choices') && (
+      {(view.tooltip === 'commands' || view.tooltip === 'choices' || view.tooltip === 'participant') && (
         <CommandSuggestions
           items={visibleSuggestions}
           title={suggestionsTitle}

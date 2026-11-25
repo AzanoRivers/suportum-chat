@@ -1,5 +1,7 @@
 from fastapi.responses import JSONResponse
 
+from app.core.machines.direct_machine import APPS_BY_ROLE
+
 _GUIDE_AI = {
     "meta": {
         "name": "Suportum API",
@@ -109,6 +111,8 @@ _GUIDE_AI = {
                     "email": "string",
                     "username": "string",
                     "password": "string",
+                    "captcha_id": "string (from GET /api/v1/auth/captcha)",
+                    "captcha_answer": "string (digits only, max 3)",
                 },
                 "response": {
                     "access_token": "string",
@@ -116,7 +120,25 @@ _GUIDE_AI = {
                     "user_id": "string",
                     "project_id": "string",
                 },
+                "errors": {
+                    "RATE_LIMITED": "429 for any block (per-IP and global limits, circuit breaker, captcha abuse). Same body for every cause, coarse Retry-After 30 to 300 s",
+                    "CAPTCHA_INVALID": "400 for any captcha failure. error.captcha is a new challenge to draw (old id is dead)",
+                },
                 "side_effects": ["Sets refresh_token HttpOnly cookie"],
+            },
+            {
+                "method": "GET",
+                "path": "/api/v1/auth/captcha",
+                "auth": "public",
+                "description": "Drawing challenge for the sign-up sum. Paint strokes and noise as polylines on a canvas. Single use, expires_in seconds. The text is never sent. Anti simple-bot brake only.",
+                "response": {
+                    "captcha_id": "string",
+                    "width": 220,
+                    "height": 80,
+                    "strokes": "[[[x, y], ...], ...]",
+                    "noise": "[[[x, y], ...], ...]",
+                    "expires_in": "int seconds",
+                },
             },
             {
                 "method": "POST",
@@ -176,11 +198,105 @@ _GUIDE_AI = {
                 },
                 "room_id_formats": [
                     "general",
-                    "direct:{uid_a}:{uid_b}",
+                    "direct:{uid_a}:{uid_b}  (uid_a < uid_b; only its two participants can read it, hidden by the reader: 403 DIRECT_HIDDEN)",
                     "ticket:{ticket_id}",
                 ],
             }
         ],
+
+        "direct_chats": [
+            {
+                "method": "GET",
+                "path": "/api/v1/direct-chats",
+                "auth": "Bearer",
+                "description": (
+                    "The caller's direct chats (inbox) without the ones they deleted, most recent first, in one response "
+                    "(no pagination: filter and paginate on the client)."
+                ),
+                "response": {"chats": "DirectChat[]"},
+                "DirectChat": {
+                    "id": "string",
+                    "room_id": "direct:{min}:{max}",
+                    "status": "open | closed (closed is read only)",
+                    "opened_by": "user id",
+                    "created_at": "ISO timestamp",
+                    "closed_by": "user id | null",
+                    "closed_at": "ISO timestamp | null",
+                    "last_message_at": "ISO timestamp | null",
+                    "last_message_sender_id": "string | null (sim:user / sim:admin for /test messages)",
+                    "last_message_preview": "string | null (text cut to 80 chars; null when the last message is only an image)",
+                    "last_message_type": "text | image | text+image | null",
+                    "unread_count": "integer (the caller's)",
+                    "other": {"id": "string", "username": "string", "role": "string", "is_active": "boolean", "banned": "boolean"},
+                },
+            },
+            {
+                "method": "POST",
+                "path": "/api/v1/direct-chats",
+                "auth": "Bearer (agent | admin; clients never start chats)",
+                "description": "Open or get the single chat of the pair. Idempotent: 201 when created, 200 when it existed (closed ones too).",
+                "body": {"target_user_id": "string"},
+                "response": {"chat": "DirectChat"},
+                "errors": [
+                    "FORBIDDEN", "USER_NOT_FOUND", "CANNOT_CHAT_SELF", "TARGET_INACTIVE", "TARGET_BANNED",
+                    "VALIDATION_ERROR", "RATE_LIMITED",
+                ],
+            },
+            {
+                "method": "GET",
+                "path": "/api/v1/direct-chats/search-users",
+                "auth": "Bearer (agent | admin)",
+                "description": (
+                    "Active users of the project whose username contains q (case and accent insensitive; % and _ are literal), "
+                    "without the caller, alphabetical, max 10. Banned users are returned marked."
+                ),
+                "query_params": {"q": "string, 1 to 40 characters (VALIDATION_ERROR otherwise)"},
+                "response": {"users": "[{ id, username, role, banned }]"},
+            },
+            {
+                "method": "POST",
+                "path": "/api/v1/direct-chats/{id}/close",
+                "auth": "Bearer (agent | admin who takes part in the chat)",
+                "description": "Close the chat (read only) and leave a system mark. Same as /close.",
+                "response": {"chat": "DirectChat"},
+                "errors": ["FORBIDDEN", "NOT_FOUND (not a participant)", "DIRECT_CLOSED"],
+            },
+            {
+                "method": "POST",
+                "path": "/api/v1/direct-chats/{id}/reopen",
+                "auth": "Bearer (agent | admin who takes part in the chat)",
+                "description": "Reopen a closed chat. Same as /reopen.",
+                "response": {"chat": "DirectChat"},
+                "errors": ["FORBIDDEN", "NOT_FOUND (not a participant)", "DIRECT_NOT_CLOSED"],
+            },
+            {
+                "method": "DELETE",
+                "path": "/api/v1/direct-chats/{id}",
+                "auth": "Bearer (a participant)",
+                "description": (
+                    "Delete for me: hides the chat only for the caller and resets their unread count. Idempotent. The same chat "
+                    "reappears when the other person writes or staff opens it again. A client with it hidden cannot send."
+                ),
+                "response_code": 204,
+            },
+            {
+                "method": "POST",
+                "path": "/api/v1/direct-chats/{id}/read",
+                "auth": "Bearer (a participant)",
+                "description": "Mark as read (unread_count 0). room:join on a direct chat does it too.",
+                "response": {"chat": "DirectChat"},
+                "errors": ["NOT_FOUND (not a participant)", "DIRECT_HIDDEN"],
+            },
+        ],
+
+        "direct_chats_notes": (
+            "Visibility: only the two participants (no admin exception). A non participant gets 404 NOT_FOUND from /direct-chats, "
+            "FORBIDDEN_ROOM from sockets, GET /messages and POST /upload. Sending (socket and upload) is rejected with "
+            "DIRECT_CLOSED, DIRECT_HIDDEN, USER_INACTIVE, TARGET_INACTIVE or USER_BANNED (HTTP 403 in POST /upload). "
+            "Closed chats are purged after MESSAGE_RETENTION_DAYS (messages, attachments and the chat); open ones never are."
+        ),
+        "apps_by_role": {role: list(apps) for role, apps in APPS_BY_ROLE.items()},
+        "apps_by_role_note": "Apps the launcher shows each role. 'users' is admin only. Single source: app/core/machines/direct_machine.py.",
 
         "tickets": [
             {
@@ -349,7 +465,7 @@ _GUIDE_AI = {
             {
                 "event": "room:join",
                 "payload": {"room_id": "string"},
-                "description": "Join a chat room and receive its message history (message:history event).",
+                "description": "Join a chat room and receive its message history (message:history event). Joining a direct chat marks it as read and emits direct:updated to the user.",
             },
             {
                 "event": "room:leave",
@@ -378,15 +494,10 @@ _GUIDE_AI = {
                 "payload": {"room_id": "string"},
             },
             {
-                "event": "direct:open",
-                "payload": {"target_user_id": "string"},
-                "roles": ["agent", "admin"],
-                "description": "Open a direct messaging channel with a specific user.",
-            },
-            {
                 "event": "message:delete",
                 "payload": {"message_id": "string", "room_id": "string"},
                 "roles": ["admin"],
+                "description": "In a direct chat the admin must be a participant.",
             },
         ],
         "server_to_client": [
@@ -427,9 +538,27 @@ _GUIDE_AI = {
                 "payload": {"room_id": "string", "username": "string", "active": "boolean"},
             },
             {
-                "event": "room:opened",
-                "payload": {"room_id": "string", "participants": "User[]"},
-                "trigger": "When an agent opens a direct room",
+                "event": "direct:updated",
+                "payload": {"chat": "DirectChat (as THAT user sees it)"},
+                "trigger": (
+                    "Sent to user:<id> of each participant (not to someone who deleted the chat): new message, close, reopen, "
+                    "reappearance after delete, read from another tab."
+                ),
+            },
+            {
+                "event": "direct:removed",
+                "payload": {"id": "string", "room_id": "string"},
+                "trigger": "Sent to user:<id> of whoever deleted the chat for themselves (their other tabs remove it).",
+            },
+            {
+                "event": "command:result",
+                "payload": {"command": "string", "ok": "boolean", "code": "string (when ok is false)"},
+                "trigger": (
+                    "Reply to action commands, only to the sender. /close and /reopen (admin and agent, direct chats only) "
+                    "answer { command, ok: true }; rejections use codes such as NOT_A_DIRECT_CHAT, INVALID_ARGS, DIRECT_CLOSED, "
+                    "DIRECT_NOT_CLOSED. /ban and /unban inside a direct chat only accept the other participant "
+                    "(TARGET_NOT_PARTICIPANT)."
+                ),
             },
             {
                 "event": "error",
@@ -448,7 +577,17 @@ _GUIDE_AI = {
         "AUTH_SESSION_REVOKED":       {"http": 401, "trigger": "Token issued before SESSIONS_VALID_AFTER (all sessions revoked)"},
         "AUTH_INVALID_CREDENTIALS":   {"http": 401, "trigger": "Wrong email, password, or api_key"},
         "FORBIDDEN":                  {"http": 403, "trigger": "User lacks required role"},
-        "FORBIDDEN_ROOM":             {"http": 403, "trigger": "User not allowed in that room"},
+        "FORBIDDEN_ROOM":             {"http": 403, "trigger": "User not allowed in that room (a direct chat is only for its two participants)"},
+        "DIRECT_CLOSED":              {"http": 409, "trigger": "The direct chat is closed (read only). HTTP 403 in POST /upload"},
+        "DIRECT_NOT_CLOSED":          {"http": 409, "trigger": "Reopen a direct chat that is not closed"},
+        "DIRECT_HIDDEN":              {"http": 409, "trigger": "The caller deleted this direct chat for themselves (HTTP 403 in room:join, GET /messages and POST /upload)"},
+        "TARGET_INACTIVE":            {"http": 409, "trigger": "The other person's account is deactivated"},
+        "TARGET_BANNED":              {"http": 409, "trigger": "POST /direct-chats: the person has an active ban"},
+        "USER_INACTIVE":              {"http": 403, "trigger": "In a direct chat: the sender's own account is deactivated"},
+        "USER_BANNED":                {"http": 403, "trigger": "The user was banned by an admin and cannot send"},
+        "CANNOT_CHAT_SELF":           {"http": 400, "trigger": "A chat cannot be opened with yourself"},
+        "NOT_A_DIRECT_CHAT":          {"http": None, "trigger": "Command result: /close and /reopen only work in a direct chat"},
+        "TARGET_NOT_PARTICIPANT":     {"http": None, "trigger": "Command result: in a direct chat /ban and /unban only accept the other participant"},
         "NOT_FOUND":                  {"http": 404, "trigger": "Resource not found"},
         "PROJECT_NOT_FOUND":          {"http": 404, "trigger": "Unknown api_key or inactive project"},
         "USER_NOT_FOUND":             {"http": 404, "trigger": "User ID not found in this project"},
@@ -462,7 +601,8 @@ _GUIDE_AI = {
         "INVALID_TRANSITION":         {"http": 422, "trigger": "State machine transition not allowed"},
         "MESSAGE_TOO_LONG":           {"http": 422, "trigger": "Message exceeds 4000 characters"},
         "INVALID_ROOM_ID":            {"http": 422, "trigger": "Room ID format invalid"},
-        "RATE_LIMITED":               {"http": 429, "trigger": "Too many requests"},
+        "RATE_LIMITED":               {"http": 429, "trigger": "Too many requests, or any sign-up block (limits, circuit breaker, captcha abuse). Coarse Retry-After"},
+        "CAPTCHA_INVALID":            {"http": 400, "trigger": "Sign-up captcha missing, expired, reused or wrong. Body carries a new captcha challenge"},
         "INTERNAL_ERROR":             {"http": 500, "trigger": "Unhandled server error"},
         "SERVICE_UNAVAILABLE":        {"http": 503, "trigger": "Database or storage temporarily unreachable"},
     },

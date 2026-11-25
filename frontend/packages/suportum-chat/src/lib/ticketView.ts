@@ -2,6 +2,8 @@
 // Solo importa tipos del store y la maquina pura (nada del cliente HTTP), asi las pruebas de node la cargan sola.
 import type { Ticket, TicketStatus } from '../store/ticketStore'
 import { activeStatuses } from './machines/ticketMachine.ts'
+import { buildSearchText, filterBySearchIndex } from './searchText.ts'
+import { shortTicketId } from './ticketId.ts'
 
 /** Campo por el que se ordena: ultima actividad (last_message_at) o fecha de creacion (created_at). */
 export type TicketSortField = 'activity' | 'created'
@@ -57,4 +59,19 @@ export function appliedFilterCount(active: readonly TicketStatus[], allStatuses:
   const selected = new Set(active.filter((s) => allStatuses.includes(s)))
   if (selected.size === 0 || selected.size >= new Set(allStatuses).size) return 0
   return selected.size
+}
+
+/** Texto buscable de un ticket: titulo, cliente, agente asignado e id corto (el que se ve en el detalle). */
+export function ticketSearchText(ticket: Pick<Ticket, 'id' | 'title' | 'client_name' | 'agent_name'>): string {
+  return buildSearchText([ticket.title, ticket.client_name, ticket.agent_name, shortTicketId(ticket.id)])
+}
+
+/** Indice paralelo a la lista: un texto buscable por ticket. Se recalcula solo cuando cambia la lista. */
+export function buildTicketSearchIndex(tickets: readonly Pick<Ticket, 'id' | 'title' | 'client_name' | 'agent_name'>[]): string[] {
+  return tickets.map(ticketSearchText)
+}
+
+/** Busqueda por todas las palabras (AND) sobre un indice ya calculado. Cadena vacia = sin filtro. */
+export function searchTickets<T>(tickets: readonly T[], index: readonly string[], query: unknown): readonly T[] {
+  return filterBySearchIndex(tickets, index, query)
 }

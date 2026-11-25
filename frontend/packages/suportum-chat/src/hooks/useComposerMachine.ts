@@ -11,21 +11,26 @@ import {
 // guarda su estado (useReducer). El texto se conserva por sala en draftStore (memoria): al cambiar de sala o de rol
 // la maquina recibe el borrador de esa sala y recalcula su modo desde ese texto; enviar (o cerrar sesion) lo descarta.
 // Si cambia la lista de asignables se le avisa. Toda la logica vive en la maquina.
-export function useComposerMachine(roomId: string, commands: readonly ChatCommandDef[], assignees: AssigneeEnv | null) {
+export function useComposerMachine(
+  roomId: string,
+  commands: readonly ChatCommandDef[],
+  assignees: AssigneeEnv | null,
+  peer: string | null = null,
+) {
   const [state, dispatch] = useReducer(
     composerReduce,
     undefined,
-    () => createComposerState(commands, assignees, roomId, getDraft(useDraftStore.getState().drafts, roomId)),
+    () => createComposerState(commands, assignees, roomId, getDraft(useDraftStore.getState().drafts, roomId), peer),
   )
 
   // Antes de pintar, para que nunca se vea un cuadro con la sala o la lista anteriores.
   useLayoutEffect(() => {
-    if (state.commands !== commands || state.roomId !== roomId) {
+    if (state.commands !== commands || state.roomId !== roomId || state.peer !== peer) {
       dispatch({
-        type: 'context_changed', commands, roomId, value: getDraft(useDraftStore.getState().drafts, roomId),
+        type: 'context_changed', commands, roomId, peer, value: getDraft(useDraftStore.getState().drafts, roomId),
       })
     }
-  }, [commands, roomId, state.commands, state.roomId])
+  }, [commands, roomId, peer, state.commands, state.roomId, state.peer])
 
   // Cada cambio del texto se guarda como borrador de su sala (vacio lo descarta). Mientras la maquina aun tiene la
   // sala anterior no se escribe: el texto de la sala vieja nunca se copia a la nueva.

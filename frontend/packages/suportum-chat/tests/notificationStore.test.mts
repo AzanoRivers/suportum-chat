@@ -1,4 +1,4 @@
-// Reglas de a donde va el punto de aviso segun la sala (icono de General, Usuarios o Soporte).
+// Reglas de a donde va el punto de aviso segun la sala (icono de General o Soporte). Los directos los lleva el Buzon.
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { useNotificationStore } from '../src/store/notificationStore.ts'
@@ -8,35 +8,44 @@ beforeEach(() => store().reset())
 
 test('general marca solo el icono de General', () => {
   store().addUnread('general')
-  assert.deepEqual([store().generalIconDot, store().usersIconDot, store().supportIconDot], [true, false, false])
+  assert.deepEqual([store().generalIconDot, store().supportIconDot], [true, false])
 })
 
-test('un chat directo marca el icono de Usuarios, desde donde se abre, y no el de Soporte', () => {
+test('un chat directo ya no alimenta los avisos en memoria: su no leido vive en el Buzon', () => {
   store().addUnread('direct:a:b')
-  assert.deepEqual([store().usersIconDot, store().supportIconDot], [true, false])
+  assert.deepEqual([store().generalIconDot, store().supportIconDot], [false, false])
+  assert.equal(store().unreadRooms['direct:a:b'], undefined)
+  assert.deepEqual(Object.keys(store()).filter((k) => k.toLowerCase().includes('users')), [])
 })
 
 test('un ticket marca el icono de Soporte', () => {
   store().addUnread('ticket:t1')
-  assert.deepEqual([store().supportIconDot, store().usersIconDot], [true, false])
+  assert.equal(store().supportIconDot, true)
 })
 
-test('con Usuarios abierto el icono no se repite y abrirlo quita el punto', () => {
-  store().setUsersOpen(true)
-  store().addUnread('direct:a:b')
-  assert.equal(store().usersIconDot, false)
-  assert.equal(store().unreadRooms['direct:a:b'], true)
-  store().setUsersOpen(false)
-  store().addUnread('direct:a:c')
-  assert.equal(store().usersIconDot, true)
-  store().setUsersOpen(true)
-  assert.equal(store().usersIconDot, false)
+test('con Soporte abierto el icono no se repite y abrirlo quita el punto', () => {
+  store().setSupportOpen(true)
+  store().addUnread('ticket:t1')
+  assert.equal(store().supportIconDot, false)
+  assert.equal(store().unreadRooms['ticket:t1'], true)
+  store().setSupportOpen(false)
+  store().addUnread('ticket:t2')
+  assert.equal(store().supportIconDot, true)
+  store().setSupportOpen(true)
+  assert.equal(store().supportIconDot, false)
 })
 
 test('leer la sala quita su aviso', () => {
-  store().addUnread('direct:a:b')
-  store().markRead('direct:a:b')
+  store().addUnread('ticket:t1')
+  store().markRead('ticket:t1')
+  assert.equal(store().unreadRooms['ticket:t1'], undefined)
+})
+
+test('notifyIncoming con un directo: cuenta (suena y marca la barra) sin guardarlo, salvo que se este viendo', () => {
+  assert.equal(store().notifyIncoming('direct:a:b'), true)
   assert.equal(store().unreadRooms['direct:a:b'], undefined)
+  store().setActiveRoom('direct:a:b')
+  assert.equal(store().notifyIncoming('direct:a:b'), false)
 })
 
 // --- aviso de General con el widget oculto ---

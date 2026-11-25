@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useMemo } from 'react'
 import { MessageCircle, Headset, Tag, Package, Users, Settings } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { SlideStack } from '../organisms/SlideStack'
@@ -16,8 +16,11 @@ import { OrderDetail } from '../organisms/OrderDetail'
 import { AdminUsers } from '../organisms/AdminUsers'
 import { UserDetail } from '../organisms/UserDetail'
 import { AdminSettings } from '../organisms/AdminSettings'
+import { ADMIN_APP_IDS } from '../lib/launcherApps'
+import { canSeeApp, orderAppsForRole } from '../lib/machines/directMachine'
 import { SupportApp } from './SupportApp'
 import { OsShell } from './OsShell'
+import { INBOX_APP } from './InboxApp'
 import type { AppDef, AppRenderProps } from '../organisms/AppLauncher'
 
 interface AdminViewProps {
@@ -94,7 +97,15 @@ function OrderAdminApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderPro
   )
 }
 
-function UsersAdminApp({ apiUrl, apiKey, onNavigateTo, setBackHandler }: AppRenderProps) {
+// Usuarios es solo del admin: ademas de que el launcher no lo ofrece a otros roles, la app se defiende al renderizar
+// (defensa en profundidad con la maquina de acceso por rol) y no monta nada si el rol no lo ve.
+function UsersAdminApp(props: AppRenderProps) {
+  const role = useAuthStore((s) => s.role)
+  if (!canSeeApp(role, 'users')) return null
+  return <UsersAdminContent {...props} />
+}
+
+function UsersAdminContent({ apiUrl, apiKey, onNavigateTo, setBackHandler }: AppRenderProps) {
   const { selectedUser, selectUser } = useUserStore()
   const backToList = useCallback(() => selectUser(null), [selectUser])
   useBackHandler(setBackHandler, selectedUser ? backToList : null)
@@ -108,9 +119,9 @@ function UsersAdminApp({ apiUrl, apiKey, onNavigateTo, setBackHandler }: AppRend
           user={selectedUser}
           apiUrl={apiUrl}
           onDone={backToList}
-          onStartDirectChat={(roomId, roomName) => {
+          onOpenChat={(chatId) => {
             selectUser(null)
-            onNavigateTo?.('support', { directRoom: { id: roomId, name: roomName } })
+            onNavigateTo?.('inbox', { chatId })
           }}
         />
       ) : null}
@@ -118,55 +129,61 @@ function UsersAdminApp({ apiUrl, apiKey, onNavigateTo, setBackHandler }: AppRend
   )
 }
 
-const ADMIN_APPS: AppDef[] = [
-  {
+const ADMIN_DEFS: Record<(typeof ADMIN_APP_IDS)[number], AppDef> = {
+  chat: {
     id: 'chat',
     icon: MessageCircle,
     labelKey: 'chat.general',
     color: '#4FC3FF',
     render: (p) => <GeneralChatApp {...p} />,
   },
-  {
+  support: {
     id: 'support',
     icon: Headset,
     labelKey: 'support.title',
     color: '#FF69B4',
     render: (p) => <SupportApp {...p} />,
   },
-  {
+  tickets: {
     id: 'tickets',
     icon: Tag,
     labelKey: 'tickets.title',
     color: '#FFC857',
     render: (p) => <TicketAdminApp {...p} />,
   },
-  {
+  orders: {
     id: 'orders',
     icon: Package,
     labelKey: 'orders.title',
     color: '#00F5B0',
     render: (p) => <OrderAdminApp {...p} />,
   },
-  {
+  users: {
     id: 'users',
     icon: Users,
     labelKey: 'users.title',
     color: '#38BDF8',
     render: (p) => <UsersAdminApp {...p} />,
   },
-  {
+  inbox: INBOX_APP,
+  settings: {
     id: 'settings',
     icon: Settings,
     labelKey: 'settings.tab',
     color: '#94A3B8',
     render: ({ apiUrl }) => <AdminSettings apiUrl={apiUrl} />,
   },
-]
+}
+
+// Orden y filtro final contra la politica del contrato (appsForRole): el launcher no ofrece lo que el rol no ve.
+const ADMIN_APPS: AppDef[] = ADMIN_APP_IDS.map((id) => ADMIN_DEFS[id])
 
 export function AdminView({ apiUrl, apiKey, onClose }: AdminViewProps) {
+  const role = useAuthStore((s) => s.role)
+  const apps = useMemo(() => orderAppsForRole(role, ADMIN_APPS), [role])
   return (
     <OsShell
-      apps={ADMIN_APPS}
+      apps={apps}
       apiUrl={apiUrl}
       apiKey={apiKey}
       onClose={onClose}

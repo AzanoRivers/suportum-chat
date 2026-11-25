@@ -4,8 +4,13 @@ import type { LucideIcon } from 'lucide-react'
 import { useI18n, type Locale } from '../i18n'
 import { useWidgetStore } from '../store/widgetStore'
 import { useNotificationStore } from '../store/notificationStore'
+import { selectInboxDot, useInboxStore } from '../store/inboxStore'
 import { NotifyDot } from '../atoms/NotifyDot'
+import { TooltipBubble } from '../molecules/TooltipBubble'
+import { useHoverTooltip } from '../hooks/useHoverTooltip'
+import { tipKeysForRole, type TooltipContent } from '../lib/tooltip'
 import { clearLauncherEntrance, peekLauncherEntrance } from '../lib/authAnimation'
+import { LANG_SPARKS_COUNT, langSparksCleanupMs, shouldFireLangSparks } from '../lib/langSparks'
 import { SOFT_STEP_MS, entranceCleanupMs, entranceStepMs, glitchDir, iconDelayMs, ENTRANCE_START_MS } from '../lib/launcherEntrance'
 
 export interface AppRenderProps {
@@ -50,9 +55,11 @@ interface IconBtnProps {
   /** Punto de aviso de hay algo nuevo sobre el icono. */
   badge?: boolean
   badgeLabel?: string
+  /** Handlers y aria-describedby del tooltip de hover (hooks/useHoverTooltip). */
+  tip: ReturnType<ReturnType<typeof useHoverTooltip>['bind']>
 }
 
-function IconBtn({ icon: Icon, label, color, index, count, entrance, onClick, danger, badge, badgeLabel }: IconBtnProps) {
+function IconBtn({ icon: Icon, label, color, index, count, entrance, onClick, danger, badge, badgeLabel, tip }: IconBtnProps) {
   // El escalonado va por CSS: JS solo publica variables (retraso, direccion del salto y color de la app)
   const delay = entrance === 'glitch' ? iconDelayMs(index, count) : entrance === 'soft' ? index * SOFT_STEP_MS : 0
   const entranceClass = entrance === 'glitch' ? 'app-icon-btn--glitch' : entrance === 'soft' ? 'app-icon-appear' : ''
@@ -60,6 +67,7 @@ function IconBtn({ icon: Icon, label, color, index, count, entrance, onClick, da
     <button
       type="button"
       onClick={onClick}
+      {...tip}
       className={['app-icon-btn', entranceClass, danger ? 'app-icon-btn--danger' : ''].filter(Boolean).join(' ')}
       style={{ '--app-color': color, '--icon-delay': `${delay}ms`, '--glitch-dir': glitchDir(index) } as React.CSSProperties}
     >
@@ -85,11 +93,23 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
   const { isExpanded } = useWidgetStore()
   const supportIconDot = useNotificationStore((s) => s.supportIconDot)
   const generalIconDot = useNotificationStore((s) => s.generalIconDot)
-  const usersIconDot = useNotificationStore((s) => s.usersIconDot)
+  // Punto del Buzon: derivado de los no leidos que guarda el servidor (se apaga cuando todos estan en 0).
+  const inboxIconDot = useInboxStore(selectInboxDot)
   const count = apps.length + 1
   // Glitch solo si hubo login o registro reciente (lectura pura, segura en StrictMode). Si no, aparicion suave.
   const [entrance, setEntrance] = useState<EntranceMode>(() => (peekLauncherEntrance() ? 'glitch' : 'soft'))
   const wasExpandedRef = useRef(isExpanded)
+  const rootRef = useRef<HTMLDivElement>(null)
+  // Sin tooltip mientras los iconos animan su entrada
+  const tooltip = useHoverTooltip({ containerRef: rootRef, disabled: entrance !== null })
+  // Una app sin clave launcher.tips.<id> no muestra tooltip (t devuelve la propia clave si falta)
+  const tipFor = (id: string, title: string, color: string): TooltipContent | null => {
+    for (const key of tipKeysForRole(id, role)) {
+      const text = t(key as Parameters<typeof t>[0])
+      if (text && text !== key) return { title, text, color }
+    }
+    return null
+  }
 
   // La senal se limpia al montar: volver al home desde otra vista o remontar no repite el glitch
   useEffect(() => { clearLauncherEntrance() }, [])
@@ -109,6 +129,20 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
     return () => clearTimeout(id)
   }, [isExpanded])
 
+  // Chispas al cambiar idioma: 0 = apagado. Cada disparo incrementa el contador y su paridad alterna el nombre de la
+  // animacion (a/b), asi se reinicia sin remontar los botones. Un unico temporizador, limpiado al re-disparar y al desmontar.
+  const [sparkTick, setSparkTick] = useState(0)
+  const sparkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => { if (sparkTimerRef.current) clearTimeout(sparkTimerRef.current) }, [])
+  const pickLocale = (id: Locale) => {
+    if (!shouldFireLangSparks(locale, id)) return
+    setLocale(id)
+    if (sparkTimerRef.current) clearTimeout(sparkTimerRef.current)
+    setSparkTick((n) => n + 1)
+    sparkTimerRef.current = setTimeout(() => { sparkTimerRef.current = null; setSparkTick(0) }, langSparksCleanupMs())
+  }
+  const sparkClass = sparkTick > 0 ? ['app-lang--sparks', sparkTick % 2 === 0 ? 'app-lang--b' : 'app-lang--a'] : []
+
   const liteDelay = entrance === 'glitch' ? ENTRANCE_START_MS + (count - 1) * entranceStepMs(count) : 0
 
   const roleLabel = role === 'client' ? t('users.roles.client')
@@ -117,7 +151,7 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
     : ''
 
   return (
-    <div className="app-launcher widget-bg">
+    <div ref={rootRef} className="app-launcher widget-bg">
       {/* Decorativo: piso synthwave en perspectiva, solo CSS */}
       <div className="app-launcher-grid" aria-hidden="true" />
 
@@ -153,8 +187,9 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
             count={count}
             entrance={entrance}
             onClick={() => onOpen(app.id)}
-            badge={(app.id === 'support' && supportIconDot) || (app.id === 'chat' && generalIconDot) || (app.id === 'users' && usersIconDot)}
+            badge={(app.id === 'support' && supportIconDot) || (app.id === 'chat' && generalIconDot) || (app.id === 'inbox' && inboxIconDot)}
             badgeLabel={t('widget.newMessages')}
+            tip={tooltip.bind(app.id, tipFor(app.id, t(app.labelKey as Parameters<typeof t>[0]), app.color))}
           />
         ))}
 
@@ -168,12 +203,13 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
             entrance={entrance}
           onClick={onDisconnect}
           danger
+          tip={tooltip.bind('signOut', tipFor('signOut', t('auth.signOut'), '#FF5A7A'))}
         />
       </div>
 
       {/* Language selector footer */}
       <div
-        className={['app-footer', entrance === 'glitch' ? 'app-glitch-lite' : ''].filter(Boolean).join(' ')}
+        className={['app-footer', entrance === 'glitch' ? 'app-glitch-lite' : '', ...sparkClass].filter(Boolean).join(' ')}
         style={{ '--icon-delay': `${liteDelay}ms`, '--glitch-dir': -1 } as React.CSSProperties}
       >
         <Globe size={13} className="app-footer-icon" />
@@ -183,14 +219,19 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
             <button
               key={id}
               type="button"
-              onClick={() => setLocale(id)}
+              onClick={() => pickLocale(id)}
               className={['app-lang-btn', locale === id ? 'app-lang-btn--active' : ''].filter(Boolean).join(' ')}
             >
               {label}
+              <span className="app-lang-sparks" aria-hidden="true">
+                {Array.from({ length: LANG_SPARKS_COUNT }, (_, i) => <span key={i} className="app-lang-spark" />)}
+              </span>
             </button>
           ))}
         </div>
       </div>
+
+      {tooltip.tip && <TooltipBubble tip={tooltip.tip} />}
     </div>
   )
 }

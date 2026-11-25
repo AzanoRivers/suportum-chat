@@ -1,9 +1,11 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import { ArrowDown, ArrowUp, ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { Collapse } from '../atoms/Collapse'
 import { StatusPill } from '../atoms/StatusPill'
 import { SegmentedControl } from '../molecules/SegmentedControl'
+import { PageSizeMenu } from '../molecules/PageSizeMenu'
+import { SearchMenu } from '../molecules/SearchMenu'
 import { appliedFilterCount, type SortDirection, type TicketSortField } from '../lib/ticketView'
 import { ALL_TICKET_STATUSES, type TicketStatus } from '../store/ticketStore'
 import { useTicketViewStore } from '../store/ticketViewStore'
@@ -29,6 +31,12 @@ export function TicketFilters({ shown, total }: TicketFiltersProps) {
   const setStatuses = useTicketViewStore((s) => s.setStatuses)
   const setSortField = useTicketViewStore((s) => s.setSortField)
   const setSortDirection = useTicketViewStore((s) => s.setSortDirection)
+  const search = useTicketViewStore((s) => s.search)
+  const setSearch = useTicketViewStore((s) => s.setSearch)
+  const pageSize = useTicketViewStore((s) => s.pageSize)
+  const setPageSize = useTicketViewStore((s) => s.setPageSize)
+  // Solo un popover abierto a la vez en la barra: abrir uno cierra el otro.
+  const [popover, setPopover] = useState<'search' | 'size' | null>(null)
 
   const applied = appliedFilterCount(activeStatuses, ALL_TICKET_STATUSES)
   const appliedLabel = t(applied === 1 ? 'tickets.filters.activeOne' : 'tickets.filters.active').replace('{n}', String(applied))
@@ -73,9 +81,20 @@ export function TicketFilters({ shown, total }: TicketFiltersProps) {
           </span>
           <SortArrow size={14} aria-hidden="true" />
         </span>
-        <span className="tickets-bar__count" aria-live="polite">
-          {t('tickets.count').replace('{n}', String(shown)).replace('{total}', String(total))}
-        </span>
+        <SearchMenu
+          value={search}
+          onApply={setSearch}
+          open={popover === 'search'}
+          onOpenChange={(o) => setPopover(o ? 'search' : null)}
+          placeholder={t('search.tickets')}
+        />
+        <PageSizeMenu
+          countText={t('tickets.count').replace('{n}', String(shown)).replace('{total}', String(total))}
+          pageSize={pageSize}
+          onPageSize={setPageSize}
+          open={popover === 'size'}
+          onOpenChange={(o) => setPopover(o ? 'size' : null)}
+        />
       </div>
 
       <div id={panelId}>

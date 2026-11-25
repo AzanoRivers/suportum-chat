@@ -1,0 +1,241 @@
+{
+  "name": "direct",
+  "initial": "new",
+  "states": [
+    {
+      "name": "new",
+      "final": false
+    },
+    {
+      "name": "open",
+      "final": false
+    },
+    {
+      "name": "closed",
+      "final": false
+    }
+  ],
+  "events": [
+    "open",
+    "send",
+    "close",
+    "reopen",
+    "delete",
+    "read"
+  ],
+  "transitions": [
+    {
+      "source": "new",
+      "event": "open",
+      "target": "open",
+      "guards": [
+        "is_staff",
+        "target_exists",
+        "same_project",
+        "not_self",
+        "target_active",
+        "target_not_banned"
+      ],
+      "label": "start a direct chat"
+    },
+    {
+      "source": [
+        "closed",
+        "open"
+      ],
+      "event": "open",
+      "target": "STAY",
+      "guards": [
+        "is_staff",
+        "target_exists",
+        "same_project",
+        "not_self",
+        "target_active",
+        "target_not_banned"
+      ],
+      "label": "get the existing direct chat (idempotent)"
+    },
+    {
+      "source": "new",
+      "event": "send",
+      "target": "STAY",
+      "guards": [
+        "chat_exists"
+      ],
+      "label": "there is no chat to write in"
+    },
+    {
+      "source": "open",
+      "event": "send",
+      "target": "STAY",
+      "guards": [
+        "is_member",
+        "sender_active",
+        "sender_not_banned",
+        "not_hidden",
+        "other_active"
+      ],
+      "label": "write a message"
+    },
+    {
+      "source": "closed",
+      "event": "send",
+      "target": "STAY",
+      "guards": [
+        "is_member",
+        "sender_active",
+        "sender_not_banned",
+        "not_hidden",
+        "chat_is_closed"
+      ],
+      "label": "a closed chat is read only"
+    },
+    {
+      "source": "new",
+      "event": "close",
+      "target": "STAY",
+      "guards": [
+        "chat_exists"
+      ],
+      "label": "there is no chat to close"
+    },
+    {
+      "source": "open",
+      "event": "close",
+      "target": "closed",
+      "guards": [
+        "is_member",
+        "is_staff"
+      ],
+      "label": "staff closes the chat"
+    },
+    {
+      "source": "closed",
+      "event": "close",
+      "target": "STAY",
+      "guards": [
+        "is_member",
+        "is_staff",
+        "chat_is_closed"
+      ],
+      "label": "already closed"
+    },
+    {
+      "source": "new",
+      "event": "reopen",
+      "target": "STAY",
+      "guards": [
+        "chat_exists"
+      ],
+      "label": "there is no chat to reopen"
+    },
+    {
+      "source": "closed",
+      "event": "reopen",
+      "target": "open",
+      "guards": [
+        "is_member",
+        "is_staff"
+      ],
+      "label": "staff reopens the chat"
+    },
+    {
+      "source": "open",
+      "event": "reopen",
+      "target": "STAY",
+      "guards": [
+        "is_member",
+        "is_staff",
+        "chat_is_not_closed"
+      ],
+      "label": "not closed"
+    },
+    {
+      "source": "new",
+      "event": "delete",
+      "target": "STAY",
+      "guards": [
+        "chat_exists"
+      ],
+      "label": "there is no chat to delete"
+    },
+    {
+      "source": [
+        "closed",
+        "open"
+      ],
+      "event": "delete",
+      "target": "STAY",
+      "guards": [
+        "is_member"
+      ],
+      "label": "delete for me (hide)"
+    },
+    {
+      "source": "new",
+      "event": "read",
+      "target": "STAY",
+      "guards": [
+        "chat_exists"
+      ],
+      "label": "there is no chat to read"
+    },
+    {
+      "source": [
+        "closed",
+        "open"
+      ],
+      "event": "read",
+      "target": "STAY",
+      "guards": [
+        "is_member",
+        "not_hidden"
+      ],
+      "label": "mark as read"
+    }
+  ],
+  "meta": {
+    "statuses": [
+      "open",
+      "closed"
+    ],
+    "staff_roles": [
+      "admin",
+      "agent"
+    ],
+    "preview_max_length": 80,
+    "markers": {
+      "closed": "direct_closed",
+      "reopened": "direct_reopened"
+    },
+    "apps": {
+      "client": [
+        "chat",
+        "support",
+        "orders",
+        "inbox",
+        "profile"
+      ],
+      "agent": [
+        "chat",
+        "support",
+        "tickets",
+        "orders",
+        "inbox",
+        "profile"
+      ],
+      "admin": [
+        "chat",
+        "support",
+        "tickets",
+        "orders",
+        "users",
+        "inbox",
+        "settings"
+      ]
+    },
+    "admin_only_apps": [
+      "users"
+    ]
+  }
+}

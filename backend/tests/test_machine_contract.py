@@ -9,6 +9,7 @@ import json
 
 from app.core.machines import export_contract
 from app.core.machines.export_contract import CONTRACT_PATH, REGENERATE_COMMAND, contract_text, read_contract
+from app.core.machines.direct_machine import DIRECT_MACHINE
 from app.core.machines.ticket_machine import TICKET_MACHINE
 
 # Armado por partes para que este archivo no contenga la entidad que prohibe.
@@ -64,9 +65,13 @@ def test_check_mode_reports_stale_file_without_writing(monkeypatch, tmp_path, ca
 
 def test_write_mode_creates_the_folder(monkeypatch, tmp_path):
     target = tmp_path / "nested" / "dir" / "ticketMachine.contract.json"
+    direct_target = tmp_path / "nested" / "dir" / "directMachine.contract.json"
     monkeypatch.setattr(export_contract, "CONTRACT_PATH", target)
+    monkeypatch.setattr(export_contract, "DIRECT_CONTRACT_PATH", direct_target)
     assert export_contract.main([]) == 0
     assert json.loads(target.read_text(encoding="utf-8")) == TICKET_MACHINE.to_dict()
+    # b18: el mismo comando escribe tambien el contrato de los chats directos
+    assert json.loads(direct_target.read_text(encoding="utf-8")) == DIRECT_MACHINE.to_dict()
 
 
 def test_guide_is_generated_from_the_catalog_and_the_machine():

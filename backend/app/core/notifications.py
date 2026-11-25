@@ -7,7 +7,8 @@ personal `user:{id}` (se une al conectar). El payload es minimo a proposito: sin
 el cliente solo lo usa para sonar y marcar la barra.
 
 Destinatarios:
-- `direct:{a}:{b}`: el otro participante.
+- `direct:{a}:{b}`: el otro participante de la conversacion (tabla direct_chats), solo si su cuenta esta activa y no
+  esta bloqueado. Sin conversacion no hay nadie a quien avisar (el string de la sala no basta).
 - `ticket:{id}`: el dueno del chat, cuando escribe alguien distinto a el (staff). Si escribe el propio dueno,
   el staff conectado (admin y agentes activos, sin los agentes bloqueados) salvo el remitente.
 - `general`: todos los usuarios conectados del proyecto salvo el remitente. No se puede confiar en
@@ -19,6 +20,7 @@ from typing import Optional
 import aiosqlite
 
 from app.core.bans import is_banned_agent
+from app.core.direct_chats import direct_recipients
 from app.core.tickets import TICKET_ROOM_PREFIX
 from app.sockets.connections import connected_user_ids
 
@@ -33,10 +35,7 @@ async def notification_targets(
         return [uid for uid in connected_user_ids(namespace) if uid != sender_id]
 
     if room_id.startswith("direct:"):
-        parts = room_id.split(":")
-        if len(parts) != 3:
-            return []
-        return [p for p in parts[1:] if p and p != sender_id]
+        return await direct_recipients(db, project_id, room_id, sender_id)
 
     if room_id.startswith(TICKET_ROOM_PREFIX):
         ticket_id = room_id[len(TICKET_ROOM_PREFIX):]

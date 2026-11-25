@@ -108,3 +108,13 @@ Bloque nuevo `support.*` y `tickets.status` con los 8 estados. Titulo del app: *
 
 Puntos de no leidos, `Ultimo mensaje` en las tarjetas y la marca `Chat <estado>`: ver f12
 (`frontend/features/12-feature-chat-alerts-and-status.md`).
+
+## Nota f18 (2026-11-24): retirado el chat directo dentro de Soporte
+
+El chat directo ya no vive en Soporte. Se retiro:
+
+- La rama `kind: 'direct'` de `SupportChatTarget` y su vista en `organisms/SupportChat.tsx`.
+- `initialState.directRoom` en `templates/SupportApp.tsx` (Soporte ya no usa `initialState`).
+- La ruta `onStartDirectChat` de `UserDetail` y de `UsersAdminApp` en `AdminView` (reemplazada por `onOpenChat`, que navega al Buzon).
+
+Los chats directos se ven y se abren en el app Buzon (id `inbox`), ver `frontend/features/18-feature-direct-inbox.md`.

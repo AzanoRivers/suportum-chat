@@ -1,0 +1,168 @@
+/* ── Dialogo modal de advertencia (borrar un chat directo) ───────────────
+   Mismo lenguaje que el aviso de sesion vencida (organisms/session-notice.css): cubre el cuerpo del widget, fondo difuminado,
+   tarjeta con lineas de escaneo y borde de advertencia. Entrada y salida con las recetas de atoms/glitch.css (las
+   duraciones llegan como --glitch-out-ms). z-index 35: por debajo del aviso de sesion (40), que tiene prioridad.
+   Solo transform y opacity animan. will-change solo vive mientras dura el pulso (la clase se quita al terminar). */
+.suportum-root .dialog-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 35;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Zonas seguras de iOS (muesca y barra inferior) */
+  padding: max(1rem, env(safe-area-inset-top)) max(1rem, env(safe-area-inset-right))
+    max(1rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left));
+  background-color: var(--color-bg-overlay);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.suportum-root .dialog {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  width: 100%;
+  max-width: 22rem;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: 1.5rem 1.25rem 1.25rem;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--color-warning) 45%, transparent);
+  background-color: color-mix(in srgb, var(--color-warning) 8%, var(--color-bg-elevated));
+  /* Lineas de escaneo CRT, estaticas, igual que el aviso de sesion */
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.035) 0,
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  outline: none;
+}
+
+/* Brillo de advertencia: capa aparte para animar solo su opacidad (animar box-shadow repinta) */
+.suportum-root .dialog::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 26px -4px color-mix(in srgb, var(--color-warning) 70%, transparent);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.suportum-root .dialog__icon { flex: none; color: var(--color-warning); }
+
+.suportum-root .dialog__heading { margin: 0; font-size: inherit; font-weight: inherit; }
+
+.suportum-root .dialog__title {
+  font-family: var(--font-mono);
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: var(--color-warning);
+}
+
+.suportum-root .dialog__body {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+  overflow-wrap: anywhere;
+}
+
+.suportum-root .dialog__error {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  width: 100%;
+  border-radius: var(--radius-sm);
+  background-color: color-mix(in srgb, var(--color-status-cancelled) 14%, transparent);
+  color: var(--color-status-cancelled);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+/* Botones: lado a lado; si no caben (ancho muy chico) se apilan con "Cancelar" arriba */
+.suportum-root .dialog__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  justify-content: center;
+  width: 100%;
+  margin-top: 0.5rem;
+}
+
+.suportum-root .dialog__btn {
+  flex: 1 1 8rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  /* Objetivo tactil >= 44px y texto >= 16px */
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  font-family: var(--font-ui);
+  font-size: 1rem;
+  font-weight: 600;
+  transition: background var(--ease-fast), opacity var(--ease-fast), border-color var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.suportum-root .dialog__btn:focus-visible { outline: 2px solid var(--color-text-primary); outline-offset: 2px; }
+.suportum-root .dialog__btn:disabled { cursor: default; opacity: 0.6; }
+
+/* Boton seguro (foco inicial): el primario del tema */
+.suportum-root .dialog__btn--safe {
+  background-color: var(--color-accent);
+  color: var(--color-text-on-accent);
+}
+.theme-light-clean .dialog__btn--safe { color: #fff; }
+
+/* Boton de peligro: contorno rojo, sin relleno (no compite con el seguro) */
+.suportum-root .dialog__btn--danger {
+  background-color: transparent;
+  border-color: var(--color-status-cancelled);
+  color: var(--color-status-cancelled);
+}
+
+@media (hover: hover) {
+  .suportum-root .dialog__btn--safe:not(:disabled):hover { background-color: var(--color-accent-hover); }
+  .suportum-root .dialog__btn--danger:not(:disabled):hover {
+    background-color: color-mix(in srgb, var(--color-status-cancelled) 16%, transparent);
+  }
+}
+
+/* ── Efecto de advertencia: pulso del icono y del brillo, pocas repeticiones ── */
+@keyframes dialog-icon-pulse {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(1.14); }
+}
+@keyframes dialog-glow-pulse {
+  0%, 100% { opacity: 0.4; }
+  50%      { opacity: 0.95; }
+}
+.suportum-root .dialog--pulsing .dialog__icon {
+  will-change: transform;
+  animation: dialog-icon-pulse 1.1s ease-in-out 3;
+}
+.suportum-root .dialog--pulsing::after {
+  will-change: opacity;
+  animation: dialog-glow-pulse 1.1s ease-in-out 3;
+}
+
+/* Movimiento reducido: sin glitch ni pulso. Entra con un fundido (la salida ya es un fundido en glitch.css). */
+@keyframes dialog-fade-in {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .suportum-root .dialog-overlay.suportum-glitch-in { animation: dialog-fade-in 160ms ease-out both; }
+  .suportum-root .dialog--pulsing .dialog__icon,
+  .suportum-root .dialog--pulsing::after { animation: none; will-change: auto; }
+  .suportum-root .dialog__btn { transition: none; }
+}

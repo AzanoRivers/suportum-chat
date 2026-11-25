@@ -1,12 +1,16 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { ConnectionGate } from './ConnectionGate'
 import { TicketFilters } from './TicketFilters'
 import { Ticket as TicketIcon } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { Spinner } from '../atoms/Spinner'
 import { TicketCard } from '../molecules/TicketCard'
+import { Pagination } from '../molecules/Pagination'
+import { useListTransition } from '../hooks/useListTransition'
+import { useScrollTopOnChange } from '../hooks/useScrollTopOnChange'
+import { clampPage, sliceAt } from '../lib/pagination'
 import { useTickets } from '../hooks/useTickets'
-import { filterTickets, sortTickets } from '../lib/ticketView'
+import { buildTicketSearchIndex, filterTickets, searchTickets, sortTickets } from '../lib/ticketView'
 import { useTicketStore } from '../store/ticketStore'
 import { useTicketViewStore } from '../store/ticketViewStore'
 
@@ -30,12 +34,31 @@ function TicketListContent({ apiUrl, apiKey }: TicketListProps) {
   const sortField = useTicketViewStore((s) => s.sortField)
   const sortDirection = useTicketViewStore((s) => s.sortDirection)
   const resetFilters = useTicketViewStore((s) => s.resetFilters)
+  const page = useTicketViewStore((s) => s.page)
+  const pageSize = useTicketViewStore((s) => s.pageSize)
+  const setPage = useTicketViewStore((s) => s.setPage)
+  const changePage = useTicketViewStore((s) => s.changePage)
+  const viewChange = useTicketViewStore((s) => s.viewChange)
+  const search = useTicketViewStore((s) => s.search)
+  const scrollRef = useRef<HTMLDivElement>(null)
   const [intro, setIntro] = useState(!introPlayed)
 
+  // Texto buscable por ticket: depende de la lista, no de la busqueda (cada tecla solo hace includes).
+  const searchIndex = useMemo(() => buildTicketSearchIndex(tickets), [tickets])
   const visible = useMemo(
-    () => sortTickets(filterTickets(tickets, activeStatuses), sortField, sortDirection),
-    [tickets, activeStatuses, sortField, sortDirection],
+    () => sortTickets(filterTickets(searchTickets(tickets, searchIndex, search), activeStatuses), sortField, sortDirection),
+    [tickets, searchIndex, search, activeStatuses, sortField, sortDirection],
   )
+
+  // La pagina se re-acota si la lista se achica (borrar, filtrar, cambios en vivo): se pinta la valida y el
+  // store se sincroniza despues.
+  const safePage = clampPage(page, visible.length, pageSize)
+  useEffect(() => {
+    if (safePage !== page) setPage(safePage)
+  }, [safePage, page, setPage])
+  const pageItems = useMemo(() => sliceAt(visible, safePage, pageSize), [visible, safePage, pageSize])
+  useScrollTopOnChange(scrollRef, `${safePage}:${pageSize}`)
+  const grid = useListTransition(pageItems, viewChange, !intro)
 
   useEffect(() => {
     if (!intro || isLoading || tickets.length === 0) return
@@ -49,10 +72,10 @@ function TicketListContent({ apiUrl, apiKey }: TicketListProps) {
   const hasTickets = tickets.length > 0
 
   return (
-    <div className="tickets-view">
+    <div className="tickets-view" data-menu-bounds>
       <TicketFilters shown={visible.length} total={tickets.length} />
 
-      <div className="tickets-scroll smooth-scroll">
+      <div ref={scrollRef} className="tickets-scroll smooth-scroll">
         {isLoading && !hasTickets && (
           <div className="tickets-state">
             <Spinner size="md" />
@@ -66,8 +89,8 @@ function TicketListContent({ apiUrl, apiKey }: TicketListProps) {
           </div>
         )}
 
-        {hasTickets && visible.length === 0 && (
-          <div className="tickets-state">
+        {hasTickets && grid.shown.length === 0 && (
+          <div className="tickets-state tx-fade-in">
             <TicketIcon size={32} strokeWidth={1.5} />
             <span className="tickets-state__text">{t('tickets.noMatch')}</span>
             <button type="button" className="tickets-link tickets-link--solid" onClick={resetFilters}>
@@ -76,20 +99,22 @@ function TicketListContent({ apiUrl, apiKey }: TicketListProps) {
           </div>
         )}
 
-        {visible.length > 0 && (
-          <div className="tickets-grid">
-            {visible.map((ticket, index) => (
+        {grid.shown.length > 0 && (
+          <div className={`tickets-grid ${grid.className}`} style={{ '--tx-step': grid.step } as CSSProperties}>
+            {grid.shown.map((ticket, index) => (
               <TicketCard
                 key={ticket.id}
                 ticket={ticket}
                 index={index}
-                animate={intro}
-                onClick={() => selectTicket(ticket)}
+                animate={intro && safePage === 1}
+                onOpen={selectTicket}
               />
             ))}
           </div>
         )}
       </div>
+
+      <Pagination page={safePage} total={visible.length} pageSize={pageSize} onPage={changePage} />
     </div>
   )
 }

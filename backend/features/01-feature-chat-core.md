@@ -5,6 +5,13 @@ Implementar el sistema de mensajería en tiempo real: Socket.IO con namespace po
 rooms (general, direct, ticket), persistencia de mensajes en SQLite, typing indicators,
 e historial de mensajes via REST.
 
+> **Nota (feature 18, Buzon de chats directos):** el evento `direct:open` descrito abajo YA NO EXISTE (era codigo muerto
+> sin validaciones y se elimino). Los directos se abren por REST (`POST /api/v1/direct-chats`) y la regla de acceso a
+> `direct:{a}:{b}` ya no es "a, b o cualquier admin/agent": ahora exige que exista la fila en `direct_chats`, que el
+> usuario sea participante y que no la tenga oculta (ni admin ni agent ajenos entran). Ver
+> `backend/features/18-feature-direct-inbox.md`. Las referencias a `direct:open` y a `room:opened` de esta spec son
+> historicas.
+
 ## 2. Eventos Socket.IO
 
 ### Cliente → Servidor
@@ -75,7 +82,7 @@ async def on_direct_open(sid, data, namespace):
 ### 3.2 `app/sockets/rooms.py`
 - `validate_room_access(project_id, user_id, role, room_id)` → bool
   - `general` → cualquier rol del proyecto
-  - `direct:{a}:{b}` → solo si el user_id es `a` o `b`, o es admin
+  - `direct:{a}:{b}` → (historico: ver nota de la feature 18) hoy: fila en `direct_chats`, participante y no oculta
   - `ticket:{tid}` → verificar que el ticket pertenece al proyecto y el user tiene acceso
   - `orders:board` → solo agents/admins
 

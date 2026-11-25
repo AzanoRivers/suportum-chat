@@ -267,3 +267,31 @@ El cliente no calcula expiraciones: pregunta al servidor (`GET /auth/session`) y
 - `lib/sessionExpiry.ts`: maquina de estados pura del aviso (`idle -> overlay -> leaving -> idle`) reutilizando la tecnica de `lib/exitPhase.ts`. Al vencer se muestra el overlay "Tu sesion expiro" con entrada glitch y queda abierto, sin temporizador, hasta que el usuario pulsa el boton Ok (atomo `Button`, i18n `session.ok`; Enter y Escape tambien cierran). Ok lanza la salida glitch (respeta `prefers-reduced-motion`), cierra la sesion y deja ver el login. Mientras esta abierto, los paneles de debajo van `inert` + `aria-hidden` y el foco va al Ok (`role="alertdialog"`). Un segundo evento de expiracion con el aviso abierto no lo duplica ni lo reinicia. Si el widget esta minimizado o cerrado, el aviso queda pendiente y se ve al abrirlo. Se elimino el banner persistente del login (redundante con el Ok).
 - Textos en i18n es/en. Los inputs del login montan vacios tras cerrar sesion.
 - Pruebas: `tests/sessionWatch.test.mts`, `tests/sessionExpiry.test.mts`.
+
+## 15. Extension: captcha de suma en el registro
+
+Contrato del servidor: `backend/features/07-feature-audit-security.md`, seccion 10. Esto no es una feature nueva.
+
+### Diseno
+- `molecules/Captcha.tsx`: marco con un `<canvas>` (el texto del desafio nunca viaja ni existe en el DOM), boton "Nuevo desafio" (`RefreshCw`, 44 px) y campo de respuesta (`inputMode="numeric"`, `pattern="[0-9]*"`, `maxLength=3`, `autoComplete="off"`, 16 px, solo digitos). Va dentro del formulario de `RegisterView`, antes del boton de crear cuenta. Canvas con `role="img"` y un `aria-label` generico.
+- Dibujo: `lib/captchaDraw.ts` (puro, sin DOM): trazos con `lineCap/lineJoin round`, 2.2 px logicos, ruido mas tenue, scanlines una sola vez. El buffer es `220*dpr` (dpr acotado a 1..3), tamano CSS responsive (relacion 11:4, maximo 220 px de ancho). Los colores salen de `--color-accent` via `getComputedStyle` una vez por desafio y por cambio de tema (`MutationObserver` sobre la clase `theme-*`), nunca por cuadro.
+- Glitch: `lib/captchaGlitch.ts` calcula bandas, separacion rojo/cian y parpadeo (generador con semilla, frame reutilizable). `hooks/useCaptchaCanvas.ts` compone buffers fuera de pantalla (limpio y copias rojo y cian, pintados una vez) con `drawImage` y `lighter`. Un unico bucle `requestAnimationFrame` a ~30 fps durante 320 ms que se detiene al terminar, se cancela al desmontar o al llegar otro desafio y se corta si la pestana se oculta. Con `prefers-reduced-motion` el cambio es instantaneo. Respuesta incorrecta: shake CSS del contenedor (solo `transform`), glitch al llegar el desafio nuevo, campo limpio y con foco.
+- Maquina: `lib/captchaMachine.ts` (reducer puro: `idle`, `loading`, `ready`, `submitting`, `blocked`, `unavailable`, `error`; descarte de respuestas viejas con `seq`) y `hooks/useCaptcha.ts`. El desafio se pide solo cuando la vista de registro esta visible (prop `active` de `RegisterView`, que vive siempre montada) y se libera al salir. Un unico temporizador sirve para vencimiento (`expires_in`), reintentos de red (maximo 2, a 1 s y 3 s, luego boton) y fin del bloqueo; si la pestana esta oculta la peticion espera a que vuelva a verse. No se renueva mientras hay un envio en curso. La respuesta vive solo en el estado de la vista y se limpia al regenerar y al salir.
+- Cliente: `lib/captchaApi.ts` (`fetchCaptcha`, `submitRegister`, clasificacion pura). No usa `apiClient` (un 401 no debe cerrar sesion) y no escribe nada a consola.
+
+### Contrato y errores amables
+- `GET /auth/captcha`: 200 desafio, 404 captcha desactivado (el formulario no lo muestra y el registro se envia sin sus campos; si luego llega `CAPTCHA_INVALID` se activa con el desafio recibido), 429 bloqueo.
+- `POST /auth/register` envia `captcha_id` y `captcha_answer`.
+- Mensajes (`captcha.errors.*`, es/en), sin cifras, sin codigos, sin decir IP, limite, pausa ni sugerir un tope global:
+  - `CAPTCHA_INVALID`: "Esa respuesta no es correcta. Prueba con este nuevo desafio." (usa el desafio recibido, sin otra peticion).
+  - `RATE_LIMITED` (cualquier 429, de register o captcha): un solo mensaje, "No pudimos crear tu cuenta en este momento. Intentalo de nuevo en unos minutos." Boton deshabilitado durante el bloqueo segun `Retry-After` (acotado a 30..300 s, 60 s si falta o es invalido) usado solo internamente: no se muestra cuenta regresiva. Al terminar se rehabilita en silencio y se pide un desafio nuevo.
+  - 5xx, red, timeout y cualquier codigo desconocido: "Algo salio mal de nuestro lado. Revisa tu conexion e intentalo otra vez." Sin bloqueo del boton.
+  - `EMAIL_TAKEN`, `USERNAME_TAKEN`, `VALIDATION_ERROR`: textos de siempre. Tras ellos (y tras 5xx) se pide un desafio nuevo y solo se limpia el campo del captcha.
+  - Respuesta vacia o de mas de 3 digitos: "Escribe el resultado de la suma", sin enviar.
+- Nunca se muestra `error.code` ni `message` del servidor, ni van a `title` o a `aria-live` extra: solo el `FeedbackBanner`.
+
+### Accesibilidad: limitacion conocida
+El captcha es visual y no tiene alternativa de audio ni de texto: es una barrera para personas ciegas o con baja vision (el `aria-label` solo describe la tarea, no el contenido, por diseno). Decision futura pendiente: alternativa accesible (por ejemplo audio, o un desafio no visual) o una verificacion distinta. Es un freno contra bots simples, no una defensa contra un bot dedicado (ver la limitacion del backend, seccion 10.3).
+
+### Pruebas
+`tests/captcha.test.mts`: dibujo (escala, limites), glitch (determinismo, convergencia, reduced-motion), mapeo de errores (sin pistas), clamp de `Retry-After`, maquina de estados (transiciones, respuestas viejas, desafio renovado, 404).
