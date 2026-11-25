@@ -1,5 +1,11 @@
 @import "./reset.css";
 @import "tailwindcss/theme";
+/* Familias del tema de Tailwind: solo palabras clave genericas (un @font-face del host no puede redefinirlas). El tema por defecto
+   trae nombres concretos (SFMono-Regular, Menlo, Consolas...) y las utilidades `font-mono` / `font-sans` los emitirian. */
+@theme {
+  --font-sans: system-ui, ui-sans-serif, sans-serif;
+  --font-mono: monospace;
+}
 @import "tailwindcss/utilities" source(none);
 @source "../**/*.{tsx,ts}";
 @import "./globals.css";

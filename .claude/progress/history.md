@@ -626,3 +626,14 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 - Textos de los tooltips del home por rol, y tooltip HUD con retraso de 0,5 s.
 - Verificacion: backend 3157 tests, frontend 561 tests, typecheck, build y audit limpios, 0 em dash.
 - Pendiente: f19 fases 2 a 5 (Shadow DOM y migracion de handlers, pagina hostil, aislamiento de comportamiento), prueba visual de la demo tras el cambio de fuente base y reset, deuda: `throw` en `lib/api.ts` y dos hooks, `/setup` aun distingue correo y usuario repetidos.
+
+### Sesion 2026-11-25 (tercera parte): f19, aislamiento total del widget
+
+- Shadow DOM `open` bajo `suportum-chat-host`, promovido a la capa superior (Popover API) con respaldo de z-index maximo; CSS compilado a string (Tailwind, `rem` a `px`, prefijado, `--tw-*` incondicionales) e inyectado dentro del shadow; la demo usa la misma cadena que el paquete (plugin de Vite con HMR).
+- Reset propio con `all: initial`, fuentes solo genericas (`system-ui, ui-sans-serif, sans-serif` y `monospace`), `::backdrop` del sitio neutralizado con `:host::backdrop`, `hostZoom` contra el `zoom` del host.
+- Escudo de eventos en el host (teclado, composicion, portapapeles, raton, rueda, tactil, foco) contra JavaScript hostil del sitio; handlers del widget migrados a `domScope` y `scopeEvents` (`composedPath`, `activeElementOf`).
+- Comportamiento: sin `pushState`/`popstate` (en Android el atras del sistema ya no cierra el modo ventana), almacenamiento solo `suportum:*` via `safeStorage` y apagable con `persist={false}`, sin efectos sobre titulo, body, scroll o foco de la pagina.
+- Verificacion: auditoria de CSS (`scripts/audit-css.mjs`), paginas hostiles, host Tailwind y CSS puro (`scripts/isolation-run.mjs`, 52 de 52), verificacion con sesion iniciada contra backend temporal (opcional, larga), y prueba de consumo del paquete empacado (`pnpm smoke:consumer`). Dos rondas de reviewers encontraron huecos reales (checks vacuos, `::backdrop`, atajos de teclado del sitio) que se corrigieron.
+- Tipos de Node: `@types/node` en la raiz del workspace y `tsconfig.node.json` del paquete; `pnpm typecheck` cubre ahora tests y `tsup.config.ts`.
+- Puerta recomendada: `pnpm typecheck && pnpm test:full && node scripts/audit-css.mjs && node scripts/isolation-run.mjs && pnpm smoke:consumer`.
+- Pendiente: Safari, iOS, Firefox y teclado virtual sin verificar; `/setup` aun distingue correo y usuario repetidos; `throw` en `lib/api.ts` y dos hooks; dependencias sin uso en `apps/demo/package.json` (`@tailwindcss/vite`, `tailwindcss`).

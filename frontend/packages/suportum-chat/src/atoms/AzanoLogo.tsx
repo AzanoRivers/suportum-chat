@@ -25,7 +25,7 @@ export function AzanoLogo({ className }: AzanoLogoProps) {
       <text
         x="2"
         y="22"
-        fontFamily="Inter, system-ui, sans-serif"
+        fontFamily="system-ui, ui-sans-serif, sans-serif"
         fontSize="18"
         fontWeight="700"
         letterSpacing="0.5"

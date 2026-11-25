@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Copy, Check, X, Eye, EyeOff, RotateCw } from 'lucide-react'
 import { Button } from '../atoms/Button'
 import { Spinner } from '../atoms/Spinner'
@@ -28,6 +28,9 @@ const USERNAME_RE = /^[a-zA-Z0-9_]+$/
 
 export function SetupWizard({ apiUrl, onComplete, onApiKeyReceived, onClose }: SetupWizardProps) {
   const { t, locale, setLocale } = useI18n()
+  const rootRef = useRef<HTMLDivElement>(null)
+  // Foco por id acotado al propio asistente: nunca busca en el documento de la pagina anfitriona.
+  const focusField = (id: string) => rootRef.current?.querySelector<HTMLElement>(`#${id}`)?.focus()
 
   const [step, setStep] = useState<1 | 2 | 3>(1)
   const [projectName, setProjectName] = useState('')
@@ -70,7 +73,7 @@ export function SetupWizard({ apiUrl, onComplete, onApiKeyReceived, onClose }: S
     const errs: FieldErrors = {}
     if (!projectName.trim()) errs.projectName = 'setup.validation.projectNameRequired'
     setFieldErrors(errs)
-    if (errs.projectName) document.getElementById('setup-project-name')?.focus()
+    if (errs.projectName) focusField('setup-project-name')
     return Object.keys(errs).length === 0
   }
 
@@ -99,9 +102,9 @@ export function SetupWizard({ apiUrl, onComplete, onApiKeyReceived, onClose }: S
 
     setFieldErrors(errs)
 
-    if (errs.adminEmail) document.getElementById('setup-admin-email')?.focus()
-    else if (errs.adminUsername) document.getElementById('setup-admin-username')?.focus()
-    else if (errs.adminPassword) document.getElementById('setup-admin-password')?.focus()
+    if (errs.adminEmail) focusField('setup-admin-email')
+    else if (errs.adminUsername) focusField('setup-admin-username')
+    else if (errs.adminPassword) focusField('setup-admin-password')
 
     return Object.keys(errs).length === 0
   }
@@ -191,7 +194,7 @@ export function SetupWizard({ apiUrl, onComplete, onApiKeyReceived, onClose }: S
   }
 
   return (
-    <div className="flex flex-col h-full widget-bg">
+    <div ref={rootRef} className="flex flex-col h-full widget-bg">
 
       {/* Header */}
       <div className="view-header">

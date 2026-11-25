@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Auditoria del CSS que el paquete inyecta en el sitio host (dist/index.mjs, tsup injectStyle + postcss prefix).
+// Auditoria del CSS del widget (feature 19 fase 2). El CSS ya NO se inyecta en el documento: viaja como string dentro de
+// dist/index.mjs (plugin esbuild de tsup + cadena postcss del paquete) y se renderiza como <style> dentro del shadow root.
 //
 // Uso (despues de `pnpm build`):
 //   node scripts/audit-css.mjs [ruta/a/index.mjs] [--json]
@@ -12,24 +13,57 @@ import { fileURLToPath } from 'node:url'
 
 const BACKSLASH = String.fromCharCode(92)
 const BACKTICK = String.fromCharCode(96)
+const NEWLINE = String.fromCharCode(10)
 export const ROOT_CLASS = '.suportum-root'
 
-/** Extrae el string CSS inyectado (template literal que empieza por el banner de Tailwind). */
-export function extractCss(js) {
-  const start = js.indexOf(BACKTICK + '/*! tailwindcss')
-  if (start === -1) return null
+/** Marca que `scripts/compile-widget-css.cjs` antepone al CSS del widget (comentario legal que sobrevive al minificado). */
+export const CSS_MARKER = '/*! suportum-widget-css */'
+
+/** Decodifica el cuerpo de un literal JS (comillas dobles, simples o plantilla) desde `from`. Devuelve null si no cierra. */
+function readJsString(js, from, quote) {
   let out = ''
-  for (let i = start + 1; i < js.length; i++) {
+  for (let i = from; i < js.length; i++) {
     const c = js[i]
-    if (c === BACKSLASH) {
-      out += js[i + 1]
-      i++
+    if (c === quote) return out
+    if (c !== BACKSLASH) {
+      out += c
       continue
     }
-    if (c === BACKTICK) return out
-    out += c
+    const n = js[++i]
+    if (n === 'n') out += NEWLINE
+    else if (n === 'r') out += String.fromCharCode(13)
+    else if (n === 't') out += String.fromCharCode(9)
+    else if (n === 'b') out += String.fromCharCode(8)
+    else if (n === 'f') out += String.fromCharCode(12)
+    else if (n === 'v') out += String.fromCharCode(11)
+    else if (n === '0' && !/\d/.test(js[i + 1] ?? '')) out += String.fromCharCode(0)
+    else if (n === 'x') {
+      out += String.fromCharCode(parseInt(js.slice(i + 1, i + 3), 16))
+      i += 2
+    } else if (n === 'u' && js[i + 1] === '{') {
+      const close = js.indexOf('}', i)
+      out += String.fromCodePoint(parseInt(js.slice(i + 2, close), 16))
+      i = close
+    } else if (n === 'u') {
+      out += String.fromCharCode(parseInt(js.slice(i + 1, i + 5), 16))
+      i += 4
+    } else if (n === NEWLINE) {
+      // continuacion de linea: no aporta caracteres
+    } else out += n
   }
   return null
+}
+
+/**
+ * Extrae el CSS del widget del bundle: el literal de cadena JS (esbuild elige la comilla) que empieza por `CSS_MARKER`.
+ * Devuelve el CSS sin el marcador, o null si no esta.
+ */
+export function extractCss(js) {
+  const at = js.indexOf(CSS_MARKER)
+  if (at < 1) return null
+  const quote = js[at - 1]
+  if (quote !== '"' && quote !== "'" && quote !== BACKTICK) return null
+  return readJsString(js, at + CSS_MARKER.length, quote)
 }
 
 /** Parsea bloques `prelude { ... }` con su cadena de at-rules ancestros y su cuerpo directo. */
@@ -87,7 +121,7 @@ export function animationNames(body) {
     const isName = Boolean(m[1])
     // Fuera funciones (cubic-bezier, steps, var...): contienen comas y numeros que no son nombres. `var(...)` se ignora.
     let value = m[2]
-    if (/var\(/.test(value)) continue
+    if (/var\(/.test(value)) continue
     value = value.replace(/[\w-]+\([^()]*(?:\([^()]*\)[^()]*)*\)/g, ' ').replace(/!important/g, ' ')
     for (const layer of value.split(',')) {
       for (const tok of layer.trim().split(/\s+/)) {
@@ -100,6 +134,58 @@ export function animationNames(body) {
   return names
 }
 
+/**
+ * Familias tipograficas permitidas (feature 19, cierre de residuos). Las fuentes que declara el documento host con `@font-face` son
+ * visibles dentro de un shadow root: si el widget nombra una familia concreta ("Inter", "Roboto", "Arial", "Segoe UI"...) el host puede
+ * redefinirla y cambiar la fuente del widget. Las palabras clave genericas (`system-ui`, `sans-serif`, `monospace`...) no son nombres
+ * de familia y un `@font-face` no puede redefinirlas. Lista blanca explicita y pequena; los valores CSS-wide solo delegan.
+ */
+export const GENERIC_FONT_FAMILIES = new Set(['system-ui', 'ui-sans-serif', 'sans-serif', 'monospace'])
+const CSS_WIDE_KEYWORDS = new Set(['inherit', 'initial', 'unset', 'revert', 'revert-layer'])
+
+/** Parte de la lista de familias de un valor de `font-family` o de `font` (shorthand). Cadena vacia si no hay lista que revisar. */
+function familyListOf(prop, value) {
+  const v = value.replace(/!important/g, '').trim()
+  if (prop !== 'font') return v
+  const m = v.match(/\d(?:px|em|%|pt)(?:\/\S+)?\s+(.+)$/)
+  return m ? m[1] : ''
+}
+
+/** Divide por comas de nivel 0 (respeta parentesis y comillas). */
+function splitTopLevelCommas(text) {
+  const parts = []
+  let depth = 0
+  let quote = ''
+  let cur = ''
+  for (const ch of text) {
+    if (quote) { if (ch === quote) quote = ''; cur += ch; continue }
+    if (ch === '"' || ch === "'") { quote = ch; cur += ch; continue }
+    if (ch === '(') depth++
+    else if (ch === ')') depth--
+    if (ch === ',' && depth === 0) { parts.push(cur.trim()); cur = '' } else cur += ch
+  }
+  if (cur.trim()) parts.push(cur.trim())
+  return parts
+}
+
+/** Nombres concretos (o cualquier cosa fuera de la lista blanca) que aparecen en una lista de familias. Resuelve el respaldo de `var(--x, ...)`. */
+export function namedFontFamilies(list) {
+  const bad = []
+  for (const token of splitTopLevelCommas(list)) {
+    const varMatch = token.match(/^var\(\s*(--[\w-]+)\s*(?:,([\s\S]*))?\)$/)
+    if (varMatch) {
+      // La variable se revisa en su propia declaracion; el respaldo, aqui.
+      if (varMatch[2] !== undefined) bad.push(...namedFontFamilies(varMatch[2]))
+      continue
+    }
+    const lower = token.toLowerCase()
+    if (!GENERIC_FONT_FAMILIES.has(lower) && !CSS_WIDE_KEYWORDS.has(lower)) bad.push(token)
+  }
+  return bad
+}
+
+/** `:host` (el elemento host del shadow root) es el unico selector valido fuera de `.suportum-root`. */
+const isHostSelector = (sel) => sel === ':host' || sel.startsWith(':host(') || sel.startsWith(':host ') || sel.startsWith(':host::')
 const isStyleRule = (r) => !r.prelude.startsWith('@')
 const inKeyframes = (r) => r.ancestors.some((a) => /^@(-webkit-)?keyframes/.test(a))
 const isHoverGuard = (p) => /^@media\b[^{]*\(hover:\s*hover\)/.test(p)
@@ -114,11 +200,11 @@ export function auditCss(css) {
   const findings = []
   const add = (severity, code, detail) => findings.push({ severity, code, detail })
 
-  // (a) Todo selector del widget debe llevar .suportum-root (at-rules como keyframes/property/font-face no son selectores).
+  // (a) Todo selector del widget debe llevar .suportum-root o ser :host (at-rules como keyframes/font-face no son selectores).
   const unscoped = new Set()
   for (const r of styleRules) {
     for (const sel of splitSelectors(r.prelude)) {
-      if (!sel.includes(ROOT_CLASS)) unscoped.add(sel)
+      if (!sel.includes(ROOT_CLASS) && !isHostSelector(sel)) unscoped.add(sel)
     }
   }
   for (const sel of unscoped) add('ERROR', 'UNSCOPED_SELECTOR', sel)
@@ -136,8 +222,8 @@ export function auditCss(css) {
   const props = [...new Set(rules.filter((r) => r.prelude.startsWith('@property')).map((r) => r.prelude.replace('@property', '').trim()))]
   const fontFaces = rules.filter((r) => r.prelude.startsWith('@font-face')).length
   if (fontFaces) add('WARN', 'FONT_FACE_GLOBAL', `${fontFaces} regla(s) @font-face (global al host)`)
-  const unprefixedProps = props.filter((p) => !p.startsWith('--suportum') && !p.startsWith('--tw-'))
-  for (const p of unprefixedProps) add('WARN', 'PROPERTY_GLOBAL', `@property ${p} sin prefijo suportum ni --tw-`)
+  // Dentro de un shadow root `@property` se ignora: el CSS final no debe traer ninguno (feature 19 fase 2).
+  if (props.length) add('ERROR', 'PROPERTY_AT_RULE', `${props.length} regla(s) @property (un shadow root las ignora): ${props.slice(0, 4).join(', ')}`)
   const customProps = new Set()
   for (const r of styleRules) for (const m of r.body.matchAll(/(^|;)\s*(--[\w-]+)\s*:/g)) customProps.add(m[2])
   const unprefixedCustom = [...customProps].filter((p) => !p.startsWith('--suportum'))
@@ -153,6 +239,7 @@ export function auditCss(css) {
   if (unprefixedCustom.length) add('INFO', 'CUSTOM_PROPS_UNPREFIXED', `${unprefixedCustom.length}/${customProps.size} definidas bajo ${ROOT_CLASS} (acotadas al widget, sin fuga): muestra ${unprefixedCustom.slice(0, 8).join(', ')}`)
 
   // (b2) Aislamiento de entrada (feature 19 fase 1): sin rem, herencia cortada en la raiz y reset de controles.
+  const noComments = css.replace(/\/\*[\s\S]*?\*\//g, ' ')
   const noLiterals = css.replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/url\([^)]*\)/g, ' ').replace(/"(?:[^"\x5c]|\x5c.)*"|'(?:[^'\x5c]|\x5c.)*'/g, ' ')
   const remHits = noLiterals.match(/(?<![\w.#$-])[+-]?(?:\d+\.?\d*|\.\d+)rem(?![\w-])/gi) ?? []
   if (remHits.length) add('ERROR', 'RAW_REM_UNIT', `${remHits.length} valor(es) en rem (dependen del font-size de html del host): ${[...new Set(remHits)].slice(0, 6).join(', ')}`)
@@ -172,6 +259,54 @@ export function auditCss(css) {
   }
   if (!hasProp(bodiesFor(`${ROOT_CLASS} *`), 'margin')) add('ERROR', 'FORM_RESET_MISSING', `${ROOT_CLASS} * no resetea margin`)
 
+  // (b2b) Fuentes (feature 19, cierre de residuos): solo palabras clave genericas, ningun nombre de familia concreto.
+  const fontDecl = /(?:^|[;{\s])(font-family|font|--font-(?!weight|size|style|stretch|feature|variation)[\w-]+|--[\w-]*font-family)\s*:\s*([^;}]+)/g
+  const fontNamed = new Set()
+  for (const m of noComments.matchAll(fontDecl)) {
+    const prop = m[1] === 'font' ? 'font' : 'family'
+    for (const name of namedFontFamilies(familyListOf(prop, m[2]))) fontNamed.add(`${m[1]}: ${name}`)
+  }
+  for (const n of fontNamed) add('ERROR', 'FONT_FAMILY_NAMED', `${n} (un @font-face del host puede redefinir ese nombre; usa solo ${[...GENERIC_FONT_FAMILIES].join(', ')})`)
+
+  // (b3) Aislamiento de shadow (feature 19 fase 2): regla :host y --tw-* inicializados sin condicion.
+  const hostBody = styleRules.filter((r) => splitSelectors(r.prelude).includes(':host') && r.ancestors.every((a) => a.startsWith('@layer'))).map((r) => r.body).join(';')
+  if (!/(^|;)\s*all\s*:\s*initial/.test(hostBody)) add('ERROR', 'HOST_RULE_MISSING', 'falta la regla :host con all: initial (respaldo del estilo del host)')
+  // El ::backdrop del host (capa superior) se neutraliza desde el shadow con !important: sin esta regla un `::backdrop` global de la pagina tiñe todo.
+  const backdropBody = styleRules.filter((r) => splitSelectors(r.prelude).includes(':host::backdrop')).map((r) => r.body).join(';')
+  for (const [re, what] of [[/display\s*:\s*none\s*!important/, 'display: none !important'], [/background\s*:\s*transparent\s*!important/, 'background: transparent !important'], [/(^|;)\s*backdrop-filter\s*:\s*none\s*!important/, 'backdrop-filter: none !important'], [/-webkit-backdrop-filter\s*:\s*none\s*!important/, '-webkit-backdrop-filter: none !important']]) {
+    if (!re.test(backdropBody)) add('ERROR', 'HOST_BACKDROP_MISSING', `la regla :host::backdrop no neutraliza el backdrop del host: falta ${what}`)
+  }
+  const twDeclared = (r) => [...r.body.matchAll(/(?:^|;)\s*(--tw-[\w-]+)\s*:/g)].map((m) => m[1])
+  for (const r of styleRules) {
+    if (twDeclared(r).length && r.ancestors.some((a) => a.startsWith('@supports'))) {
+      add('ERROR', 'TW_PROPS_CONDITIONAL', `--tw-* dentro de ${r.ancestors.join(' > ')}: solo se aplicaria sin soporte de @property`)
+    }
+  }
+  // Inicializadas = declaradas por una regla universal (`.suportum-root *`, `::before`...) fuera de @supports.
+  const twInitialized = new Set()
+  for (const r of styleRules) {
+    if (r.ancestors.some((a) => a.startsWith('@supports'))) continue
+    if (!splitSelectors(r.prelude).some((s) => s.endsWith(' *') || s.endsWith('::before') || s.endsWith(':before'))) continue
+    for (const p of twDeclared(r)) twInitialized.add(p)
+  }
+  // Solo las lecturas SIN valor de respaldo: `var(--tw-duration, ...)` ya trae el suyo y no necesita inicializacion.
+  const twUsed = new Set([...css.matchAll(/var\(\s*(--tw-[\w-]+)\s*\)/g)].map((m) => m[1]))
+  const twMissing = [...twUsed].filter((p) => !twInitialized.has(p))
+  if (twMissing.length) add('ERROR', 'TW_PROPS_UNINITIALIZED', `${twMissing.length} variable(s) --tw-* usadas sin inicializar incondicionalmente: ${twMissing.slice(0, 8).join(', ')}`)
+
+  // (b4) Custom properties que heredarian de la pagina host (feature 19 fase 4). Las custom properties cruzan la frontera del shadow
+  // root: un `var(--x)` cuyo `--x` el widget nunca declara toma el valor que la pagina tenga en :root, y con valor de respaldo
+  // (`var(--x, 0)`) el respaldo solo vale si la pagina NO la declara. Toda variable leida (salvo las `--tw-*`, que ya inicializa
+  // `postcss-tw-properties`) debe estar declarada en algun sitio del CSS del widget (basta `--x: initial` bajo `.suportum-root`).
+  const declaredProps = new Set()
+  for (const r of styleRules) for (const m of r.body.matchAll(/(?:^|[;\s{])(--[\w-]+)\s*:/g)) declaredProps.add(m[1])
+  const readNoFallback = new Set()
+  const readWithFallback = new Set()
+  for (const m of css.matchAll(/var\(\s*(--[\w-]+)\s*(,)?/g)) (m[2] ? readWithFallback : readNoFallback).add(m[1])
+  const notDeclared = (n) => !n.startsWith('--tw-') && !declaredProps.has(n)
+  for (const n of [...readNoFallback].filter(notDeclared)) add('ERROR', 'CUSTOM_PROP_NOT_DEFINED', `var(${n}) sin respaldo y sin declarar en el CSS del widget: heredaria el valor de la pagina host`)
+  for (const n of [...readWithFallback].filter((x) => notDeclared(x) && !readNoFallback.has(x))) add('ERROR', 'CUSTOM_PROP_FALLBACK_INHERITS', `var(${n}, ...) sin declarar en el CSS del widget: si la pagina host define ${n}, el respaldo no se usa`)
+
   // (c) Hover protegido y at-rules prefijados. Tailwind genera `hover:` ya dentro de @media (hover:hover).
   for (const r of styleRules) {
     if (!r.prelude.includes(':hover')) continue
@@ -182,7 +317,7 @@ export function auditCss(css) {
     if (r.ancestors.length === 0) continue
     if (r.ancestors.some((a) => a.startsWith('@layer properties') || a.startsWith('@supports'))) continue
     for (const sel of splitSelectors(r.prelude)) {
-      if (!sel.includes(ROOT_CLASS)) add('ERROR', 'AT_RULE_UNSCOPED', `${r.ancestors.join(' > ')} > ${sel}`)
+      if (!sel.includes(ROOT_CLASS) && !isHostSelector(sel)) add('ERROR', 'AT_RULE_UNSCOPED', `${r.ancestors.join(' > ')} > ${sel}`)
     }
   }
 
@@ -248,6 +383,7 @@ export function auditCss(css) {
     colorMix: (css.match(/color-mix\(/g) ?? []).length,
     webkit: (css.match(/-webkit-/g) ?? []).length,
     themeDescendantSelectors: themeDescendant.length,
+    twPropsInitialized: twInitialized.size,
   }
   return { findings, stats, rules, styleRules }
 }
@@ -265,13 +401,13 @@ function main() {
   const file = args.find((a) => !a.startsWith('--')) ?? DEFAULT_DIST
   const css = loadDistCss(file)
   if (css === null) {
-    console.error(`No se encontro CSS inyectado en ${file}. Ejecuta pnpm build primero.`)
+    console.error(`No se encontro el CSS del widget en ${file}. Ejecuta pnpm build primero.`)
     process.exit(2)
   }
   const { findings, stats } = auditCss(css)
   if (json) console.log(JSON.stringify({ findings, stats }, null, 2))
   else {
-    console.log(`CSS inyectado: ${stats.bytes} bytes, ${stats.rules} bloques`)
+    console.log(`CSS del widget: ${stats.bytes} bytes, ${stats.rules} bloques`)
     console.log(JSON.stringify(stats))
     for (const f of findings) console.log(`[${f.severity}] ${f.code}: ${f.detail}`)
     if (!findings.length) console.log('Sin hallazgos.')

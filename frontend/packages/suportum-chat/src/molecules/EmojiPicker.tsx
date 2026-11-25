@@ -1,5 +1,8 @@
 import { useState, useRef, useEffect } from 'react'
 import { EMOJI_CATEGORIES, EMOJIS } from '../lib/emojis'
+import { useScopeRoot } from '../atoms/ScopeRootContext'
+import { eventPath, getScopeRoot, isEventFromScope, pathIncludes } from '../lib/domScope'
+import { addScopedListener } from '../lib/scopeEvents'
 
 interface EmojiPickerProps {
   onSelect: (emoji: string) => void
@@ -9,29 +12,34 @@ interface EmojiPickerProps {
 export function EmojiPicker({ onSelect, onClose }: EmojiPickerProps) {
   const [activeCategory, setActiveCategory] = useState(EMOJI_CATEGORIES[0].id)
   const ref = useRef<HTMLDivElement>(null)
+  const scope = useScopeRoot()
 
   useEffect(() => {
     const handler = (e: MouseEvent | TouchEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
+      if (ref.current && !pathIncludes(eventPath(e), ref.current)) {
         onClose()
       }
     }
+    // Clic fuera: dentro del widget (shadow root) y en la pagina (document). El host detiene estos eventos al salir del widget.
+    let off: Array<() => void> = []
     const timer = setTimeout(() => {
-      document.addEventListener('mousedown', handler)
-      document.addEventListener('touchstart', handler)
+      off = [
+        addScopedListener(scope, 'mousedown', handler, { page: true }),
+        addScopedListener(scope, 'touchstart', handler, { page: true }),
+      ]
     }, 0)
     return () => {
       clearTimeout(timer)
-      document.removeEventListener('mousedown', handler)
-      document.removeEventListener('touchstart', handler)
+      for (const f of off) f()
     }
-  }, [onClose])
+  }, [onClose, scope])
 
   useEffect(() => {
-    const handler = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose() }
-    document.addEventListener('keydown', handler)
-    return () => document.removeEventListener('keydown', handler)
-  }, [onClose])
+    const handler = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && isEventFromScope(e, getScopeRoot(ref.current))) onClose()
+    }
+    return addScopedListener(scope, 'keydown', handler)
+  }, [onClose, scope])
 
   const emojis = EMOJIS[activeCategory] ?? []
 

@@ -7,6 +7,7 @@ import { useModalLockStore } from '../store/modalLockStore'
 import { useSessionNoticeStore } from '../store/sessionNoticeStore'
 import { isNoticeBlocking } from '../lib/sessionExpiry'
 import { GLITCH_OUT_MS } from '../lib/exitPhase'
+import { activeElementOf } from '../lib/domScope'
 import {
   CONFIRM_IDLE, canDismissConfirm, confirmButtonClass, confirmReduce, isConfirmBusy,
   type ConfirmOutcome, type ConfirmTone,
@@ -90,7 +91,7 @@ export function ConfirmDialog({
     if (!exitedRef.current) return
     requestAnimationFrame(() => {
       const { returnFocusTo: opener, fallbackFocus: fallback } = focusRef.current
-      const target = opener && opener.isConnected && opener !== document.body ? opener : fallback?.() ?? null
+      const target = opener && opener.isConnected && opener !== opener.ownerDocument.body ? opener : fallback?.() ?? null
       target?.focus({ preventScroll: true })
     })
   }, [])
@@ -146,7 +147,7 @@ export function ConfirmDialog({
     }
     const first = items[0]
     const last = items[items.length - 1]
-    const active = document.activeElement
+    const active = activeElementOf(dialogRef.current)
     if (e.shiftKey && (active === first || active === dialogRef.current)) {
       e.preventDefault()
       last.focus()

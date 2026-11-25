@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Isolation: plain CSS host</title>
+    <!-- Host con CSS puro estilo "sitio normal": reset, tipografia, botones y formularios globales, enlaces, titulos y listas. -->
+    <link rel="stylesheet" href="./host-plain.css" />
+  </head>
+  <body>
+    <h1>Plain CSS host page</h1>
+    <h2>Typography and forms</h2>
+    <p>A typical website with a normalize-like reset and global styles for buttons, inputs, links, headings and lists.</p>
+    <p><a href="#top">A link</a> <button type="button">Host button</button></p>
+    <form onsubmit="return false">
+      <label for="host-input">Host input</label>
+      <input id="host-input" type="text" value="host text" />
+      <select><option>One</option><option>Two</option></select>
+      <textarea rows="2">text</textarea>
+    </form>
+    <ul><li>One</li><li>Two</li></ul>
+    <div id="host-focus" tabindex="0" style="display: block !important">Focus target of the host page</div>
+    <div id="root"></div>
+    <div id="host-spacer" style="display: block !important; height: 3000px !important"></div>
+    <script type="module" src="./instrument.js"></script>
+  </body>
+</html>

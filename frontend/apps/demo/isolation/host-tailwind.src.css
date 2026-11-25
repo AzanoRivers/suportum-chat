@@ -1,0 +1,8 @@
+/* Host con Tailwind v4 real: preflight completo + theme + utilidades. Sin deteccion automatica de fuentes: solo esta pagina. */
+@import "tailwindcss" source(none);
+@source "./host-tailwind.html";
+
+/* Estilos propios del host, como los tendria un sitio real encima de Tailwind. */
+body {
+  @apply bg-slate-900 text-slate-100 font-sans antialiased;
+}

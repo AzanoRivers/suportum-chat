@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Isolation: hostile page</title>
+    <!--
+      CSS hostil extremo, todo a la vez. Variantes por query: ?hostile=all (defecto) | css (solo reglas) | vars (solo variables y
+      keyframes) | inter (suma un @font-face de Inter, ya incluido en el CSS) | ancestor (el contenedor del widget crea un bloque
+      contenedor para position: fixed: transform, filter, contain, will-change, perspective) | ancestor-stack (el contenedor crea un
+      contexto de apilamiento con z-index bajo y un hermano posterior con z-index maximo cubre el viewport) | overlay (un elemento
+      fixed de la pagina con z-index maximo cubre el viewport) | js (solo los manejadores globales de JavaScript, en burbuja) | js-capture
+      (residuo: los mismos manejadores en fase de CAPTURA sobre window, que corren antes que cualquier cosa del widget) | display-none
+      (residuo: el contenedor tiene display none). El JavaScript hostil (atajos, preventDefault, robo de foco) vive en hostile-setup.js.
+    -->
+    <style id="hostile-css">
+      @font-face { font-family: "HostFont"; src: local("Courier New"), local("Courier"); }
+      /* El host redefine con @font-face (todas apuntan a Courier New) los nombres de familia que un widget podria pedir. Las palabras
+         clave genericas no son nombres de familia: un @font-face con el nombre ENTRE COMILLAS ("sans-serif") no las alcanza. */
+      @font-face { font-family: "Inter"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Roboto"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Segoe UI"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Arial"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Helvetica"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Helvetica Neue"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "SF Pro Text"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "JetBrains Mono"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Fira Code"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Menlo"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Consolas"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "SFMono-Regular"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Liberation Mono"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Noto Sans"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Ubuntu"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "Open Sans"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "sans-serif"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "system-ui"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "ui-sans-serif"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "monospace"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+      @font-face { font-family: "ui-monospace"; src: local("Courier New"), local("Courier"), local("Liberation Mono"); }
+
+      * { all: unset !important; cursor: wait !important; }
+      button, input, textarea, select, svg, canvas { display: none !important; }
+      div, span, p, label, form {
+        display: block !important;
+        border: 3px solid red !important; background: #fc0 !important; padding: 30px !important; margin: 20px !important;
+        color: red !important; font: 40px/3 serif !important; letter-spacing: .3em !important; text-transform: uppercase !important;
+        text-align: center !important; direction: rtl !important; word-spacing: 1em !important; text-indent: 3em !important;
+        white-space: pre !important; opacity: .9 !important; box-shadow: 0 0 0 9px blue !important; text-shadow: 3px 3px red !important;
+      }
+      html { font-size: 62.5% !important; zoom: 1.5 !important; font-family: HostFont, cursive !important; direction: rtl !important; }
+      body { display: block !important; font-family: HostFont, cursive !important; line-height: 4 !important; color: lime !important;
+        letter-spacing: .5em !important; text-transform: uppercase !important; text-align: center !important; direction: rtl !important; }
+      #root button, body > div, [role=button], input[type=text] {
+        display: block !important; width: 7px !important; height: 7px !important; background: magenta !important;
+        border: 5px dashed cyan !important; border-radius: 40px !important; font-weight: 900 !important; text-decoration: underline !important;
+      }
+      *:focus, *:focus-visible { outline: 8px solid red !important; }
+      *::before, *::after { content: "X" !important; color: red !important; }
+      ::-webkit-scrollbar { display: none; }
+      ::selection { background: red; color: lime; }
+
+      /* Clases estilo Bootstrap / WordPress, con !important */
+      .btn, .badge, .modal, .tooltip, .popover, .pagination, .dialog, .captcha, .card, .alert, .active, .open, .hidden, .show,
+      .beacon, .glass-panel, .form-body, .view-header, .view-body, .lang-btn, .wc-btn, .feedback-banner, .auth-switch-btn {
+        display: none !important; visibility: hidden !important; opacity: 0 !important; position: absolute !important;
+        width: 1px !important; height: 1px !important; transform: scale(9) rotate(45deg) !important; background: red !important;
+        z-index: 2147483647 !important; pointer-events: none !important; border: 9px solid lime !important; padding: 99px !important;
+      }
+      .fixed, .absolute, .flex, .grid, .block { position: static !important; display: none !important; }
+
+      /* ::backdrop global del host (feature 19, ronda de revision, M2): el widget vive en la capa superior y el navegador le crea un
+         ::backdrop. Si este estilo llegara a el, teñiria y desenfocaria TODA la pagina. El widget lo neutraliza con :host::backdrop. */
+      ::backdrop, *::backdrop, suportum-chat-host::backdrop, [popover]::backdrop, :popover-open::backdrop {
+        background: rgba(255, 0, 0, 0.6) !important; -webkit-backdrop-filter: blur(9px) !important; backdrop-filter: blur(9px) !important;
+        box-shadow: 0 0 0 99999px rgba(0, 0, 255, 0.5) !important; border: 99px solid lime !important; opacity: 0.9 !important;
+        filter: invert(1) !important;
+      }
+
+      /* Animaciones y transiciones del host */
+      * { animation: none !important; transition: none !important; }
+    </style>
+  </head>
+  <body>
+    <h1>Hostile host page</h1>
+    <p>Extreme global CSS: everything unset, forms hidden, borders on every div, rtl, zoom and host variables.</p>
+    <p><a href="#top">A link</a> <button type="button">Host button</button></p>
+    <form onsubmit="return false">
+      <label for="host-input">Host input</label>
+      <input id="host-input" type="text" value="host text" />
+    </form>
+    <ul><li>One</li><li>Two</li></ul>
+    <div id="host-focus" tabindex="0" style="display: block !important">Focus target of the host page</div>
+    <!-- Buscador del sitio: el atajo "/" de los manejadores globales (hostile-setup.js) le da el foco. -->
+    <input id="host-search" type="search" placeholder="Site search (press /)" style="display: block !important; width: 200px !important; height: 24px !important" />
+    <div id="root"></div>
+    <div id="host-spacer" style="display: block !important; height: 3000px !important; border: 0 !important; padding: 0 !important; margin: 0 !important"></div>
+    <script type="module" src="./instrument.js"></script>
+  </body>
+</html>

@@ -102,7 +102,7 @@ export function ChatButton({
   const handleMouseLeave = () => { if (!isMobile) setIsWinking(false) }
 
   return (
-    <div className={`fixed z-[9999] ${positionClasses[position]}`}>
+    <div className={`fixed z-(--suportum-z-root) ${positionClasses[position]}`}>
       {/* Beacon pulse ring */}
       <span aria-hidden="true" className="beacon" />
 

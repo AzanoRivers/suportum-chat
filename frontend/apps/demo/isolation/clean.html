@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Isolation: clean page</title>
+    <!-- Pagina LIMPIA: sin una sola regla CSS del host. Es la referencia con la que se comparan las demas (huella del widget). -->
+  </head>
+  <body>
+    <h1>Clean host page</h1>
+    <p>Reference page with no host CSS at all. The widget fingerprint taken here is the baseline.</p>
+    <p><a href="#top">A link</a> <button type="button">Host button</button></p>
+    <form onsubmit="return false">
+      <label for="host-input">Host input</label>
+      <input id="host-input" type="text" value="host text" />
+    </form>
+    <ul><li>One</li><li>Two</li></ul>
+    <div id="host-focus" tabindex="0" style="display: block !important">Focus target of the host page</div>
+    <div id="root"></div>
+    <div id="host-spacer" style="display: block !important; height: 3000px !important"></div>
+    <script type="module" src="./instrument.js"></script>
+  </body>
+</html>

@@ -104,7 +104,7 @@ test('drawChallenge pinta el ruido mas tenue que los trazos', () => {
   const alphas: number[] = []
   const { ctx } = fakeCtx()
   const orig = ctx.stroke
-  ctx.stroke = () => { alphas.push(ctx.globalAlpha); orig() }
+  ctx.stroke = (() => { alphas.push(ctx.globalAlpha); return orig() }) as typeof ctx.stroke
   drawChallenge(ctx, challenge(), 1, { stroke: '#111', noise: '#222', scanline: '#333' })
   assert.deepEqual(alphas, [NOISE_ALPHA, 1])
 })

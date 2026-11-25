@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { clampSearch, normalizeSearch } from '../lib/searchText.ts'
 import { bumpViewChange } from '../lib/listTransition.ts'
-import { normalizePageSize, readStoredPageSize, storePageSize } from '../lib/pagination.ts'
+import { DEFAULT_PAGE_SIZE, normalizePageSize, readStoredPageSize, storePageSize } from '../lib/pagination.ts'
 import { DEFAULT_INBOX_FILTERS, type InboxStatusFilter } from '../lib/inboxView.ts'
 
 // Vista de la lista del Buzon (filtros, busqueda, pagina y panel abierto). Misma forma que userViewStore: sobrevive a
@@ -45,7 +45,8 @@ export const useInboxViewStore = create<InboxViewState>((set) => ({
   filtersOpen: false,
   search: '',
   page: 1,
-  pageSize: readStoredPageSize(),
+  // El valor guardado se aplica al montar el widget (hydratePageSizes), no al importar el modulo.
+  pageSize: DEFAULT_PAGE_SIZE,
   viewChange: 0,
   setPage: (page) => set({ page: normPage(page) }),
   changePage: (page) =>

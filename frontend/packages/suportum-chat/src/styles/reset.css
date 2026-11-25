@@ -19,6 +19,44 @@
  * asi ninguna regla del widget es pisada por el reset, sea cual sea la especificidad.
  */
 @layer base {
+  /* ── 0. El elemento host del shadow root (feature 19 fase 2) ──────────── */
+  /* Respaldo del estilo inline protegido que `atoms/ShadowHost.tsx` fija con !important sobre el host. Una regla :host
+     pierde contra el CSS de la pagina (el contexto exterior gana), por eso lo importante es el inline. El host no debe
+     crear contexto de apilamiento ni recortar: el widget es `position: fixed` y vive en su propio contexto. */
+  :host {
+    all: initial;
+    display: block;
+    position: static;
+    width: 0;
+    height: 0;
+    overflow: visible;
+    contain: none;
+    isolation: auto;
+    /* `all` no toca estos dos */
+    direction: ltr;
+    unicode-bidi: normal;
+  }
+
+  /* El host vive en la capa superior (Popover API) y el navegador le crea un ::backdrop. Un `::backdrop { ... }` global de la
+     pagina (un tinte, un `backdrop-filter: blur()`) se aplicaria a ESE pseudo-elemento y teñiria y desenfocaria toda la pagina:
+     un estilo inline del host no alcanza a los pseudo-elementos. Un `!important` del arbol interno (este shadow root) vence al
+     `!important` del externo (la pagina), asi que esta regla gana siempre. `display: none` quita el backdrop entero y el resto
+     cubre cualquier cosa que un navegador pinte aun asi. Medido en Chrome: sin esta regla la pagina se tiñe; con ella los pixeles
+     son identicos a los de la pagina limpia (spec 19, ronda de revision, M2). */
+  :host::backdrop {
+    display: none !important;
+    background: transparent !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    outline: 0 !important;
+    opacity: 0 !important;
+    filter: none !important;
+    mix-blend-mode: normal !important;
+    pointer-events: none !important;
+  }
+
   /* ── 1. Corte de herencia + valores base ─────────────────────────────── */
   .suportum-root {
     all: initial;

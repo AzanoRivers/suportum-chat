@@ -1,0 +1,23 @@
+/* Host con CSS puro estilo "sitio normal" (feature 19 fase 4): reset tipo normalize/Bootstrap, tipografia, botones y formularios
+   estilizados globalmente, `button { all: revert }`-like, enlaces, titulos y listas. Nada de esto debe tocar al widget. */
+*, *::before, *::after { box-sizing: border-box; }
+html { font-family: Georgia, "Times New Roman", serif; font-size: 18px; line-height: 1.6; -webkit-text-size-adjust: 100%; }
+body { margin: 0; padding: 24px; background: #f4efe6; color: #2b2b2b; text-align: left; letter-spacing: 0.01em; }
+h1, h2, h3, h4, h5, h6 { margin: 0 0 .5em; font-family: "Trebuchet MS", sans-serif; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; color: #7a1f1f; }
+h1 { font-size: 2.2rem; } h2 { font-size: 1.6rem; } h3 { font-size: 1.3rem; }
+p { margin: 0 0 1em; text-align: justify; hyphens: auto; }
+a { color: #0a58ca; text-decoration: underline; text-underline-offset: 3px; }
+a:hover { color: #052c65; }
+ul, ol { margin: 0 0 1em; padding-left: 2em; list-style: square; }
+li { margin: .25em 0; }
+label { display: block; margin-bottom: .25rem; font-weight: bold; font-variant: small-caps; }
+button, input, select, textarea { font: inherit; color: inherit; margin: 0; }
+button { all: revert; }
+button, [type="button"], [type="submit"] { display: inline-block; padding: .5rem 1.25rem; border: 2px solid #7a1f1f; border-radius: 6px; background: #b83232; color: #fff; font-weight: 700; text-transform: uppercase; cursor: pointer; }
+button:hover { background: #8e2424; }
+button:focus, input:focus, select:focus, textarea:focus, a:focus { outline: 3px solid #ffbf47; outline-offset: 2px; }
+input, select, textarea { display: block; width: 100%; padding: .5rem .75rem; border: 1px solid #999; border-radius: 4px; background: #fff; color: #222; font-size: 1rem; }
+form { max-width: 28rem; margin-bottom: 1.5rem; }
+div { line-height: 1.7; }
+table { border-collapse: collapse; }
+::selection { background: #ffbf47; color: #000; }

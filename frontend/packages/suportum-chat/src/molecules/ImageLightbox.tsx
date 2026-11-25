@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { Check, Download, Link2, X } from 'lucide-react'
 import { useI18n } from '../i18n'
+import { useScopeRoot } from '../atoms/ScopeRootContext'
+import { getScopeRoot, isEventFromScope } from '../lib/domScope'
+import { addScopedListener } from '../lib/scopeEvents'
 
 type Phase = 'loading' | 'opening' | 'open' | 'closing'
 
@@ -44,6 +47,7 @@ function toAbsoluteUrl(url: string): string {
 export function ImageLightbox({ url, caption, getOrigin, onClosed }: ImageLightboxProps) {
   const { t } = useI18n()
   const overlayRef = useRef<HTMLDivElement>(null)
+  const scope = useScopeRoot()
   const frameRef = useRef<HTMLDivElement>(null)
   const imgRef = useRef<HTMLImageElement>(null)
   const startedRef = useRef(false)
@@ -72,6 +76,12 @@ export function ImageLightbox({ url, caption, getOrigin, onClosed }: ImageLightb
     if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current)
   }, [])
 
+  // El overlay toma el foco al abrir: asi Escape (que solo se atiende con el foco dentro del widget) siempre cierra
+  // el visor, aunque el clic que lo abrio fuera sobre un elemento no enfocable. preventScroll: no mueve la pagina.
+  useEffect(() => {
+    overlayRef.current?.focus({ preventScroll: true })
+  }, [])
+
   const requestClose = useCallback(() => {
     if (phase === 'loading') { onClosed(); return }
     if (phase !== 'open') return
@@ -83,11 +93,13 @@ export function ImageLightbox({ url, caption, getOrigin, onClosed }: ImageLightb
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') requestClose()
+      if (e.key !== 'Escape') return
+      // Solo con el foco dentro del widget (el overlay toma el foco al montar).
+      if (!isEventFromScope(e, getScopeRoot(overlayRef.current))) return
+      requestClose()
     }
-    document.addEventListener('keydown', onKeyDown)
-    return () => document.removeEventListener('keydown', onKeyDown)
-  }, [requestClose])
+    return addScopedListener(scope, 'keydown', onKeyDown)
+  }, [requestClose, scope])
 
   const handleFrameAnimationEnd = (e: React.AnimationEvent<HTMLDivElement>) => {
     if (e.target !== e.currentTarget) return
@@ -138,7 +150,7 @@ export function ImageLightbox({ url, caption, getOrigin, onClosed }: ImageLightb
     try {
       const res = await fetch(href)
       if (!res.ok) {
-        window.open(href, '_blank', 'noopener')
+        window.open(href, '_blank', 'noopener,noreferrer')
         return
       }
       const blob = await res.blob()
@@ -152,7 +164,7 @@ export function ImageLightbox({ url, caption, getOrigin, onClosed }: ImageLightb
       setTimeout(() => URL.revokeObjectURL(objectUrl), 1000)
     } catch {
       // CORS u otra falla de red: abrir la imagen en otra pestana como alternativa.
-      window.open(href, '_blank', 'noopener')
+      window.open(href, '_blank', 'noopener,noreferrer')
     }
   }
 
@@ -166,6 +178,7 @@ export function ImageLightbox({ url, caption, getOrigin, onClosed }: ImageLightb
       className={overlayClass}
       role="dialog"
       aria-modal="true"
+      tabIndex={-1}
       onClick={requestClose}
     >
       <div

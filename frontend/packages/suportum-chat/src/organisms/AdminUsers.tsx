@@ -12,6 +12,9 @@ import { clampPage, sliceAt } from '../lib/pagination'
 import { UserFilters } from './UserFilters'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { ApiError } from '../lib/api'
+import { useScopeRoot } from '../atoms/ScopeRootContext'
+import { activeElementOf, eventPath, pathFindMatch } from '../lib/domScope'
+import { addScopedListener } from '../lib/scopeEvents'
 import { UserCreateForm } from './UserCreateForm'
 import { UserEditForm } from './UserEditForm'
 import { UserBanForm } from './UserBanForm'
@@ -91,6 +94,7 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
   }, [intro, isLoading, hasUsers])
 
   // Tarjeta seleccionada (tactil): una a la vez. Tocar fuera de ella la deselecciona.
+  const scope = useScopeRoot()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const toggleSelect = useCallback((id: string) => {
     setSelectedId((cur) => (cur === id ? null : id))
@@ -98,12 +102,11 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
   useEffect(() => {
     if (selectedId === null) return
     const onPointerDown = (e: PointerEvent) => {
-      const card = (e.target as Element | null)?.closest?.('[data-user-id]')
+      const card = pathFindMatch(eventPath(e), '[data-user-id]') as Element | null
       if (card?.getAttribute('data-user-id') !== selectedId) setSelectedId(null)
     }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [selectedId])
+    return addScopedListener(scope, 'pointerdown', onPointerDown, { page: true })
+  }, [selectedId, scope])
 
   // Las funciones de useUsers cambian en cada render: el callback de las tarjetas lee la ultima por ref y
   // asi sigue estable (las tarjetas son memo y no se redibujan al seleccionar otra).
@@ -117,7 +120,7 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
     setListFeedback(null)
     setPendingDeactivate((cur) => {
       if (cur) return cur
-      const active = document.activeElement
+      const active = activeElementOf(scrollRef.current)
       return { user: target, opener: active instanceof HTMLElement ? active : null }
     })
   }, [])

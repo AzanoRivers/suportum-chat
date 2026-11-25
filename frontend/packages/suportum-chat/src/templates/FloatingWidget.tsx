@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef } from 'react'
+import { useContext, useEffect, useLayoutEffect, useState, useRef } from 'react'
 import { Maximize2, X } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
 import { useWidgetStore } from '../store/widgetStore'
@@ -19,10 +19,16 @@ import { ChatButton } from './ChatButton'
 import { WidgetShell } from './WidgetShell'
 import { NotifyDot } from '../atoms/NotifyDot'
 import { MinimizeContext } from '../atoms/MinimizeContext'
+import { ShadowHost } from '../atoms/ShadowHost'
+import { TopLayerContext } from '../atoms/TopLayerContext'
 import { useI18n, I18nProvider } from '../i18n'
 import { ThemeProvider } from '../providers/ThemeProvider'
+import { PersistenceContext } from '../providers/PersistenceContext'
 import { disconnectSocket } from '../lib/socket'
 import { setBaseUrl } from '../lib/config'
+import { setPersistence } from '../lib/safeStorage'
+import { WIDGET_CSS } from '../lib/widgetCss'
+import { hydratePageSizes } from '../store/hydratePrefs'
 import type { Locale } from '../i18n'
 
 type Theme = 'dark-dragon' | 'light-clean'
@@ -42,6 +48,11 @@ interface SuportumChatProps {
    */
   locale?: Locale | 'auto'
   userToken?: string
+  /**
+   * `true` (defecto): el widget recuerda tema, idioma y tamano de pagina en el localStorage de la pagina, solo con
+   * claves propias `suportum:*`. `false`: no lee ni escribe nada en el storage de la pagina.
+   */
+  persist?: boolean
   onSetupComplete?: (apiKey: string) => void
   onProjectReset?: () => void
 }
@@ -69,6 +80,7 @@ function SuportumChatInner({
   const { token, setSession } = useAuthStore()
   const { isOpen, isExpanded, isMinimized, open, close, restore, minimize: storeMinimize } = useWidgetStore()
   useEffect(() => { setBaseUrl(apiUrl) }, [apiUrl])
+  useEffect(() => { hydratePageSizes() }, [])
   useAutoRefreshOnMount(apiUrl, Boolean(apiKey))
   useSessionVerifier(apiUrl)
   useMessageAlert(apiKey)
@@ -109,7 +121,11 @@ function SuportumChatInner({
   const animTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const barAnimTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
+  // Al abrir (no mientras se escribe) el widget vuelve a quedar encima de lo que el sitio haya abierto despues en la capa superior.
+  const reassertTopLayer = useContext(TopLayerContext)
+
   const handleOpen = () => {
+    reassertTopLayer?.()
     setEnterAnim('open')
     open()
   }
@@ -184,7 +200,7 @@ function SuportumChatInner({
         {/* Desktop: barra minimizada. Click en toda la barra restaura el widget */}
         <div
           className={[
-            'fixed z-[9999] bottom-6 right-6',
+            'fixed z-(--suportum-z-root) bottom-6 right-6',
             'hidden lg:flex',
             'glass-panel widget-minimized overflow-hidden',
             'lg:rounded-lg',
@@ -284,7 +300,7 @@ function SuportumChatInner({
       <div
         {...swipeHandlers}
         className={[
-          'fixed inset-0 z-[9999] flex flex-col',
+          'fixed inset-0 z-(--suportum-z-root) flex flex-col',
           'lg:inset-auto lg:bottom-6 lg:right-6 lg:w-[430px]',
           'lg:rounded-lg',
           'border border-(--color-border-default)',
@@ -304,20 +320,30 @@ export function SuportumChat({
   locale,
   theme,
   position = 'bottom-right',
+  persist = true,
   ...rest
 }: SuportumChatProps) {
+  // `persist` viaja por contexto (por instancia: lo leen el tema y el idioma al montar, sin efectos en el render). La bandera global del
+  // modulo, que usan los stores compartidos (tamano de pagina), se fija desde un efecto: con varios widgets gana el ultimo montado.
+  useLayoutEffect(() => { setPersistence(persist) }, [persist])
   // 'auto' (o locale ausente) delega en I18nProvider, que resuelve en este orden:
-  // seleccion manual persistida (localStorage) -> idioma del navegador -> 'en'.
+  // seleccion manual persistida (localStorage, clave suportum:locale, solo con persist) -> idioma del navegador -> 'en'.
   // 'en'/'es' explicito fuerza ese idioma siempre, sin importar navegador ni localStorage.
   const forcedLocale = locale === 'auto' ? undefined : locale
+  // Todo el widget vive en un shadow root con su CSS adentro (feature 19 fase 2): ni el CSS de la pagina lo alcanza ni el suyo
+  // sale. Es un portal, asi los contextos de React del integrador que envuelven a SuportumChat se conservan.
   return (
-    <div className="suportum-root">
-      <I18nProvider initialLocale={forcedLocale}>
-        <ThemeProvider initialTheme={theme}>
-          <SuportumChatInner position={position} {...rest} />
-        </ThemeProvider>
-      </I18nProvider>
-    </div>
+    <ShadowHost css={WIDGET_CSS}>
+      <div className="suportum-root">
+        <PersistenceContext.Provider value={persist}>
+          <I18nProvider initialLocale={forcedLocale}>
+            <ThemeProvider initialTheme={theme}>
+              <SuportumChatInner position={position} {...rest} />
+            </ThemeProvider>
+          </I18nProvider>
+        </PersistenceContext.Provider>
+      </div>
+    </ShadowHost>
   )
 }
 

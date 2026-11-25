@@ -2,7 +2,7 @@ import { create } from 'zustand'
 import type { TicketStatus } from './ticketStore'
 import { clampSearch, normalizeSearch } from '../lib/searchText.ts'
 import { bumpViewChange, sameIds } from '../lib/listTransition.ts'
-import { normalizePageSize, readStoredPageSize, storePageSize } from '../lib/pagination.ts'
+import { DEFAULT_PAGE_SIZE, normalizePageSize, readStoredPageSize, storePageSize } from '../lib/pagination.ts'
 import {
   DEFAULT_ACTIVE_STATUSES,
   DEFAULT_SORT_DIRECTION,
@@ -65,7 +65,8 @@ export const useTicketViewStore = create<TicketViewState>((set) => ({
   filtersOpen: false,
   search: '',
   page: 1,
-  pageSize: readStoredPageSize(),
+  // El valor guardado se aplica al montar el widget (hydratePageSizes), no al importar el modulo.
+  pageSize: DEFAULT_PAGE_SIZE,
   viewChange: 0,
   setPage: (page) => set({ page: normPage(page) }),
   changePage: (page) =>

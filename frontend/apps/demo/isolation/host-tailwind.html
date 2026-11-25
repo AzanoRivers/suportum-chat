@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Isolation: Tailwind host</title>
+    <!-- Host con Tailwind v4 real (preflight + theme + utilidades), generado en local con el mismo @tailwindcss/postcss del paquete
+         (host-tailwind.src.css) y cargado por instrument.js (host-tailwind-css.js) antes de montar el widget. -->
+  </head>
+  <body class="min-h-screen p-8">
+    <header class="mx-auto max-w-3xl">
+      <h1 class="text-4xl font-bold tracking-tight text-sky-400">Tailwind host page</h1>
+      <p class="mt-2 text-lg leading-relaxed text-slate-300">A site that ships the full Tailwind preflight, theme and utilities.</p>
+    </header>
+    <main class="mx-auto mt-6 max-w-3xl space-y-4">
+      <div class="rounded-xl border border-slate-700 bg-slate-800 p-6 shadow-lg">
+        <h2 class="text-xl font-semibold">Card</h2>
+        <p class="mt-1 text-sm text-slate-400">Utility classes on divs, spans and paragraphs.</p>
+        <div class="mt-4 flex gap-3">
+          <button type="button" class="rounded-lg bg-sky-500 px-4 py-2 font-medium text-white hover:bg-sky-400">Primary</button>
+          <button type="button" class="rounded-lg border border-slate-600 px-4 py-2 text-slate-200">Secondary</button>
+          <a href="#top" class="px-2 py-2 text-sky-300 underline">Link</a>
+        </div>
+      </div>
+      <form class="grid gap-3" onsubmit="return false">
+        <label for="host-input" class="text-sm font-medium">Host input</label>
+        <input id="host-input" type="text" value="host text" class="rounded-md border border-slate-600 bg-slate-950 px-3 py-2 text-base" />
+        <select class="rounded-md border border-slate-600 bg-slate-950 px-3 py-2"><option>One</option><option>Two</option></select>
+        <textarea class="rounded-md border border-slate-600 bg-slate-950 px-3 py-2" rows="2">text</textarea>
+      </form>
+      <ul class="list-disc pl-6"><li>One</li><li>Two</li></ul>
+      <div id="host-focus" tabindex="0" class="rounded border border-dashed border-slate-500 p-2 text-xs">Focus target of the host page</div>
+    </main>
+    <div id="root"></div>
+    <div id="host-spacer" class="block h-[3000px]" style="display: block; height: 3000px"></div>
+    <script type="module" src="./instrument.js"></script>
+  </body>
+</html>

@@ -530,4 +530,4 @@
   font-size: 0.7rem;
   font-variant-numeric: tabular-nums;
 }
-.data-list__mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; letter-spacing: 0.04em; }
+.data-list__mono { font-family: var(--font-mono); letter-spacing: 0.04em; }

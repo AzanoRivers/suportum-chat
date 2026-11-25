@@ -12,6 +12,8 @@
   padding: 12px;
   background: var(--color-overlay-heavy);
   cursor: zoom-out;
+  /* Toma el foco al abrir (tabIndex -1) para atender Escape: sin anillo de foco. */
+  outline: none;
   /* Permite dimensionar la imagen contra el overlay (no contra el viewport):
      el widget puede estar confinado a un panel con transform. */
   container-type: size;

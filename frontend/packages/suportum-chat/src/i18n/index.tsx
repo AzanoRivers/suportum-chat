@@ -1,6 +1,8 @@
-import { createContext, useContext, useState, useEffect, type ReactNode } from 'react'
+import { createContext, useContext, useState, type ReactNode } from 'react'
 import { en } from './en'
 import { es } from './es'
+import { LEGACY_KEYS, STORAGE_KEYS, readStorageMigrating, writeStorage } from '../lib/safeStorage'
+import { usePersistence } from '../providers/PersistenceContext'
 
 export type Locale = 'en' | 'es'
 
@@ -47,30 +49,19 @@ interface I18nProviderProps {
   initialLocale?: Locale
 }
 
-const STORAGE_KEY = 'suportum-locale'
-
 export function I18nProvider({ children, initialLocale }: I18nProviderProps) {
+  const persist = usePersistence()
   const [locale, setLocaleState] = useState<Locale>(() => {
     if (initialLocale) return initialLocale
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY)
-      if (stored === 'en' || stored === 'es') return stored
-    } catch {
-      // localStorage not available
-    }
+    const stored = readStorageMigrating(STORAGE_KEYS.locale, LEGACY_KEYS.locale, persist)
+    if (stored.ok && (stored.value === 'en' || stored.value === 'es')) return stored.value
     return detectBrowserLocale()
   })
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, locale)
-    } catch {
-      // localStorage not available
-    }
-  }, [locale])
-
+  // Solo se escribe cuando el usuario cambia el idioma: montar el widget no deja rastro en el storage de la pagina.
   const setLocale = (next: Locale) => {
     setLocaleState(next)
+    writeStorage(STORAGE_KEYS.locale, next, persist)
   }
 
   const t = (key: string): string => {

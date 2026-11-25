@@ -14,6 +14,7 @@ Real-time support widget for web applications built with React, Socket.IO and Zu
 - English and Spanish UI, auto-detected from the visitor's browser
 - Optional custom logo per project
 - Mobile-friendly (iOS Safari safe)
+- Isolated: renders in a Shadow DOM with its own CSS, no Tailwind or host CSS needed (see Known limits)
 
 ---
 
@@ -62,10 +63,11 @@ The widget mounts a floating button fixed to the screen. When clicked it opens a
 | `apiUrl` | `string` | - | Yes | Base URL of your Suportum backend (e.g. `https://chat.azanolabs.com`) |
 | `apiKey` | `string` | - | Yes | Project API key from the Suportum dashboard |
 | `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Screen position of the floating button |
-| `theme` | `'dark-dragon' \| 'light-clean'` | `'dark-dragon'` | No | Visual theme. Persisted in `localStorage` |
-| `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` force that language. `'auto'` (or omitting the prop) detects the visitor's browser language, falling back to English if it's not Spanish. Manual language switches from the widget's own EN/ES toggle are remembered in `localStorage` across reloads |
+| `theme` | `'dark-dragon' \| 'light-clean'` | `'dark-dragon'` | No | Visual theme. Persisted in `localStorage` (key `suportum:theme`) unless `persist={false}` |
+| `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` force that language. `'auto'` (or omitting the prop) detects the visitor's browser language, falling back to English if it's not Spanish. Manual language switches from the widget's own EN/ES toggle are remembered in `localStorage` (key `suportum:locale`) across reloads, unless `persist={false}` |
 | `buttonLabel` | `string` | `'Support'` | No | Label shown on the floating button |
 | `userToken` | `string` | - | No | Pre-load an existing JWT to skip the login screen |
+| `persist` | `boolean` | `true` | No | When `true` the widget remembers theme, language and list page size in the page's `localStorage`, using only its own `suportum:*` keys (`suportum:theme`, `suportum:locale`, `suportum:pageSize`). When `false` it never reads or writes the page's storage. Tokens are never stored: the access token lives in memory and the refresh token in an httpOnly cookie |
 | `onSetupComplete` | `(apiKey: string) => void` | - | No | Callback fired after first-time project setup is completed |
 | `onProjectReset` | `() => void` | - | No | Callback fired when there's no `apiKey` to work with. Use it to clear any key your app may have stored (e.g. in `localStorage`), so the next load starts clean |
 
@@ -160,6 +162,100 @@ export default function App() {
 
 ---
 
+## Browser support
+
+The widget needs Shadow DOM, CSS cascade layers (`@layer`), `color-mix()` and the `:host` selector (all current evergreen browsers).
+
+The browser's **top layer** (Popover API) is used when available: Chrome and Edge 114+, Firefox 125+, Safari 17+. Without it (older browsers, or if `showPopover()` fails) the widget keeps working and falls back to `z-index: 2147483647`. In that case an ancestor with `transform`, `filter`, `contain`, `will-change`, `perspective` or its own stacking context can move, clip or cover it, so mount `<SuportumChat />` directly under `<body>` (or under a node without those properties).
+
+Automated checks run in Chrome only. Safari, iOS Safari and Firefox are not verified yet, see [Known limits](#known-limits).
+
+---
+
+## Isolation (Shadow DOM)
+
+The widget mounts inside a Shadow DOM (`mode: 'open'`) hosted by a single `<suportum-chat-host>` element, and ships its own CSS inside that shadow root. It does not need anything from your page and it does not touch it:
+
+- **No Tailwind, no CSS from the host required.** It works the same on a page with Tailwind, Bootstrap, plain CSS or no CSS at all. Nothing is added to `document.head` and there is no stylesheet to import.
+- **Host CSS does not change how it looks.** Verified in Chrome against a hostile test page: global resets (`* { all: unset !important }`), `button { display: none !important }`, `html { font-size: 62.5% }`, `html { zoom: 1.5 }`, `direction: rtl`, class names like `.btn` or `.modal`, `:focus` rules, host CSS variables, `@keyframes` and `@font-face` with the same names, and a global `::backdrop` rule. The widget's computed styles and geometry are identical to those on a page with no CSS. Its own styles do not leak out.
+- **Host JavaScript does not break it.** A page-level handler (bubble phase on `document`, `window` or an ancestor) that cancels keys, steals focus or blocks scrolling does not reach what happens inside the widget: the host element stops keyboard, text input, clipboard, pointer, click, wheel, touch and focus events before they leave the widget. Typing, pasting, selecting text and scrolling inside the widget work as on a clean page, and your site shortcuts (for example `/` to search) do not fire while the user types in the widget. A handler registered in the **capture** phase on `window` or `document` runs before the widget and cannot be neutralized, see [Known limits](#known-limits).
+- **Behavior is isolated too.** It does not use `history.pushState`, `popstate`, `document.title`, body classes or scroll locking, and it only stores its own `suportum:*` keys in `localStorage` (see below). Its own listeners on `window` and `document` are removed when it unmounts.
+- **Top layer.** In browsers with the Popover API the host element is promoted to the browser's top layer (`popover="manual"`, no light dismiss, no Escape handling, no automatic focus). A page `::backdrop` rule does not tint or blur your page (the widget neutralizes the backdrop of its own host; verified by sampling pixels). The widget re-asserts its position each time the user opens it. Side effects: `document.querySelector(':popover-open')` on your page also matches the widget host, and a `<dialog>.showModal()` or popover that your site opens after the widget is above it.
+- **Fonts.** The widget never names a concrete font family (no `Inter`, `Roboto`, `Arial`...), only generic keywords: `system-ui, ui-sans-serif, sans-serif` for text and `monospace` for code. Fonts declared with `@font-face` in your page are visible inside a shadow root and would replace a named family. It uses the visitor's system UI font.
+- **SSR and React StrictMode safe.** On the server it renders only an empty `<suportum-chat-host>`; the shadow root and its contents are created in the browser after mount.
+- **Sizes are in `px`.** The widget does not scale with `html { font-size }` or the browser's base font size preference.
+
+No API changes: the props of `SuportumChat` and `persist` are the same. React context from your own providers around `<SuportumChat />` still reaches the widget (it is rendered through a portal). `ThemeProvider` and `I18nProvider`, if you render them outside `<SuportumChat />`, are plain context providers: their `theme-*` wrapper has no styles outside the widget.
+
+---
+
+## Storage and the `persist` prop
+
+By default (`persist={true}`) the widget remembers three preferences in the page's `localStorage`, always with its own `suportum:` prefix:
+
+| Key | Content |
+|-----|---------|
+| `suportum:theme` | `dark-dragon` or `light-clean`, written when the user changes the theme |
+| `suportum:locale` | `en` or `es`, written when the user changes the language |
+| `suportum:pageSize` | list page size per device |
+
+Keys from earlier versions (`suportum-theme`, `suportum-locale`) are migrated once to the new names and removed. With `persist={false}` the widget never reads or writes the page's storage. It never stores tokens: the access token lives in memory and the refresh token in an httpOnly cookie set by the backend. Two widgets on one page with different `persist` values: theme and language follow each widget's own `persist`, the shared page size preference follows the last one mounted.
+
+---
+
+## Back button on Android
+
+The widget no longer pushes history entries. On Android the system back button does not close the window mode of the widget anymore: it navigates your page like on any other site. The back arrow in the widget header still goes back inside the widget.
+
+---
+
+## Known limits
+
+What the isolation does not cover (and why):
+
+- **An ancestor with `display: none`** (or `content-visibility: hidden`) hides the host and everything inside it. If your site hides the node where the widget is mounted, the widget is not visible.
+- **Site handlers in the capture phase** on `window` or `document` (`addEventListener(type, fn, true)`) run before any widget code. If they cancel keys, clicks or focus, typing and clicking in the widget break. This cannot be neutralized from inside the page.
+- **`<dialog>.showModal()` or a popover opened by your site after the widget** sits above it in the top layer (a modal also makes the widget inert while open). Open it before mounting the widget, or let the user open the widget again (it re-asserts its position).
+- **Browsers without the Popover API** fall back to `z-index`: see [Browser support](#browser-support).
+- **Your own React tree.** The widget is rendered through a React portal, so React handlers on ancestors in YOUR tree (for example an `onKeyDown` on a wrapper `div` around `<SuportumChat />`) still receive its synthetic events through React's own bubbling. Mount the widget as a sibling of such wrappers.
+- **`html { zoom }` changes after mount** are compensated when the window is resized or the widget is opened, not at the instant they happen (the browser gives no event for it).
+- **Not verified:** Safari, iOS Safari and Firefox (the automated checks run in Chrome), and the virtual keyboard of iOS and Android (no device).
+- **User preferences** such as the browser zoom, `prefers-reduced-motion` and `prefers-color-scheme` reach the widget by design, as they reach any page.
+
+---
+
+## Testing the isolation
+
+The repository (not the npm package) ships automatic checks that prove the isolation in a real browser. They live in `apps/demo/isolation/` and run from the package folder:
+
+Recommended publish gate (a few minutes): `pnpm typecheck && pnpm test:full && node scripts/audit-css.mjs && node scripts/isolation-run.mjs && pnpm smoke:consumer`. `pnpm smoke:consumer` packs the package with `pnpm pack`, installs the tarball in a separate minimal Vite + React consumer project (no alias to `src`, third-party packages linked from the monorepo because there is no network), renders the widget on a page with basic hostile CSS and a hostile keyboard handler, and checks in headless Chrome that the host has an open shadow root, the widget CSS is inside it (none in `document`), the login opens with a real click, the panel geometry and a button color equal those of the same page without hostile CSS, typing `a b/c` gives `a b/c`, and there are no console errors (about 10 seconds, it removes its temporary folder and links). The long checks below (`--live`, `--residue`, `--mutation-test`) were run once with their results recorded in the spec and are OPTIONAL: run them when you change the isolation.
+
+```bash
+pnpm test:full                              # builds the package and runs every unit test (without the build, the tests that need dist/ are skipped with a visible warning)
+node scripts/audit-css.mjs                  # audits the compiled CSS (after pnpm build)
+node scripts/isolation-run.mjs              # builds the demo to a temp folder, starts its own static server and headless Chrome
+node scripts/isolation-run.mjs --dist ../../apps/demo/dist   # reuse an existing demo build
+node scripts/isolation-run.mjs --base-url http://localhost:<high-port>   # against a server you already run (never your dev ports, such as 5173 or 8001)
+node scripts/isolation-run.mjs --pages hostile --scenarios login --screenshots ./shots   # subsets and PNG captures
+node scripts/isolation-run.mjs --residue    # also runs the documented residues, which must fail
+node scripts/isolation-run.mjs --mutation-test   # empties the host CSS in a temp copy: the runner must fail
+pnpm smoke:consumer                         # packs the package and uses it from a separate consumer project
+```
+
+It needs Chrome or Chromium (set `CHROME_PATH` if it is not in a standard location) and Node 22+. It opens four pages: `clean.html` (no host CSS, the reference), `hostile.html` (extreme CSS, CSS variables, a global `::backdrop` rule and hostile JavaScript handlers), `host-tailwind.html` (real Tailwind v4) and `host-plain.html` (plain site CSS), each with the scenarios `login`, `register`, `error`, `register-error` and `connection` and the dark and light themes, against a deterministic fake backend (no network). It first proves that each host really is active (a page whose CSS did not apply would otherwise pass vacuously), then compares a fingerprint of every node inside the widget (computed styles and geometry) against the clean page, checks that the widget does not change your page (history, storage, globals, head, focus, scroll, listeners), samples pixels for the `::backdrop`, and types, pastes, selects and scrolls inside the widget with real browser input while the hostile handlers are installed. It prints a PASS/FAIL table and exits with code 1 on any failure. You can also open any page by hand in the demo dev server (`/isolation/hostile.html?scenario=register&theme=light`) and read the on-page report. Details: `frontend/features/19-feature-style-isolation.md`.
+
+### Testing the isolation with a logged-in session (live mode)
+
+```powershell
+node scripts/isolation-run.mjs --live                       # all roles x pages x themes plus the functional checks
+node scripts/isolation-run.mjs --live --roles admin --pages hostile,clean --themes dark   # a subset
+node scripts/isolation-run.mjs --live --no-functional       # only the style fingerprint walk
+node scripts/isolation-run.mjs --live --no-walk --pages hostile,clean   # only the functional checks (ids `live-*`)
+```
+
+`--live` needs the backend virtualenv (`backend/.venv`). It seeds a **temporary** SQLite database with deterministic data (users of the three roles, General history, 45 tickets, orders, direct chats), starts a **real backend on a high free port** with explicit environment variables that override any `.env` (temporary `DATABASE_URL` and `UPLOAD_DIR`, test `SECRET_KEY`, email disabled), and drives Chrome with real CDP events (typing, clicks, keys, clipboard, wheel) through every app each role sees. It never reads `backend/.env`, never touches `backend/data` or `backend/uploads`, never uses port 8001 or 5173, and sends no email. Test accounts and passwords are generated on every run and deleted with the temporary folder. It exits with code 1 on any difference or failed check. The virtual keyboard check is reported as not measurable (`N/M`) and is not counted as PASS. Details: `frontend/features/19-feature-style-isolation.md`, section 11.
+
+---
 ## How it works
 
 1. The widget renders a floating button fixed to the screen corner.
@@ -199,6 +295,7 @@ Widget de soporte en tiempo real para aplicaciones web, construido con React, So
 - UI en inglés y español, auto-detectado del navegador del visitante
 - Logo personalizado opcional por proyecto
 - Compatible con mobile (iOS Safari)
+- Aislado: se renderiza en un Shadow DOM con su propio CSS, sin Tailwind ni CSS del host (ver Limites conocidos)
 
 ---
 
@@ -247,10 +344,11 @@ El widget monta un botón flotante fijo en la pantalla. Al hacer click abre un p
 | `apiUrl` | `string` | - | Si | URL base del backend Suportum (ej. `https://chat.azanolabs.com`) |
 | `apiKey` | `string` | - | Si | API key del proyecto desde el panel de Suportum |
 | `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Posición en pantalla del botón flotante |
-| `theme` | `'dark-dragon' \| 'light-clean'` | `'dark-dragon'` | No | Tema visual. Se persiste en `localStorage` |
-| `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` fuerzan ese idioma. `'auto'` (o no pasar el prop) detecta el idioma del navegador del visitante, y cae a inglés si no es español. El toggle EN/ES propio del widget se recuerda en `localStorage` entre recargas |
+| `theme` | `'dark-dragon' \| 'light-clean'` | `'dark-dragon'` | No | Tema visual. Se persiste en `localStorage` (clave `suportum:theme`) salvo con `persist={false}` |
+| `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` fuerzan ese idioma. `'auto'` (o no pasar el prop) detecta el idioma del navegador del visitante, y cae a inglés si no es español. El toggle EN/ES propio del widget se recuerda en `localStorage` (clave `suportum:locale`) entre recargas, salvo con `persist={false}` |
 | `buttonLabel` | `string` | `'Support'` | No | Etiqueta del botón flotante |
 | `userToken` | `string` | - | No | JWT pre-cargado para saltear la pantalla de login |
+| `persist` | `boolean` | `true` | No | Con `true` el widget recuerda tema, idioma y tamaño de página en el `localStorage` de la página, solo con claves propias `suportum:*` (`suportum:theme`, `suportum:locale`, `suportum:pageSize`). Con `false` no lee ni escribe nada en el storage de la página. Los tokens nunca se guardan: el access token vive en memoria y el refresh en una cookie httpOnly |
 | `onSetupComplete` | `(apiKey: string) => void` | - | No | Callback que se dispara al completar la configuración inicial del proyecto |
 | `onProjectReset` | `() => void` | - | No | Callback que se dispara cuando no hay ningún `apiKey` para trabajar. Usalo para limpiar cualquier clave que tu app haya guardado (ej. en `localStorage`), así la próxima carga arranca limpia |
 
@@ -345,6 +443,100 @@ export default function App() {
 
 ---
 
+## Compatibilidad de navegadores
+
+El widget necesita Shadow DOM, capas de cascada CSS (`@layer`), `color-mix()` y el selector `:host` (todos los navegadores actuales).
+
+Usa la **capa superior** del navegador (Popover API) cuando existe: Chrome y Edge 114 o superior, Firefox 125 o superior, Safari 17 o superior. Sin ella (navegadores antiguos, o si `showPopover()` falla) el widget sigue funcionando y cae al `z-index: 2147483647`. En ese caso un ancestro con `transform`, `filter`, `contain`, `will-change`, `perspective` o su propio contexto de apilamiento puede desplazarlo, recortarlo o cubrirlo, asi que monta `<SuportumChat />` directamente bajo `<body>` (o bajo un nodo sin esas propiedades).
+
+Las verificaciones automaticas corren solo en Chrome. Safari, iOS Safari y Firefox aun no estan verificados, ver [Limites conocidos](#limites-conocidos).
+
+---
+
+## Aislamiento (Shadow DOM)
+
+El widget se monta dentro de un Shadow DOM (`mode: 'open'`) alojado en un unico elemento `<suportum-chat-host>`, y trae su propio CSS dentro de ese shadow root. No necesita nada de tu pagina ni la toca:
+
+- **Sin Tailwind ni CSS del host.** Funciona igual en una pagina con Tailwind, Bootstrap, CSS puro o sin CSS. No agrega nada a `document.head` y no hay hoja de estilos que importar.
+- **El CSS del host no cambia su aspecto.** Verificado en Chrome contra una pagina hostil de prueba: resets globales (`* { all: unset !important }`), `button { display: none !important }`, `html { font-size: 62.5% }`, `html { zoom: 1.5 }`, `direction: rtl`, clases como `.btn` o `.modal`, reglas `:focus`, variables CSS del host, `@keyframes` y `@font-face` con los mismos nombres y una regla `::backdrop` global. Los estilos calculados y la geometria del widget son identicos a los de una pagina sin CSS. Sus estilos no se filtran hacia afuera.
+- **El JavaScript del host no lo rompe.** Un manejador de la pagina (fase de burbuja sobre `document`, `window` o un ancestro) que cancele teclas, robe el foco o bloquee el scroll no recibe lo que pasa dentro del widget: el elemento host detiene los eventos de teclado, entrada de texto, portapapeles, puntero, clic, rueda, toque y foco antes de que salgan del widget. Teclear, pegar, seleccionar texto y hacer scroll dentro del widget funciona como en una pagina limpia, y los atajos de tu sitio (por ejemplo `/` para buscar) no se disparan mientras el usuario escribe en el widget. Un manejador registrado en fase de **captura** sobre `window` o `document` corre antes que el widget y no se puede neutralizar, ver [Limites conocidos](#limites-conocidos).
+- **El comportamiento tambien esta aislado.** No usa `history.pushState`, `popstate`, `document.title`, clases del body ni bloqueo de scroll, y solo guarda claves propias `suportum:*` en `localStorage` (ver mas abajo). Sus propios listeners sobre `window` y `document` se retiran al desmontarse.
+- **Capa superior.** En navegadores con la Popover API el elemento host se promueve a la capa superior del navegador (`popover="manual"`, sin cierre al hacer clic fuera, sin manejo de Escape, sin foco automatico). Una regla `::backdrop` de tu pagina no tiñe ni desenfoca tu pagina (el widget neutraliza el backdrop de su propio host; verificado midiendo pixeles). El widget reafirma su posicion cada vez que el usuario lo abre. Efectos secundarios: `document.querySelector(':popover-open')` en tu pagina tambien encuentra al host del widget, y un `<dialog>.showModal()` o un popover que tu sitio abra despues del widget queda encima de el.
+- **Fuentes.** El widget nunca nombra una familia concreta (ni `Inter`, ni `Roboto`, ni `Arial`...), solo palabras clave genericas: `system-ui, ui-sans-serif, sans-serif` para el texto y `monospace` para el codigo. Las fuentes que tu pagina declara con `@font-face` son visibles dentro de un shadow root y reemplazarian a una familia con nombre. Usa la fuente de interfaz del sistema del visitante.
+- **Seguro con SSR y React StrictMode.** En el servidor renderiza solo un `<suportum-chat-host>` vacio; el shadow root y su contenido se crean en el navegador tras montar.
+- **Los tamanos estan en `px`.** El widget no escala con `html { font-size }` ni con la preferencia de tamano de fuente base del navegador.
+
+Sin cambios de API: los props de `SuportumChat` y `persist` son los mismos. El contexto de React de tus propios providers alrededor de `<SuportumChat />` sigue llegando al widget (se renderiza mediante un portal). `ThemeProvider` e `I18nProvider`, si los renderizas fuera de `<SuportumChat />`, son providers de contexto simples: su contenedor `theme-*` no tiene estilos fuera del widget.
+
+---
+
+## Almacenamiento y el prop `persist`
+
+Por defecto (`persist={true}`) el widget recuerda tres preferencias en el `localStorage` de la pagina, siempre con su propio prefijo `suportum:`:
+
+| Clave | Contenido |
+|-------|-----------|
+| `suportum:theme` | `dark-dragon` o `light-clean`, se escribe cuando el usuario cambia el tema |
+| `suportum:locale` | `en` o `es`, se escribe cuando el usuario cambia el idioma |
+| `suportum:pageSize` | tamano de pagina de las listas por dispositivo |
+
+Las claves de versiones anteriores (`suportum-theme`, `suportum-locale`) se migran una vez a los nombres nuevos y se borran. Con `persist={false}` el widget nunca lee ni escribe el storage de la pagina. Nunca guarda tokens: el access token vive en memoria y el refresh en una cookie httpOnly que pone el backend. Dos widgets en una misma pagina con distinto `persist`: el tema y el idioma siguen el `persist` de cada widget, la preferencia compartida de tamano de pagina sigue al ultimo montado.
+
+---
+
+## Boton atras en Android
+
+El widget ya no agrega entradas al historial. En Android el boton atras del sistema ya no cierra el modo ventana del widget: navega tu pagina como en cualquier otro sitio. La flecha atras del encabezado del widget sigue volviendo atras dentro del widget.
+
+---
+
+## Limites conocidos
+
+Lo que el aislamiento no cubre (y por que):
+
+- **Un ancestro con `display: none`** (o `content-visibility: hidden`) oculta el host y todo lo que contiene. Si tu sitio oculta el nodo donde se monta el widget, el widget no se ve.
+- **Manejadores del sitio en fase de captura** sobre `window` o `document` (`addEventListener(type, fn, true)`) corren antes que cualquier codigo del widget. Si cancelan teclas, clics o foco, teclear y hacer clic en el widget se rompe. Esto no se puede neutralizar desde dentro de la pagina.
+- **Un `<dialog>.showModal()` o un popover que tu sitio abra despues del widget** queda encima de el en la capa superior (un modal ademas deja al widget inerte mientras esta abierto). Abrelo antes de montar el widget, o deja que el usuario vuelva a abrir el widget (reafirma su posicion).
+- **Navegadores sin la Popover API** usan `z-index` como respaldo: ver [Compatibilidad de navegadores](#compatibilidad-de-navegadores).
+- **Tu propio arbol de React.** El widget se renderiza mediante un portal de React, asi que los manejadores de React de ancestros en TU arbol (por ejemplo un `onKeyDown` en un `div` que envuelve a `<SuportumChat />`) siguen recibiendo sus eventos sinteticos por la propagacion propia de React. Monta el widget como hermano de esos contenedores.
+- **Cambios de `html { zoom }` posteriores al montaje** se compensan al redimensionar la ventana o al abrir el widget, no en el instante en que ocurren (el navegador no avisa de ese cambio).
+- **No verificado:** Safari, iOS Safari y Firefox (las verificaciones automaticas corren en Chrome) y el teclado virtual de iOS y Android (sin dispositivo).
+- **Preferencias del usuario** como el zoom del navegador, `prefers-reduced-motion` y `prefers-color-scheme` llegan al widget por diseno, como llegan a cualquier pagina.
+
+---
+
+## Probar el aislamiento
+
+El repositorio (no el paquete npm) trae verificaciones automaticas que prueban el aislamiento en un navegador real. Viven en `apps/demo/isolation/` y se ejecutan desde la carpeta del paquete:
+
+Puerta de publicacion recomendada (unos minutos): `pnpm typecheck && pnpm test:full && node scripts/audit-css.mjs && node scripts/isolation-run.mjs && pnpm smoke:consumer`. `pnpm smoke:consumer` empaca el paquete con `pnpm pack`, instala el tarball en un proyecto consumidor minimo y aparte (Vite + React, sin alias a `src`, con los paquetes de terceros enlazados del monorepo porque no hay red), renderiza el widget en una pagina con CSS hostil basico y un manejador de teclado hostil, y comprueba en Chrome headless que el host tiene shadow root abierto, que el CSS del widget esta dentro (ninguno en `document`), que el login abre con un clic real, que la geometria del panel y el color de un boton son iguales a los de la misma pagina sin CSS hostil, que teclear `a b/c` da `a b/c` y que no hay errores de consola (unos 10 segundos; borra su carpeta temporal y sus enlaces). Las verificaciones largas de abajo (`--live`, `--residue`, `--mutation-test`) se ejecutaron una vez con sus resultados registrados en el spec y son OPCIONALES: corrilas cuando cambies el aislamiento.
+
+```bash
+pnpm test:full                              # construye el paquete y corre todas las pruebas unitarias (sin el build, las pruebas que necesitan dist/ se omiten con un aviso visible)
+node scripts/audit-css.mjs                  # audita el CSS compilado (tras pnpm build)
+node scripts/isolation-run.mjs              # construye la demo en una carpeta temporal, levanta su propio servidor estatico y Chrome headless
+node scripts/isolation-run.mjs --dist ../../apps/demo/dist   # reutiliza un build de la demo
+node scripts/isolation-run.mjs --base-url http://localhost:<puerto-alto>   # contra un servidor que ya corre (nunca tus puertos de desarrollo, como 5173 u 8001)
+node scripts/isolation-run.mjs --pages hostile --scenarios login --screenshots ./shots   # subconjuntos y capturas PNG
+node scripts/isolation-run.mjs --residue    # corre tambien los residuos documentados, que deben fallar
+node scripts/isolation-run.mjs --mutation-test   # vacia el CSS del host en una copia temporal: el runner debe fallar
+pnpm smoke:consumer                         # empaca el paquete y lo usa desde un proyecto consumidor aparte
+```
+
+Requiere Chrome o Chromium (define `CHROME_PATH` si no esta en una ruta estandar) y Node 22 o superior. Abre cuatro paginas: `clean.html` (sin CSS del host, la referencia), `hostile.html` (CSS extremo, variables CSS, una regla `::backdrop` global y manejadores de JavaScript hostiles), `host-tailwind.html` (Tailwind v4 real) y `host-plain.html` (CSS puro de un sitio normal), cada una con los escenarios `login`, `register`, `error`, `register-error` y `connection` y los temas oscuro y claro, contra un backend falso determinista (sin red). Primero prueba que cada host esta realmente activo (una pagina cuyo CSS no se aplico pasaria por vacuidad), despues compara una huella de cada nodo del widget (estilos calculados y geometria) contra la pagina limpia, comprueba que el widget no altera tu pagina (historial, almacenamiento, globales, head, foco, scroll, listeners), mide pixeles para el `::backdrop` y teclea, pega, selecciona y hace scroll dentro del widget con entrada real del navegador mientras los manejadores hostiles estan instalados. Imprime una tabla PASS/FAIL y sale con codigo 1 si algo falla. Tambien puedes abrir cualquier pagina a mano en el servidor de desarrollo de la demo (`/isolation/hostile.html?scenario=register&theme=light`) y leer el informe en pantalla. Detalles: `frontend/features/19-feature-style-isolation.md`.
+
+### Probar el aislamiento con sesion iniciada (modo live)
+
+```powershell
+node scripts/isolation-run.mjs --live                       # todos los roles x paginas x temas y las verificaciones funcionales
+node scripts/isolation-run.mjs --live --roles admin --pages hostile,clean --themes dark   # un subconjunto
+node scripts/isolation-run.mjs --live --no-functional       # solo el recorrido de huellas de estilo
+node scripts/isolation-run.mjs --live --no-walk --pages hostile,clean   # solo las verificaciones funcionales (ids `live-*`)
+```
+
+`--live` necesita el entorno virtual del backend (`backend/.venv`). Siembra una base SQLite **temporal** con datos deterministas (usuarios de los tres roles, historial de General, 45 tickets, pedidos, chats directos), arranca un **backend real en un puerto alto libre** con variables de entorno explicitas que anulan cualquier `.env` (`DATABASE_URL` y `UPLOAD_DIR` temporales, `SECRET_KEY` de prueba, correo desactivado) y conduce Chrome con eventos CDP reales (texto, clics, teclas, portapapeles, rueda) por todas las apps que ve cada rol. Nunca lee `backend/.env`, no toca `backend/data` ni `backend/uploads`, no usa el puerto 8001 ni el 5173 y no envia correo. Las cuentas y contrasenas de prueba se generan en cada corrida y se borran con la carpeta temporal. Sale con codigo 1 si hay una diferencia o un check fallido. El check del teclado virtual se reporta como no medible (`N/M`) y no cuenta como PASS. Detalles: `frontend/features/19-feature-style-isolation.md`, seccion 11.
+
+---
 ## Como funciona
 
 1. El widget renderiza un botón flotante fijo en la esquina de la pantalla.

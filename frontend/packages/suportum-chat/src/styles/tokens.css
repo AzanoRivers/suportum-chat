@@ -1,4 +1,8 @@
 .suportum-root {
+  /* Capa raiz del widget: maximo practico (entero de 32 bits con signo). Los z-index internos (dialogos 35, aviso de
+     sesion 40, tooltip 10...) son relativos a este contexto de apilamiento y no cambian. */
+  --suportum-z-root: 2147483647;
+
   /* Scrollbar: Dragon OS dark (override en .theme-light-clean) */
   --sb-thumb:       rgba(79, 195, 255, 0.22);
   --sb-thumb-hover: rgba(79, 195, 255, 0.48);
@@ -60,8 +64,13 @@
   --color-text-on-accent: #000814;
   --color-toggle-knob:    #ffffff;
 
-  --font-ui:   'Inter', system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', monospace;
+  /* Solo palabras clave genericas: el unico tipo de familia que un @font-face del host NO puede redefinir (un @font-face con
+     el nombre de una familia concreta, "Inter", "Roboto", "Arial", cambiaria la fuente del widget porque las fuentes del
+     documento son visibles dentro del shadow root). `scripts/audit-css.mjs` (FONT_FAMILY_NAMED) lo exige. */
+  --font-ui:   system-ui, ui-sans-serif, sans-serif;
+  /* Mono: solo `monospace`. `ui-monospace` NO es palabra clave en Chrome fuera de Apple: se trata como nombre de familia y un
+     @font-face "ui-monospace" del host la reemplazaba (fuga hallada en la verificacion con sesion, spec 11.8). */
+  --font-mono: monospace;
 
   --radius-sm:  8px;
   --radius-md: 14px;
@@ -72,4 +81,31 @@
 
   --color-overlay:       rgba(3, 11, 58, 0.75);
   --color-overlay-heavy: rgba(3, 11, 58, 0.94);
+
+  /* Variables que el CODIGO fija en linea sobre el elemento que las usa (style={{ '--x': ... }}) o que solo se leen con valor de
+     respaldo. Las custom properties se HEREDAN a traves del shadow root: si la pagina host declara una con el mismo nombre en
+     :root, el widget la leeria. Declararlas `initial` aqui las deja sin valor (guaranteed-invalid) y corta esa herencia; el
+     estilo en linea de cada elemento, mas cercano, sigue ganando. `scripts/audit-css.mjs` (CUSTOM_PROP_NOT_DEFINED) exige que
+     toda variable leida por el CSS este declarada en algun sitio del widget. */
+  --app-color: initial;
+  --feedback-collapse-ms: initial;
+  --feedback-out-ms: initial;
+  --ft-duration: initial;
+  --glitch-dir: initial;
+  --glitch-shift: initial;
+  --i: initial;
+  --icon-delay: initial;
+  --lb-s: initial;
+  --lb-x: initial;
+  --lb-y: initial;
+  --session-notice-in-ms: initial;
+  --session-notice-out-ms: initial;
+  --tc-accent: initial;
+  --tc-bg: initial;
+  --tc-surface: initial;
+  --tc-text: initial;
+  --tip-arrow: initial;
+  --tip-x: initial;
+  --tip-y: initial;
+  --tx-step: initial;
 }

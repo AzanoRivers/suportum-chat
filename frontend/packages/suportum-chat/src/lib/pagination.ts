@@ -1,6 +1,8 @@
 // Paginacion en cliente de las listas de Tickets y Usuarios. Funciones puras, sin dependencias de React.
 // Se aplica sobre la lista ya filtrada y ordenada: filtros, orden, conteos y cambios en vivo siguen correctos.
 
+import { readStorage, STORAGE_KEYS, writeStorage } from './safeStorage.ts'
+
 export const PAGE_SIZES = [20, 40, 60] as const
 export type PageSize = (typeof PAGE_SIZES)[number]
 export const DEFAULT_PAGE_SIZE: PageSize = 20
@@ -69,25 +71,16 @@ export function pageWindow(page: number, count: number): PageWindowItem[] {
   return [1, 'ellipsis', current, 'ellipsis', last]
 }
 
-// Preferencia de tamano por dispositivo (compartida por las dos listas). Lectura y escritura seguras:
-// sin localStorage (SSR, tests, modo privado) o con un valor invalido se usa el defecto.
-const STORAGE_KEY = 'suportum:pageSize'
-
+// Preferencia de tamano por dispositivo (compartida por las dos listas). Todo el acceso pasa por safeStorage:
+// sin storage (SSR, tests, modo privado), con la persistencia apagada o con un valor invalido se usa el defecto.
 export function readStoredPageSize(): PageSize {
-  try {
-    if (typeof localStorage === 'undefined') return DEFAULT_PAGE_SIZE
-    return normalizePageSize(Number(localStorage.getItem(STORAGE_KEY)))
-  } catch {
-    return DEFAULT_PAGE_SIZE
-  }
+  const stored = readStorage(STORAGE_KEYS.pageSize)
+  if (!stored.ok) return DEFAULT_PAGE_SIZE
+  return normalizePageSize(Number(stored.value))
 }
 
 export function storePageSize(size: PageSize): void {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, String(size))
-  } catch {
-    // Sin almacenamiento: la preferencia vive solo en memoria.
-  }
+  writeStorage(STORAGE_KEYS.pageSize, String(size))
 }
 
 /** El paginador solo aparece cuando hay mas de una pagina (el selector de tamano vive en el menu de la barra). */

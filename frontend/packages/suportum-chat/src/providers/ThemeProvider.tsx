@@ -2,13 +2,13 @@ import {
   createContext,
   useContext,
   useState,
-  useEffect,
   type ReactNode,
 } from 'react'
+import { LEGACY_KEYS, STORAGE_KEYS, readStorageMigrating, writeStorage } from '../lib/safeStorage'
+import { usePersistence } from './PersistenceContext'
 
 type Theme = 'dark-dragon' | 'light-clean'
 
-const STORAGE_KEY = 'suportum-theme'
 const DEFAULT_THEME: Theme = 'dark-dragon'
 
 interface ThemeContextValue {
@@ -27,27 +27,18 @@ interface ThemeProviderProps {
 }
 
 export function ThemeProvider({ children, initialTheme }: ThemeProviderProps) {
+  const persist = usePersistence()
   const [theme, setThemeState] = useState<Theme>(() => {
     if (initialTheme) return initialTheme
-    try {
-      const stored = localStorage.getItem(STORAGE_KEY)
-      if (stored === 'dark-dragon' || stored === 'light-clean') return stored
-    } catch {
-      // localStorage not available
-    }
+    const stored = readStorageMigrating(STORAGE_KEYS.theme, LEGACY_KEYS.theme, persist)
+    if (stored.ok && (stored.value === 'dark-dragon' || stored.value === 'light-clean')) return stored.value
     return DEFAULT_THEME
   })
 
-  useEffect(() => {
-    try {
-      localStorage.setItem(STORAGE_KEY, theme)
-    } catch {
-      // localStorage not available
-    }
-  }, [theme])
-
+  // Solo se escribe cuando el usuario cambia el tema: montar el widget no deja rastro en el storage de la pagina.
   const setTheme = (next: Theme) => {
     setThemeState(next)
+    writeStorage(STORAGE_KEYS.theme, next, persist)
   }
 
   return (

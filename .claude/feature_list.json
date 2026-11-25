@@ -332,13 +332,14 @@
       "id": "f19",
       "name": "Aislamiento total del widget (frontend)",
       "file": "frontend/features/19-feature-style-isolation.md",
-      "status": "in_progress",
+      "status": "implemented",
+      "completed": "2026-11-25",
       "depends_on": [
         "f00",
         "f06",
         "f12"
       ],
-      "notes": "Fases 0 y 1 hechas (keyframes con prefijo suportum, rem a px en el build, reset propio acotado con all: initial, audit con reglas ERROR y la demo sin preflight). Pendiente: Shadow DOM con migracion de handlers (fases 2 y 3), pagina hostil y audit ampliado (fase 4), aislamiento de comportamiento: historial, almacenamiento y listeners (fase 5). Criterios de aceptacion finales en la spec y en .claude/progress/current.md."
+      "notes": "Aislamiento total del widget: Shadow DOM open bajo suportum-chat-host promovido a la capa superior (Popover API con respaldo de z-index), CSS compilado a string con rem a px, reset propio y --tw-* inicializados e inyectado dentro del shadow, fuentes genericas, escudo de eventos en el host contra JavaScript del sitio, ::backdrop mitigado, historial y almacenamiento aislados (persist y safeStorage con claves suportum:*). Verificado con auditoria de CSS, paginas hostiles y de host Tailwind y CSS puro (52 de 52), prueba de consumo del paquete empacado (pnpm smoke:consumer) y verificacion con sesion iniciada. Pendiente fuera del alcance verificado: Safari, iOS, Firefox y teclado virtual."
     }
   ]
 }

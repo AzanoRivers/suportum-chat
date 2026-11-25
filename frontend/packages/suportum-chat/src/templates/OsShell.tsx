@@ -6,6 +6,7 @@ import { WindowControls } from '../atoms/WindowControls'
 import { AppLauncher } from '../organisms/AppLauncher'
 import { disconnectSocket } from '../lib/socket'
 import { requestAuthAnimation } from '../lib/authAnimation'
+import { resolveBackAction } from '../lib/backNav'
 import { useProjectBrandingPublic } from '../hooks/useProjectBrandingPublic'
 import type { AppDef } from '../organisms/AppLauncher'
 
@@ -33,15 +34,13 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
   // Manejador de "atras" de la app abierta (navegacion interna); null = volver al launcher
   const backHandlerRef   = useRef<(() => void) | null>(null)
   const setBackHandler   = useCallback((handler: (() => void) | null) => { backHandlerRef.current = handler }, [])
-  // true mientras tenemos una entrada en el historial del navegador (se limpia al volver al launcher)
-  const hasHistoryEntry  = useRef(false)
 
   useEffect(() => () => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
   }, [])
 
-  // UI-only go-home (no toca el historial)
-  const goHomeUI = useCallback(() => {
+  // Volver al launcher (solo estado del widget: no toca el historial del navegador de la pagina host)
+  const goHome = useCallback(() => {
     backHandlerRef.current = null
     setActiveApp(null)
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
@@ -51,46 +50,11 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
     }, SLIDE_MS + 30)
   }, [])
 
-  // Botón de header: sincroniza historial + UI
-  const goHome = useCallback(() => {
-    if (hasHistoryEntry.current) {
-      hasHistoryEntry.current = false
-      // history.back() es asíncrono; el popstate llega después,
-      // pero hasHistoryEntry ya es false, así que el handler lo ignora.
-      history.back()
-    }
-    goHomeUI()
-  }, [goHomeUI])
-
-  // Interceptar botón físico atrás / gesto swipe-back
-  useEffect(() => {
-    const onPopState = () => {
-      if (!hasHistoryEntry.current) return
-      // La app tiene un nivel interno abierto: el atras fisico/gesto lo cierra y se
-      // restituye la entrada del historial que acaba de consumirse.
-      if (backHandlerRef.current) {
-        backHandlerRef.current()
-        history.pushState({ suportumWidget: true }, '')
-        return
-      }
-      hasHistoryEntry.current = false
-      goHomeUI()
-    }
-    window.addEventListener('popstate', onPopState)
-    return () => window.removeEventListener('popstate', onPopState)
-  }, [goHomeUI])
-
   // Abrir app
   const openApp = useCallback((appId: string, initialState?: unknown) => {
     const app = apps.find(a => a.id === appId)
     if (!app) return
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
-
-    // Empujar entrada al historial solo al salir del launcher (una sola entrada por "sesión de app")
-    if (!hasHistoryEntry.current) {
-      history.pushState({ suportumWidget: true }, '')
-      hasHistoryEntry.current = true
-    }
 
     setRenderedInitialState(initialState ?? null)
     setRenderedApp(app)
@@ -100,9 +64,10 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
 
   // Atras del header: primero la navegacion interna de la app, luego el launcher
   const handleBack = useCallback(() => {
-    if (backHandlerRef.current) backHandlerRef.current()
-    else goHome()
-  }, [goHome])
+    const action = resolveBackAction(activeApp !== null, backHandlerRef.current !== null)
+    if (action === 'inner') backHandlerRef.current?.()
+    else if (action === 'launcher') goHome()
+  }, [activeApp, goHome])
 
   // Cerrar sesión
   const handleDisconnect = useCallback(() => {

@@ -6,6 +6,7 @@ import { EmojiPicker } from './EmojiPicker'
 import { CommandSuggestions, type SuggestionItem } from './CommandSuggestions'
 import { AssigneeSuggestions, assigneeOptionId, type AssigneeItem } from './AssigneeSuggestions'
 import type { Assignee } from '../lib/assignees'
+import { activeElementOf, isEditableElement, pageActiveElementOf } from '../lib/domScope'
 import type { AssigneesStatus } from '../hooks/useAssignees'
 import { useComposerMachine } from '../hooks/useComposerMachine'
 import type { AssigneeEnv } from '../lib/machines/composerMachine'
@@ -90,10 +91,11 @@ export function MessageInput({ roomId, onSend, onSendImage, onTyping, disabled, 
     const timer = setTimeout(() => {
       const ta = textareaRef.current
       if (!ta || focusedRef.current) return
-      const active = document.activeElement
-      const typingElsewhere = active instanceof HTMLElement && active !== ta
-        && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)
-      if (typingElsewhere) return
+      // Otro campo del widget (activeElement del shadow) o un campo de la PAGINA (document.activeElement, que el shadow no ve).
+      const active = activeElementOf(ta)
+      const typingInWidget = active !== null && active !== ta && isEditableElement(active)
+      const typingInPage = isEditableElement(pageActiveElementOf(ta))
+      if (typingInWidget || typingInPage) return
       focusedRef.current = true
       ta.focus({ preventScroll: true })
     }, 350)

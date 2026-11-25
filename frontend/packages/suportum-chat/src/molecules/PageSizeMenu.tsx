@@ -4,6 +4,7 @@ import { useI18n } from '../i18n'
 import { useMenuDismiss } from '../hooks/useMenuDismiss'
 import { pickMenuSide, type MenuSide } from '../lib/menuPlacement'
 import { PAGE_SIZES } from '../lib/pagination'
+import { activeElementOf } from '../lib/domScope'
 
 interface PageSizeMenuProps {
   /** Texto del conteo ("11 de 11"): es lo que se ve en el boton. */
@@ -60,7 +61,7 @@ export function PageSizeMenu({ countText, pageSize, onPageSize, open, onOpenChan
 
   const handleMenuKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const list = items()
-    const current = list.indexOf(document.activeElement as HTMLElement)
+    const current = list.indexOf(activeElementOf(menuRef.current) as HTMLElement)
     const move = (index: number) => {
       e.preventDefault()
       list[(index + list.length) % list.length]?.focus()

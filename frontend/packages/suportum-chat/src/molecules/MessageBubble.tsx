@@ -2,6 +2,9 @@ import { memo, useState, useRef, useEffect } from 'react'
 import { ChevronDown, Trash2 } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { ImageAttachment } from './ImageAttachment'
+import { useScopeRoot } from '../atoms/ScopeRootContext'
+import { eventPath, getScopeRoot, isEventFromScope, pathIncludes, rootNodeOf, selectionTextOf } from '../lib/domScope'
+import { addScopedListener } from '../lib/scopeEvents'
 import { type Message } from '../store/chatStore'
 
 interface MessageBubbleProps {
@@ -31,29 +34,28 @@ export const MessageBubble = memo(function MessageBubble({
   const [dropdownAlign, setDropdownAlign] = useState<'left' | 'right'>('left')
   const menuRef = useRef<HTMLDivElement>(null)
   const btnRef = useRef<HTMLButtonElement>(null)
+  const scope = useScopeRoot()
 
   useEffect(() => {
     if (!menuOpen) return
     const onMouseDown = (e: MouseEvent) => {
-      if (!menuRef.current?.contains(e.target as Node)) setMenuOpen(false)
+      if (!pathIncludes(eventPath(e), menuRef.current)) setMenuOpen(false)
     }
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return
+      if (!isEventFromScope(e, getScopeRoot(menuRef.current))) return
       setMenuOpen(false)
       btnRef.current?.focus()
     }
-    document.addEventListener('mousedown', onMouseDown)
-    document.addEventListener('keydown', onKeyDown)
-    return () => {
-      document.removeEventListener('mousedown', onMouseDown)
-      document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [menuOpen])
+    const offMouse = addScopedListener(scope, 'mousedown', onMouseDown, { page: true })
+    const offKey = addScopedListener(scope, 'keydown', onKeyDown)
+    return () => { offMouse(); offKey() }
+  }, [menuOpen, scope])
 
   // Tocar la burbuja la selecciona o deselecciona. Si el usuario esta seleccionando texto no se interfiere.
   const handleBubbleClick = () => {
     if (!onDelete || !onToggleSelect) return
-    if (window.getSelection()?.toString()) return
+    if (selectionTextOf(rootNodeOf(menuRef.current ?? btnRef.current))) return
     onToggleSelect(message.id)
   }
 

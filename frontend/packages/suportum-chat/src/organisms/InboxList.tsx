@@ -16,6 +16,9 @@ import { useListTransition } from '../hooks/useListTransition'
 import { useScrollTopOnChange } from '../hooks/useScrollTopOnChange'
 import { clampPage, sliceAt } from '../lib/pagination'
 import { directErrorKey } from '../lib/directErrors'
+import { useScopeRoot } from '../atoms/ScopeRootContext'
+import { activeElementOf, eventPath, pathFindMatch } from '../lib/domScope'
+import { addScopedListener } from '../lib/scopeEvents'
 import { closeDirectChat, fetchInbox, openDirectChat, removeDirectChat, reopenDirectChat, type DirectSearchUser } from '../lib/inboxApi'
 import { sortByActivity } from '../lib/inboxState'
 import { buildInboxSearchIndex, countUnreadChats, filterChats, searchChats } from '../lib/inboxView'
@@ -86,6 +89,7 @@ function InboxListContent({ onOpen }: InboxListProps) {
   }, [intro, isLoading, hasChats])
 
   // Tarjeta seleccionada (tactil): una a la vez. Tocar fuera de ella la deselecciona.
+  const scope = useScopeRoot()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const toggleSelect = useCallback((id: string) => {
     setSelectedId((cur) => (cur === id ? null : id))
@@ -93,12 +97,11 @@ function InboxListContent({ onOpen }: InboxListProps) {
   useEffect(() => {
     if (selectedId === null) return
     const onPointerDown = (e: PointerEvent) => {
-      const card = (e.target as Element | null)?.closest?.('[data-chat-id]')
+      const card = pathFindMatch(eventPath(e), '[data-chat-id]') as Element | null
       if (card?.getAttribute('data-chat-id') !== selectedId) setSelectedId(null)
     }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [selectedId])
+    return addScopedListener(scope, 'pointerdown', onPointerDown, { page: true })
+  }, [selectedId, scope])
 
   const showFailure = useCallback((code: string) => {
     setListFeedback({ type: 'error', message: t(directErrorKey(code)) })
@@ -117,7 +120,7 @@ function InboxListContent({ onOpen }: InboxListProps) {
   const requestDelete = useCallback((chat: DirectChat) => {
     setPendingDelete((cur) => {
       if (cur) return cur
-      const active = document.activeElement
+      const active = activeElementOf(scrollRef.current)
       return { chat, opener: active instanceof HTMLElement ? active : null }
     })
   }, [])

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { clampSearch, normalizeSearch } from '../lib/searchText.ts'
 import { bumpViewChange } from '../lib/listTransition.ts'
-import { normalizePageSize, readStoredPageSize, storePageSize } from '../lib/pagination.ts'
+import { DEFAULT_PAGE_SIZE, normalizePageSize, readStoredPageSize, storePageSize } from '../lib/pagination.ts'
 import { DEFAULT_USER_FILTERS, type RoleFilter, type StatusFilter } from '../lib/userView.ts'
 
 // Vista de la lista de Usuarios (filtros, pagina y panel abierto). Sobrevive a abrir un detalle y volver, y se
@@ -48,7 +48,8 @@ export const useUserViewStore = create<UserViewState>((set) => ({
   filtersOpen: false,
   search: '',
   page: 1,
-  pageSize: readStoredPageSize(),
+  // El valor guardado se aplica al montar el widget (hydratePageSizes), no al importar el modulo.
+  pageSize: DEFAULT_PAGE_SIZE,
   viewChange: 0,
   setPage: (page) => set({ page: normPage(page) }),
   changePage: (page) =>

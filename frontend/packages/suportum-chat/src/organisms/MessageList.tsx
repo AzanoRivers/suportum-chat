@@ -6,6 +6,9 @@ import { useAuthStore } from '../store/authStore'
 import { useTodayKey } from '../hooks/useTodayKey'
 import { formatDayLabel, localDayKey } from '../lib/dayLabel'
 import { canDeleteMessage } from '../lib/messageActions'
+import { useScopeRoot } from '../atoms/ScopeRootContext'
+import { eventPath, pathFindMatch } from '../lib/domScope'
+import { addScopedListener } from '../lib/scopeEvents'
 import { type Message } from '../store/chatStore'
 import { MessageBubble } from '../molecules/MessageBubble'
 import { TypingIndicator } from '../molecules/TypingIndicator'
@@ -122,6 +125,7 @@ export function MessageList({
   const deleteHandler = canDelete ? requestDelete : undefined
 
   // Mensaje seleccionado (tactil): uno a la vez. Tocar fuera de el lo deselecciona.
+  const scope = useScopeRoot()
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const toggleSelect = useCallback((id: string) => {
     setSelectedId((cur) => (cur === id ? null : id))
@@ -129,12 +133,11 @@ export function MessageList({
   useEffect(() => {
     if (selectedId === null) return
     const onPointerDown = (e: PointerEvent) => {
-      const row = (e.target as Element | null)?.closest?.('[data-msg-id]')
+      const row = pathFindMatch(eventPath(e), '[data-msg-id]') as Element | null
       if (row?.getAttribute('data-msg-id') !== selectedId) setSelectedId(null)
     }
-    document.addEventListener('pointerdown', onPointerDown)
-    return () => document.removeEventListener('pointerdown', onPointerDown)
-  }, [selectedId])
+    return addScopedListener(scope, 'pointerdown', onPointerDown, { page: true })
+  }, [selectedId, scope])
   // Sin permiso de borrado no hay nada que seleccionar.
   useEffect(() => {
     if (!deleteHandler) setSelectedId(null)

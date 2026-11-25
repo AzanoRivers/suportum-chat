@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { RefObject } from 'react'
+import { useScopeRoot } from '../atoms/ScopeRootContext'
+import { getScopeRoot, isEventFromScope } from '../lib/domScope'
+import { addScopedListener } from '../lib/scopeEvents'
 import {
   TOOLTIP_DELAY_MS, TOOLTIP_FADE_MS, TOOLTIP_ID, computeTooltipPosition, estimateTooltipHeight, getLastTooltipClosedAt,
   isHoverCapable, markTooltipClosed, shouldScheduleTooltip, tooltipDelayFor, type TooltipContent, type TooltipPosition,
@@ -32,6 +35,7 @@ function isFocusVisible(el: Element): boolean {
  * Cursor: solo con hover real (matchMedia). Teclado (:focus-visible): en cualquier dispositivo, tras el mismo retraso.
  */
 export function useHoverTooltip({ containerRef, disabled = false, delayMs = TOOLTIP_DELAY_MS }: Options) {
+  const scope = useScopeRoot()
   const [tip, setTip] = useState<TooltipView | null>(null)
   const tipRef = useRef<TooltipView | null>(null)
   const showTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -60,16 +64,18 @@ export function useHoverTooltip({ containerRef, disabled = false, delayMs = TOOL
 
   const attach = useCallback(() => {
     if (detachRef.current) return
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') dismiss() }
     const container = containerRef.current
-    document.addEventListener('keydown', onKey)
+    // Solo un Escape con el foco dentro del widget; el de la pagina anfitriona no lo toca.
+    const scopeRoot = getScopeRoot(container)
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape' && isEventFromScope(e, scopeRoot)) dismiss() }
+    const offKey = addScopedListener(scope, 'keydown', onKey)
     // El scroll no burbujea: captura en el contenedor para atrapar el de la grilla de iconos
     container?.addEventListener('scroll', dismiss, true)
     detachRef.current = () => {
-      document.removeEventListener('keydown', onKey)
+      offKey()
       container?.removeEventListener('scroll', dismiss, true)
     }
-  }, [containerRef, dismiss])
+  }, [containerRef, dismiss, scope])
 
   const start = useCallback((id: string, content: TooltipContent, el: HTMLElement) => {
     if (showTimer.current !== null) clearTimeout(showTimer.current)

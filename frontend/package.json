@@ -5,5 +5,8 @@
     "build": "pnpm --filter suportum-chat build",
     "typecheck": "pnpm --filter suportum-chat typecheck",
     "dev": "pnpm --filter demo dev"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.7"
   }
 }
