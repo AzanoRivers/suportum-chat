@@ -2,16 +2,16 @@
 .mini-bar { display: flex; align-items: center; gap: 10px; padding: 0 1rem; height: 56px; width: 100%; }
 .mini-bar__icon-wrap {
   flex-shrink: 0; display: flex; align-items: center; justify-content: center;
-  transition: width 220ms ease-out;
+  width: 20px; transition: width 220ms ease-out;
 }
-.mini-bar__icon-wrap--normal  { width: 20px; }
-.mini-bar__icon-wrap--winking { width: 32px; }
 .mini-bar__chat-icon { color: var(--color-accent); transition: transform 220ms ease-out; }
-.mini-bar__chat-icon--normal  { transform: scale(1); }
-.mini-bar__chat-icon--winking { transform: scale(1.75); }
-.mini-bar__wink-face { transition: opacity 160ms ease-out; }
-.mini-bar__wink-face--hidden  { opacity: 0; }
-.mini-bar__wink-face--visible { opacity: 1; }
+.mini-bar__wink-face { opacity: 0; transition: opacity 160ms ease-out; }
+/* El guino solo con puntero real: en tactil el hover queda pegado tras el tap */
+@media (hover: hover) {
+  .widget-minimized:hover .mini-bar__icon-wrap { width: 32px; }
+  .widget-minimized:hover .mini-bar__chat-icon { transform: scale(1.75); }
+  .widget-minimized:hover .mini-bar__wink-face { opacity: 1; }
+}
 .mini-bar__label {
   flex: 1; font-size: 0.875rem; font-weight: 500;
   color: var(--color-text-secondary); letter-spacing: 0.02em;
@@ -27,11 +27,13 @@
   color: var(--color-text-muted); cursor: pointer; flex-shrink: 0;
   transition: color 150ms ease-out, border-color 150ms ease-out;
 }
-.mini-btn:hover {
-  color: var(--color-accent);
-  border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+@media (hover: hover) {
+  .mini-btn:hover {
+    color: var(--color-accent);
+    border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+  .mini-btn--close:hover { color: var(--color-status-cancelled); border-color: rgba(255,90,122,0.35); }
 }
-.mini-btn--close:hover { color: var(--color-status-cancelled); border-color: rgba(255,90,122,0.35); }
 
 /* Chat button flotante */
 .beacon {

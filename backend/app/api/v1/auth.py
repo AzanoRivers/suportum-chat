@@ -14,6 +14,7 @@ from app.core.auth import (
     decode_token,
     hash_password,
     refresh_cookie_max_age,
+    verify_dummy_password,
     verify_password,
 )
 from app.core.guards import get_scoped_project_even_if_banned
@@ -100,7 +101,13 @@ async def login(
     ) as cursor:
         user = await cursor.fetchone()
 
-    if user is None or not verify_password(body.password, user["password"]):
+    # Usuario inexistente, inactivo o contrasena erronea: mismo trabajo de bcrypt y misma respuesta (sin enumeracion)
+    if user is None:
+        verify_dummy_password(body.password)
+        valid = False
+    else:
+        valid = verify_password(body.password, user["password"])
+    if not valid:
         record_attempt(account_key)
         raise HTTPException(status_code=401, detail="AUTH_INVALID_CREDENTIALS")
 
@@ -186,6 +193,7 @@ async def register(
         # 3. Validaciones y base de datos
         project_id = await _resolve_project(body.api_key, db)
 
+        # El hash va ANTES del INSERT: exito y conflicto gastan el mismo trabajo (sin filtrar por tiempo)
         hashed = hash_password(body.password)
         user_id = str(uuid4())
 
@@ -199,10 +207,9 @@ async def register(
         except IntegrityError as exc:
             await db.rollback()
             msg = str(exc).lower()
-            if "email" in msg:
-                raise HTTPException(status_code=409, detail="EMAIL_TAKEN")
-            if "username" in msg:
-                raise HTTPException(status_code=409, detail="USERNAME_TAKEN")
+            # Registro publico: un solo codigo para email o usuario repetido, sin indicar cual dato choco
+            if "email" in msg or "username" in msg:
+                raise HTTPException(status_code=409, detail="DATA_IN_USE")
             raise HTTPException(status_code=409, detail="INTERNAL_ERROR")
     finally:
         signup_guard.release(client_ip)

@@ -126,9 +126,11 @@
   transition: border-color 150ms ease-out, color 150ms ease-out;
   min-height: 44px;
 }
-.logo-uploader__upload-btn:hover {
-  color: var(--color-accent);
-  border-color: var(--color-accent);
+@media (hover: hover) {
+  .logo-uploader__upload-btn:hover {
+    color: var(--color-accent);
+    border-color: var(--color-accent);
+  }
 }
 .logo-uploader__error {
   font-size: 0.75rem;

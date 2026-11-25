@@ -35,3 +35,12 @@ export function resolveCardTap(opts: { hasActions: boolean; selected: boolean; c
   if (opts.canHover || !opts.hasActions || opts.selected) return 'open'
   return 'select'
 }
+
+/**
+ * Elementos del menu de tres puntos de una tarjeta. "open" va PRIMERO y hace lo mismo que el toque principal de la
+ * tarjeta; solo se muestra en dispositivos tactiles (el CSS lo oculta con raton, donde un clic en la tarjeta ya abre).
+ * Sin acciones no hay menu, asi que tampoco hay "open" suelto.
+ */
+export function withOpenItem<T extends string>(actions: readonly T[]): Array<'open' | T> {
+  return actions.length === 0 ? [] : ['open', ...actions]
+}

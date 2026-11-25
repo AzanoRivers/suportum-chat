@@ -68,7 +68,7 @@
     color: var(--tip-title);
   }
   .app-tooltip-title::before { content: '> '; opacity: 0.7; }
-  .app-tooltip-caret { margin-left: 1px; animation: app-tooltip-blink 0.9s steps(1) 4 both; }
+  .app-tooltip-caret { margin-left: 1px; animation: suportum-app-tooltip-blink 0.9s steps(1) 4 both; }
   .app-tooltip-text { color: var(--color-text-secondary); }
   .theme-light-clean .app-tooltip-text { color: var(--color-text-primary); }
 
@@ -96,32 +96,32 @@
   .app-tooltip--up .app-tooltip-link::after { bottom: -2px; }
 
   /* will-change solo durante la animacion: las clases --visible/--leaving existen solo mientras el tooltip esta montado */
-  .app-tooltip--visible .app-tooltip-panel { will-change: transform, clip-path, filter; animation: app-tooltip-on 180ms steps(8, end) both; }
-  .app-tooltip--leaving .app-tooltip-panel { animation: app-tooltip-out 120ms ease-in both; }
-  .app-tooltip--visible .app-tooltip-link { animation: app-tooltip-fade 120ms linear both; }
-  .app-tooltip--leaving .app-tooltip-link { animation: app-tooltip-out 120ms ease-in both; }
+  .app-tooltip--visible .app-tooltip-panel { will-change: transform, clip-path, filter; animation: suportum-app-tooltip-on 180ms steps(8, end) both; }
+  .app-tooltip--leaving .app-tooltip-panel { animation: suportum-app-tooltip-out 120ms ease-in both; }
+  .app-tooltip--visible .app-tooltip-link { animation: suportum-app-tooltip-fade 120ms linear both; }
+  .app-tooltip--leaving .app-tooltip-link { animation: suportum-app-tooltip-out 120ms ease-in both; }
 
   /* Encendido: barrido de izquierda a derecha con destello y un tic horizontal; despues queda estable */
-  @keyframes app-tooltip-on {
+  @keyframes suportum-app-tooltip-on {
     0% { opacity: 1; clip-path: inset(0 100% 0 0); filter: brightness(1.8); }
     60% { opacity: 1; clip-path: inset(0 0 0 0); transform: translateX(-2px); filter: brightness(1.5); }
     75% { opacity: 1; transform: translateX(2px); filter: brightness(1.3); }
     100% { opacity: 1; clip-path: inset(0 0 0 0); transform: translateX(0); filter: brightness(1); }
   }
-  @keyframes app-tooltip-out {
+  @keyframes suportum-app-tooltip-out {
     from { opacity: 1; }
     to { opacity: 0; }
   }
-  @keyframes app-tooltip-fade {
+  @keyframes suportum-app-tooltip-fade {
     from { opacity: 0; }
     to { opacity: 1; }
   }
-  @keyframes app-tooltip-blink {
+  @keyframes suportum-app-tooltip-blink {
     0%, 50% { opacity: 1; }
     50.01%, 100% { opacity: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .app-tooltip--visible .app-tooltip-panel { will-change: auto; animation: app-tooltip-fade 120ms linear both; }
+    .app-tooltip--visible .app-tooltip-panel { will-change: auto; animation: suportum-app-tooltip-fade 120ms linear both; }
     .app-tooltip-caret { animation: none; opacity: 0; }
   }
 }

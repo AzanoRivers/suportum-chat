@@ -1,30 +1,17 @@
-@import "tailwindcss";
-@import "../../../packages/suportum-chat/src/styles/tokens.css";
-@import "../../../packages/suportum-chat/src/styles/utilities.css";
-@import "../../../packages/suportum-chat/src/styles/animations.css";
-@import "../../../packages/suportum-chat/src/styles/layout.css";
-@import "../../../packages/suportum-chat/src/styles/atoms/buttons.css";
-@import "../../../packages/suportum-chat/src/styles/atoms/feedback.css";
-@import "../../../packages/suportum-chat/src/styles/molecules/forms.css";
-@import "../../../packages/suportum-chat/src/styles/molecules/badges.css";
-@import "../../../packages/suportum-chat/src/styles/molecules/step-indicator.css";
-@import "../../../packages/suportum-chat/src/styles/molecules/theme-card.css";
-@import "../../../packages/suportum-chat/src/styles/molecules/project-logo.css";
-@import "../../../packages/suportum-chat/src/styles/molecules/message-input.css";
-@import "../../../packages/suportum-chat/src/styles/molecules/message-bubble.css";
-@import "../../../packages/suportum-chat/src/styles/molecules/emoji-picker.css";
-@import "../../../packages/suportum-chat/src/styles/themes/light-clean.css";
-@import "../../../packages/suportum-chat/src/styles/atoms/inputs.css";
-@import "../../../packages/suportum-chat/src/styles/atoms/window-controls.css";
-@import "../../../packages/suportum-chat/src/styles/atoms/fade-transition.css";
-@import "../../../packages/suportum-chat/src/styles/organisms/auth-views.css";
-@import "../../../packages/suportum-chat/src/styles/organisms/app-launcher.css";
-@import "../../../packages/suportum-chat/src/styles/organisms/chat-header.css";
-@import "../../../packages/suportum-chat/src/styles/organisms/chat-panel.css";
-@import "../../../packages/suportum-chat/src/styles/organisms/setup.css";
-@import "../../../packages/suportum-chat/src/styles/templates/widget-shell.css";
-@import "../../../packages/suportum-chat/src/styles/templates/os-shell.css";
-@import "../../../packages/suportum-chat/src/styles/templates/floating-widget.css";
-
-@source "../../../packages/suportum-chat/src/**/*.{tsx,ts}";
-@source "./**/*.{tsx,ts}";
+/*
+ * Hoja de la demo. Solo lo propio de la demo: NO re-importa los estilos del paquete.
+ *
+ * Los estilos del widget los carga el propio paquete: `suportum-chat` (alias a
+ * packages/suportum-chat/src/index.ts, ver vite.config.ts) importa `src/styles/tailwind.css`,
+ * que a su vez importa `reset.css` y `globals.css` con todos los archivos. Asi hay una sola fuente
+ * de verdad: un archivo CSS nuevo del paquete entra en la demo sin tocar este archivo, y el HMR
+ * sigue funcionando. Re-importarlos aqui duplicaba el CSS y quedaba desactualizado.
+ *
+ * La demo YA NO importa el preflight de Tailwind (feature 19, fase 1): el widget trae su propio
+ * reset acotado a `.suportum-root` (`src/styles/reset.css`) y debe verse igual solo con lo que
+ * trae el paquete. Esa es la prueba de que es autosuficiente frente a un host sin reset.
+ *
+ * El orden de capas se declara aqui porque este archivo se carga antes que el del paquete:
+ * `base` (el reset del widget) queda por debajo de `components` y `utilities`.
+ */
+@layer theme, base, components, utilities;

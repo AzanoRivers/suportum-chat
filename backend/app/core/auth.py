@@ -28,6 +28,16 @@ def verify_password(plain: str, hashed: str) -> bool:
         return False
 
 
+# Hash de relleno, calculado una vez al importar con la misma configuracion de rondas que hash_password. Sirve para que
+# el login de un usuario inexistente o inactivo gaste el mismo trabajo de bcrypt que el de uno existente.
+_DUMMY_PASSWORD_HASH = hash_password("suportum-dummy-password-never-matches")
+
+
+def verify_dummy_password(plain: str) -> None:
+    """Gasta el trabajo de una verificacion bcrypt contra el hash de relleno y descarta el resultado."""
+    verify_password(plain, _DUMMY_PASSWORD_HASH)
+
+
 def _build_token(payload: dict, expire_delta: timedelta) -> str:
     now = datetime.now(tz=timezone.utc)
     data = payload.copy()

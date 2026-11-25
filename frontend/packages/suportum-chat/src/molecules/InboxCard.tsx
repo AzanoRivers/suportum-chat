@@ -1,5 +1,5 @@
 import { memo, useCallback, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { Ban, Image as ImageIcon, MessageSquareOff, RotateCcw, MoreVertical, Trash2, UserX, Clock } from 'lucide-react'
+import { Ban, ExternalLink, Image as ImageIcon, MessageSquareOff, RotateCcw, MoreVertical, Trash2, UserX, Clock } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { Avatar } from '../atoms/Avatar'
 import { RoleBadge } from './RoleBadge'
@@ -11,7 +11,7 @@ import { unreadLabel, unreadOf, type DirectChat } from '../lib/inboxState'
 import { isOwnLastMessage, otherNotice, previewKind } from '../lib/inboxView'
 import { pickMenuSide, type MenuSide } from '../lib/menuPlacement'
 import { relativeTime } from '../lib/relativeTime'
-import { resolveCardTap } from '../lib/userActions'
+import { resolveCardTap, withOpenItem } from '../lib/userActions'
 
 interface InboxCardProps {
   chat: DirectChat
@@ -35,7 +35,7 @@ interface InboxCardProps {
 const MENU_ITEM_PX = 40
 const MENU_PADDING_PX = 8
 
-const ACTION_ICONS = { close: MessageSquareOff, reopen: RotateCcw, delete: Trash2 } as const
+const ACTION_ICONS = { open: ExternalLink, close: MessageSquareOff, reopen: RotateCcw, delete: Trash2 } as const
 
 function canHover(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -52,6 +52,8 @@ export const InboxCard = memo(function InboxCard({
   const closed = chat.status === 'closed'
   const actions = useMemo(() => getInboxActions({ viewerRole: role, status: chat.status }), [role, chat.status])
   const hasActions = actions.length > 0
+  // "Abrir" va primero y solo se ve en tactil (CSS); el resto son las acciones permitidas.
+  const menuItems = withOpenItem(actions)
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [side, setSide] = useState<MenuSide>('down')
@@ -83,7 +85,7 @@ export const InboxCard = memo(function InboxCard({
         buttonBottom: rect.bottom,
         boundsTop: bounds?.top ?? 0,
         boundsBottom: bounds?.bottom ?? window.innerHeight,
-        menuHeight: actions.length * MENU_ITEM_PX + MENU_PADDING_PX,
+        menuHeight: (menuItems.length - (canHover() ? 1 : 0)) * MENU_ITEM_PX + MENU_PADDING_PX,
       }))
     }
     setMenuOpen((v) => !v)
@@ -151,15 +153,23 @@ export const InboxCard = memo(function InboxCard({
             </button>
             {menuOpen && (
               <div role="menu" className={`user-menu user-menu--${side}`}>
-                {actions.map((action) => {
+                {menuItems.map((action) => {
                   const Icon = ACTION_ICONS[action]
                   return (
                     <button
                       key={action}
                       type="button"
                       role="menuitem"
-                      className={['user-menu__item', action === 'delete' ? 'user-menu__item--danger' : ''].filter(Boolean).join(' ')}
-                      onClick={() => { setMenuOpen(false); onAction(action, chat) }}
+                      className={[
+                        'user-menu__item',
+                        action === 'delete' ? 'user-menu__item--danger' : '',
+                        action === 'open' ? 'user-menu__item--touch-only' : '',
+                      ].filter(Boolean).join(' ')}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        if (action === 'open') onOpen(chat)
+                        else onAction(action, chat)
+                      }}
                     >
                       <Icon size={14} aria-hidden="true" />
                       {t(`inbox.actions.${action}`)}

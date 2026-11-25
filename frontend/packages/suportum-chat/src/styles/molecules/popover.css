@@ -1,11 +1,11 @@
 /* Popovers de la barra de las listas (Tickets y Usuarios): busqueda flotante y menu de tamano de pagina.
    Se posicionan en absoluto sobre el contenido (sin empujar la grilla) y solo animan opacity y transform. */
 
-@keyframes popover-in {
+@keyframes suportum-popover-in {
   from { opacity: 0; transform: translateY(-4px); }
   to   { opacity: 1; transform: translateY(0); }
 }
-.popover-in { animation: popover-in 140ms ease-out both; }
+.popover-in { animation: suportum-popover-in 140ms ease-out both; }
 
 /* ── Boton de solo icono de la barra (lupa) ───────────────────── */
 .bar-icon-btn {

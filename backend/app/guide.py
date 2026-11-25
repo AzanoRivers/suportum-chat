@@ -711,6 +711,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>PROJECT_NOT_FOUND</code></td><td>404</td><td>Unknown api_key or inactive project</td></tr>
           <tr><td><code>USERNAME_TAKEN</code></td><td>409</td><td>Username already registered in this project</td></tr>
           <tr><td><code>EMAIL_TAKEN</code></td><td>409</td><td>Email already registered in this project</td></tr>
+          <tr><td><code>DATA_IN_USE</code></td><td>409</td><td>Public sign-up: email or username already in use (does not say which)</td></tr>
           <tr><td><code>SLUG_TAKEN</code></td><td>409</td><td>Project slug already in use</td></tr>
           <tr><td><code>UPLOAD_TOO_LARGE</code></td><td>413</td><td>File exceeds size limit</td></tr>
           <tr><td><code>UPLOAD_TYPE_NOT_SUPPORTED</code></td><td>415</td><td>File type not allowed</td></tr>
@@ -1242,6 +1243,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>PROJECT_NOT_FOUND</code></td><td>404</td><td>api_key desconocido o proyecto inactivo</td></tr>
           <tr><td><code>USERNAME_TAKEN</code></td><td>409</td><td>Nombre de usuario ya registrado en este proyecto</td></tr>
           <tr><td><code>EMAIL_TAKEN</code></td><td>409</td><td>Email ya registrado en este proyecto</td></tr>
+          <tr><td><code>DATA_IN_USE</code></td><td>409</td><td>Registro publico: correo o usuario ya en uso (no indica cual)</td></tr>
           <tr><td><code>SLUG_TAKEN</code></td><td>409</td><td>Slug de proyecto ya en uso</td></tr>
           <tr><td><code>UPLOAD_TOO_LARGE</code></td><td>413</td><td>Archivo supera el l&iacute;mite de tama&ntilde;o</td></tr>
           <tr><td><code>UPLOAD_TYPE_NOT_SUPPORTED</code></td><td>415</td><td>Tipo de archivo no permitido</td></tr>

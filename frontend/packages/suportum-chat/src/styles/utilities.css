@@ -21,7 +21,9 @@
 .glass-panel ::-webkit-scrollbar         { width: 5px; height: 5px; }
 .glass-panel ::-webkit-scrollbar-track   { background: var(--sb-track); border-radius: 10px; }
 .glass-panel ::-webkit-scrollbar-thumb   { background: var(--sb-thumb); border-radius: 10px; }
-.glass-panel ::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); }
+@media (hover: hover) {
+  .glass-panel ::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); }
+}
 
 /* ── Fondos ──────────────────────────────────────────────────────── */
 .glass-panel {

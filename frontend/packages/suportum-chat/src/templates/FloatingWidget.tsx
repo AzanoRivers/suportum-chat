@@ -100,7 +100,6 @@ function SuportumChatInner({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const [isBarWinking, setIsBarWinking] = useState(false)
   const [enterAnim, setEnterAnim] = useState<'open' | 'restore'>('open')
   const [exitAnim, setExitAnim] = useState<'minimize' | 'close'>('minimize')
   const [isExiting, setIsExiting] = useState(false)
@@ -196,15 +195,13 @@ function SuportumChatInner({
             barGrowing    ? 'bar-grow-exit'    : '',
           ].join(' ')}
           onClick={handleRestore}
-          onMouseEnter={() => setIsBarWinking(true)}
-          onMouseLeave={() => setIsBarWinking(false)}
         >
           <div className="mini-bar">
             {/* Contenedor del ícono: crece en ancho para empujar el texto a la derecha */}
-            <div className={['mini-bar__icon-wrap', isBarWinking ? 'mini-bar__icon-wrap--winking' : 'mini-bar__icon-wrap--normal'].join(' ')}>
+            <div className="mini-bar__icon-wrap">
               <svg
                 width="16" height="16" viewBox="0 0 16 16" fill="none"
-                className={['mini-bar__chat-icon', isBarWinking ? 'mini-bar__chat-icon--winking' : 'mini-bar__chat-icon--normal'].join(' ')}
+                className="mini-bar__chat-icon"
                 aria-hidden="true"
               >
                 {/* Burbuja */}
@@ -213,7 +210,7 @@ function SuportumChatInner({
                   fill="currentColor" fillOpacity="0.85"
                 />
                 {/* Cara guino: aparece al pasar el cursor */}
-                <g className={['mini-bar__wink-face', isBarWinking ? 'mini-bar__wink-face--visible' : 'mini-bar__wink-face--hidden'].join(' ')}>
+                <g className="mini-bar__wink-face">
                   {/* Ojo izquierdo abierto */}
                   <circle cx="5" cy="5.5" r="0.75" fill="white" />
                   {/* Ojo derecho guinado */}

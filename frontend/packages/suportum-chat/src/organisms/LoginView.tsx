@@ -12,6 +12,7 @@ import { shouldResetLoginForm } from '../lib/sessionWatch'
 import { useProjectBrandingPublic } from '../hooks/useProjectBrandingPublic'
 import { requestAuthAnimation } from '../lib/authAnimation'
 import { retryOnNetworkError } from '../lib/retry'
+import { loginErrorKey } from '../lib/authErrors'
 import { useI18n, type Locale } from '../i18n'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -84,7 +85,7 @@ export function LoginView({ apiUrl, apiKey, onRegister, onClose }: LoginViewProp
       }
 
       if (!res.ok) {
-        setFeedback({ type: 'error', message: t(`errors.${data?.error?.code ?? 'INTERNAL_ERROR'}`) })
+        setFeedback({ type: 'error', message: t(loginErrorKey(data?.error?.code)) })
         return 'done'
       }
 

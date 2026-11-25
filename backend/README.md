@@ -171,7 +171,7 @@ Socket events: `direct:updated { chat }` and `direct:removed { id, room_id }` to
 - Register body adds `captcha_id` and `captcha_answer` (digits only, max 3).
 - Public errors: `RATE_LIMITED` (429, `Retry-After` of 30 to 300 s in steps of 30) for EVERY block (IP per minute, IP per hour, global per minute, circuit breaker, captcha failures per IP, captcha generation per IP) and `CAPTCHA_INVALID` (400, body `{ "error": { "code": "CAPTCHA_INVALID", "captcha": { ...new challenge... } } }`) for any captcha failure (missing, expired, reused, unknown or wrong, indistinguishable). No limits, counts or reasons are ever sent; the real reason lives in `security_events` and in the server log (`security_event kind=... ip=... count=...`).
 - Circuit breaker: when `REGISTER_GLOBAL_MAX_PER_HOUR` accounts were created in the last 60 minutes (all IPs and projects), every registration answers the same generic `429 RATE_LIMITED` as any other block (no dedicated code) and reopens by itself when the window drops below the limit. Each opening leaves a `REGISTRATION_CIRCUIT_OPEN` row in `security_events` (closed with `resolved_at`, duration and blocked attempts).
-- Data: tables `account_creations` and `security_events` (migration `009_signup_security.sql`). Read events with `app.core.security_events.list_events(db, kind=None, since=None, limit=100)` (there is no public endpoint yet).
+- Data: tables `account_creations` and `security_events` (migrations `009_signup_security.sql` and `011_account_creations_uuid.sql`). Read events with `app.core.security_events.list_events(db, kind=None, since=None, limit=100)` (there is no public endpoint yet).
 - **IP spoofing risk**: the per-IP limits trust `CF-Connecting-IP` / `X-Forwarded-For`. If the backend were reachable without Cloudflare, a client could forge them. Restrict the origin to Cloudflare IP ranges in nginx. The global limit and the circuit breaker do not depend on the IP.
 
 | Variable | Default | Meaning |
@@ -238,6 +238,7 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 |---|---|---|
 | `USERNAME_TAKEN` | 409 | Username already registered in this project |
 | `EMAIL_TAKEN` | 409 | Email address already registered in this project |
+| `DATA_IN_USE` | 409 | Public sign-up: email or username already in use (does not say which). Admin user creation keeps `EMAIL_TAKEN` / `USERNAME_TAKEN` |
 | `SLUG_TAKEN` | 409 | Project slug already in use |
 
 ### Upload Errors
@@ -448,7 +449,7 @@ Eventos de socket: `direct:updated { chat }` y `direct:removed { id, room_id }` 
 - El body de register suma `captcha_id` y `captcha_answer` (solo dígitos, máx 3).
 - Errores públicos: `RATE_LIMITED` (429, `Retry-After` de 30 a 300 s en pasos de 30) para TODO bloqueo (IP por minuto, IP por hora, global por minuto, circuito, fallos de captcha por IP, generación de captcha por IP) y `CAPTCHA_INVALID` (400, cuerpo `{ "error": { "code": "CAPTCHA_INVALID", "captcha": { ...desafío nuevo... } } }`) para cualquier fallo de captcha (faltante, vencido, reutilizado, inexistente o incorrecto, indistinguibles). Nunca se envían límites, conteos ni motivos; el motivo real queda en `security_events` y en el log del servidor (`security_event kind=... ip=... count=...`).
 - Interruptor de circuito: cuando se crearon `REGISTER_GLOBAL_MAX_PER_HOUR` cuentas en los últimos 60 minutos (todas las IPs y proyectos), todo registro responde el mismo `429 RATE_LIMITED` genérico de cualquier bloqueo (sin código propio) y se reabre solo cuando la ventana baja del límite. Cada apertura deja una fila `REGISTRATION_CIRCUIT_OPEN` en `security_events` (se cierra con `resolved_at`, duración e intentos bloqueados).
-- Datos: tablas `account_creations` y `security_events` (migración `009_signup_security.sql`). Los eventos se leen con `app.core.security_events.list_events(db, kind=None, since=None, limit=100)` (todavía no hay endpoint público).
+- Datos: tablas `account_creations` y `security_events` (migraciones `009_signup_security.sql` y `011_account_creations_uuid.sql`). Los eventos se leen con `app.core.security_events.list_events(db, kind=None, since=None, limit=100)` (todavía no hay endpoint público).
 - **Riesgo de IP falseada**: los límites por IP confían en `CF-Connecting-IP` / `X-Forwarded-For`. Si el backend fuera alcanzable sin Cloudflare, un cliente podría falsearlas. Restringir el origen a los rangos de Cloudflare en nginx. El límite global y el interruptor de circuito no dependen de la IP.
 
 | Variable | Defecto | Significado |
@@ -515,6 +516,7 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 |---|---|---|
 | `USERNAME_TAKEN` | 409 | Nombre de usuario ya registrado en este proyecto |
 | `EMAIL_TAKEN` | 409 | Correo ya registrado en este proyecto |
+| `DATA_IN_USE` | 409 | Registro público: correo o usuario ya en uso (no indica cuál). La creación por admin conserva `EMAIL_TAKEN` / `USERNAME_TAKEN` |
 | `SLUG_TAKEN` | 409 | Slug de proyecto ya en uso |
 
 ### Errores de Subida de Archivos

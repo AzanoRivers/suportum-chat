@@ -327,6 +327,18 @@
         "b18"
       ],
       "notes": "App Buzon para client, agent y admin (Usuarios solo admin por maquina de acceso con el contrato del backend), lista con filtros plegables, busqueda, selector de tamano, paginacion cliente y transicion, tarjetas con estado notorio y menu de acciones, chat dentro del Buzon con back al Buzon, iniciar chat directo con buscador flotante (max 10), dialogo de advertencia al borrar por rol, comandos en directos, no leidos persistentes. Retirado el flujo viejo de directos en Soporte. Pendiente de prueba visual manual contra el backend real."
+    },
+    {
+      "id": "f19",
+      "name": "Aislamiento total del widget (frontend)",
+      "file": "frontend/features/19-feature-style-isolation.md",
+      "status": "in_progress",
+      "depends_on": [
+        "f00",
+        "f06",
+        "f12"
+      ],
+      "notes": "Fases 0 y 1 hechas (keyframes con prefijo suportum, rem a px en el build, reset propio acotado con all: initial, audit con reglas ERROR y la demo sin preflight). Pendiente: Shadow DOM con migracion de handlers (fases 2 y 3), pagina hostil y audit ampliado (fase 4), aislamiento de comportamiento: historial, almacenamiento y listeners (fase 5). Criterios de aceptacion finales en la spec y en .claude/progress/current.md."
     }
   ]
 }

@@ -6,7 +6,9 @@
   color: var(--color-text-muted); cursor: pointer; flex-shrink: 0;
   transition: color 150ms ease-out, border-color 150ms ease-out;
 }
-.wc-btn:hover {
-  color: var(--color-accent);
-  border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+@media (hover: hover) {
+  .wc-btn:hover {
+    color: var(--color-accent);
+    border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
 }

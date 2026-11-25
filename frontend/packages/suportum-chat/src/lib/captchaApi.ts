@@ -65,7 +65,7 @@ export async function fetchCaptcha(apiUrl: string, signal?: AbortSignal): Promis
 
 // POST /auth/register
 
-export type KnownRegisterCode = 'EMAIL_TAKEN' | 'USERNAME_TAKEN' | 'VALIDATION_ERROR'
+export type KnownRegisterCode = 'DATA_IN_USE' | 'VALIDATION_ERROR'
 
 export type RegisterFailure =
   | { kind: 'invalid'; challenge: CaptchaChallenge | null }
@@ -85,7 +85,9 @@ export type RegisterResult =
   | { kind: 'network' }
   | RegisterFailure
 
-const KNOWN_CODES: readonly string[] = ['EMAIL_TAKEN', 'USERNAME_TAKEN', 'VALIDATION_ERROR']
+// Datos ya usados: un solo codigo generico. Los codigos viejos EMAIL_TAKEN y USERNAME_TAKEN (si llegaran) se tratan igual
+// para no revelar cual de los datos choco (anti enumeracion de cuentas).
+const DATA_IN_USE_CODES: readonly string[] = ['DATA_IN_USE', 'EMAIL_TAKEN', 'USERNAME_TAKEN']
 
 /** Clasifica una respuesta de error del registro. Cualquier codigo desconocido o 5xx cae en 'service'. */
 export function classifyRegisterFailure(
@@ -100,7 +102,8 @@ export function classifyRegisterFailure(
     const err = (body as { error: { captcha?: unknown } }).error
     return { kind: 'invalid', challenge: parseChallenge(err.captcha) }
   }
-  if (code && KNOWN_CODES.includes(code)) return { kind: 'known', code: code as KnownRegisterCode }
+  if (code && DATA_IN_USE_CODES.includes(code)) return { kind: 'known', code: 'DATA_IN_USE' }
+  if (code === 'VALIDATION_ERROR') return { kind: 'known', code: 'VALIDATION_ERROR' }
   return { kind: 'service' }
 }
 

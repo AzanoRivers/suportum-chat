@@ -11,6 +11,7 @@ import { MessageBubble } from '../molecules/MessageBubble'
 import { TypingIndicator } from '../molecules/TypingIndicator'
 import { DateDivider } from '../molecules/DateDivider'
 import { StatusMarker } from '../molecules/StatusMarker'
+import { ConfirmDialog, type ConfirmOutcome } from '../molecules/ConfirmDialog'
 
 interface MessageListProps {
   messages: Message[]
@@ -99,7 +100,26 @@ export function MessageList({
   const todayKey = useTodayKey()
 
   // Permisos: sin acciones disponibles no se pasa onDelete y la burbuja no dibuja chevron.
-  const deleteHandler = canDeleteMessage(role) ? onDeleteMessage : undefined
+  const canDelete = canDeleteMessage(role) && !!onDeleteMessage
+
+  // Borrar pide confirmacion en un dialogo (uno a la vez). El borrado es por socket y no devuelve confirmacion: al
+  // confirmar se emite `message:delete` y el dialogo se cierra con su transicion; el mensaje desaparece cuando llega
+  // `message:deleted` (ver useChat). Se recuerda el chevron de la fila para devolverle el foco al cerrar.
+  const [pendingDelete, setPendingDelete] = useState<{ id: string; opener: HTMLElement | null } | null>(null)
+  const requestDelete = useCallback((messageId: string) => {
+    setPendingDelete((cur) => {
+      if (cur) return cur
+      const opener = listRef.current?.querySelector<HTMLElement>(`[data-msg-id="${CSS.escape(messageId)}"] .msg-menu-btn`) ?? null
+      return { id: messageId, opener }
+    })
+  }, [])
+  const closeDelete = useCallback(() => setPendingDelete(null), [])
+  const confirmDelete = useCallback((): Promise<ConfirmOutcome> => {
+    if (pendingDelete) onDeleteMessage?.(pendingDelete.id)
+    return Promise.resolve({ ok: true })
+  }, [pendingDelete, onDeleteMessage])
+  const deleteFallbackFocus = useCallback((): HTMLElement | null => listRef.current, [])
+  const deleteHandler = canDelete ? requestDelete : undefined
 
   // Mensaje seleccionado (tactil): uno a la vez. Tocar fuera de el lo deselecciona.
   const [selectedId, setSelectedId] = useState<string | null>(null)
@@ -335,6 +355,21 @@ export function MessageList({
           )}
         </button>
       </div>
+      {pendingDelete && (
+        <ConfirmDialog
+          title={t('chat.deleteDialog.title')}
+          description={t('chat.deleteDialog.body')}
+          confirmLabel={t('chat.deleteDialog.confirm')}
+          cancelLabel={t('chat.deleteDialog.cancel')}
+          busyLabel={t('chat.deleteDialog.busy')}
+          errorText={t('chat.deleteDialog.error')}
+          tone="danger"
+          onConfirm={confirmDelete}
+          onClosed={closeDelete}
+          returnFocusTo={pendingDelete.opener}
+          fallbackFocus={deleteFallbackFocus}
+        />
+      )}
     </div>
   )
 }

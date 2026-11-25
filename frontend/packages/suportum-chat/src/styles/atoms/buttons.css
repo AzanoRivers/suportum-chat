@@ -9,8 +9,10 @@ button:not(:disabled),
   box-shadow: 0 0 10px var(--color-accent-glow), 0 4px 24px rgba(3, 11, 58, 0.7);
   transition: box-shadow var(--ease-base);
 }
-.btn-glow:hover {
-  box-shadow: 0 0 18px var(--color-accent-glow), 0 6px 28px rgba(3, 11, 58, 0.8);
+@media (hover: hover) {
+  .btn-glow:hover {
+    box-shadow: 0 0 18px var(--color-accent-glow), 0 6px 28px rgba(3, 11, 58, 0.8);
+  }
 }
 
 /* ── Botón secundario tipo comando ───────────────────────────────── */
@@ -19,8 +21,10 @@ button:not(:disabled),
   border: 1px solid rgba(255, 255, 255, 0.20);
   transition: background var(--ease-fast);
 }
-.btn-command:hover {
-  background: rgba(255, 255, 255, 0.08);
+@media (hover: hover) {
+  .btn-command:hover {
+    background: rgba(255, 255, 255, 0.08);
+  }
 }
 
 /* ── Pills de idioma ─────────────────────────────────────────────── */
@@ -40,9 +44,11 @@ button:not(:disabled),
   border-color: var(--color-border-default);
   background: transparent;
 }
-.lang-btn-off:hover {
-  color: var(--color-text-primary);
-  border-color: var(--color-border-strong);
+@media (hover: hover) {
+  .lang-btn-off:hover {
+    color: var(--color-text-primary);
+    border-color: var(--color-border-strong);
+  }
 }
 .lang-btn-on {
   background: var(--color-accent);
@@ -63,16 +69,20 @@ button:not(:disabled),
   transition: background 150ms ease-out;
   align-self: center;
 }
-.auth-switch-btn:hover {
-  background: rgba(255, 255, 255, 0.07);
+@media (hover: hover) {
+  .auth-switch-btn:hover {
+    background: rgba(255, 255, 255, 0.07);
+  }
 }
 .auth-switch-btn__icon {
   flex-shrink: 0;
   color: var(--color-text-muted);
   transition: color 150ms ease-out;
 }
-.auth-switch-btn:hover .auth-switch-btn__icon {
-  color: var(--color-accent);
+@media (hover: hover) {
+  .auth-switch-btn:hover .auth-switch-btn__icon {
+    color: var(--color-accent);
+  }
 }
 .auth-switch-btn__texts {
   display: flex;
@@ -92,6 +102,8 @@ button:not(:disabled),
   line-height: 1;
   transition: color 150ms ease-out;
 }
-.auth-switch-btn:hover .auth-switch-btn__action {
-  color: var(--color-text-primary);
+@media (hover: hover) {
+  .auth-switch-btn:hover .auth-switch-btn__action {
+    color: var(--color-text-primary);
+  }
 }

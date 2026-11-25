@@ -8,6 +8,7 @@ import itertools
 import json
 import random
 import time
+from uuid import uuid4
 
 import pytest
 import pytest_asyncio
@@ -94,9 +95,9 @@ async def _seed(count, ip="9.9.9.9", age_seconds=0, project_id="p"):
     now = int(time.time())
     for _ in range(count):
         await db.execute(
-            "INSERT INTO account_creations (ip, project_id, user_id, created_at)"
-            " VALUES (?, ?, 'u', datetime(?, 'unixepoch'))",
-            (ip, project_id, now - age_seconds))
+            "INSERT INTO account_creations (id, ip, project_id, user_id, created_at)"
+            " VALUES (?, ?, ?, 'u', datetime(?, 'unixepoch'))",
+            (uuid4().hex, ip, project_id, now - age_seconds))
     await db.commit()
 
 
@@ -420,8 +421,8 @@ async def test_creations_table_failure_falls_back_to_memory_limits(env):
 
 async def test_purge_removes_old_records_but_keeps_open_circuit_event(env):
     db = await get_db()
-    await db.execute("INSERT INTO account_creations (ip, created_at) VALUES ('a', datetime('now', '-8 days'))")
-    await db.execute("INSERT INTO account_creations (ip, created_at) VALUES ('b', datetime('now', '-1 days'))")
+    await db.execute("INSERT INTO account_creations (id, ip, created_at) VALUES ('ida', 'a', datetime('now', '-8 days'))")
+    await db.execute("INSERT INTO account_creations (id, ip, created_at) VALUES ('idb', 'b', datetime('now', '-1 days'))")
     old = "datetime('now', '-200 days')"
     await db.execute("INSERT INTO security_events (id, kind, severity, created_at, payload) VALUES"
                      " ('e1', 'CAPTCHA_ABUSE', 'warning', %s, '{}')" % old)
@@ -614,3 +615,52 @@ async def test_captcha_failure_does_not_consume_generation_quota(env, monkeypatc
     assert len(captcha._generation.hits[ip]) == 1
     await _new_captcha(env["ac"], ip)
     await _new_captcha(env["ac"], ip)
+
+
+
+# ------------------------------------------------------------------ DATA_IN_USE y uuid
+
+async def _register_body(env, email, username, ip):
+    cid = await _new_captcha(env["ac"], ip)
+    return await env["ac"].post("/api/v1/auth/register", json={
+        "email": email, "username": username, "password": "supersecret123", "api_key": env["api_key"],
+        "captcha_id": cid, "captcha_answer": _answer_for(cid)}, headers={"CF-Connecting-IP": ip})
+
+
+async def test_duplicate_email_and_username_both_answer_data_in_use(env, monkeypatch):
+    monkeypatch.setattr(settings, "REGISTER_IP_MAX_PER_MINUTE", 100)
+    monkeypatch.setattr(settings, "REGISTER_IP_MAX_PER_HOUR", 100)
+    ip = _ip()
+    assert (await _register_body(env, "dup@example.com", "dupuser", ip)).status_code == 201
+    same_email = await _register_body(env, "dup@example.com", "other1", ip)
+    same_user = await _register_body(env, "other2@example.com", "dupuser", ip)
+    for resp in (same_email, same_user):
+        assert resp.status_code == 409
+        assert resp.json() == {"error": {"code": "DATA_IN_USE"}}
+    assert same_email.content == same_user.content
+
+
+async def test_register_hashes_before_insert_in_success_and_conflict(env, monkeypatch):
+    import app.api.v1.auth as auth_api
+    monkeypatch.setattr(settings, "REGISTER_IP_MAX_PER_MINUTE", 100)
+    monkeypatch.setattr(settings, "REGISTER_IP_MAX_PER_HOUR", 100)
+    calls = []
+    real = auth_api.hash_password
+    monkeypatch.setattr(auth_api, "hash_password", lambda p: calls.append(1) or real(p))
+    ip = _ip()
+    await _register_body(env, "t@example.com", "tuser", ip)
+    await _register_body(env, "t@example.com", "tuser", ip)
+    assert len(calls) == 2
+
+
+async def test_creation_row_gets_a_uuid_text_id_and_is_purged(env):
+    await _register(env)
+    db = await get_db()
+    async with db.execute("SELECT id, typeof(id) FROM account_creations") as cur:
+        rows = [tuple(r) for r in await cur.fetchall()]
+    assert len(rows) == 1 and rows[0][1] == "text" and len(rows[0][0]) == 32
+    await db.execute("UPDATE account_creations SET created_at = datetime('now', '-8 days')")
+    await db.commit()
+    await cleanup.purge_signup_records()
+    async with db.execute("SELECT COUNT(*) FROM account_creations") as cur:
+        assert (await cur.fetchone())[0] == 0

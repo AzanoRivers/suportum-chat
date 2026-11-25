@@ -594,6 +594,7 @@ _GUIDE_AI = {
         "ROOM_NOT_FOUND":             {"http": 404, "trigger": "Room ID not found in this project"},
         "USERNAME_TAKEN":             {"http": 409, "trigger": "Username already registered in this project"},
         "EMAIL_TAKEN":                {"http": 409, "trigger": "Email already registered in this project"},
+        "DATA_IN_USE":                {"http": 409, "trigger": "Public sign-up: email or username already in use (does not say which)"},
         "SLUG_TAKEN":                 {"http": 409, "trigger": "Project slug already in use"},
         "UPLOAD_TOO_LARGE":           {"http": 413, "trigger": "File exceeds size limit"},
         "UPLOAD_TYPE_NOT_SUPPORTED":  {"http": 415, "trigger": "File type not allowed"},

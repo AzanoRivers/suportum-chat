@@ -1,4 +1,5 @@
+@import "./reset.css";
 @import "tailwindcss/theme";
-@import "tailwindcss/utilities";
+@import "tailwindcss/utilities" source(none);
 @source "../**/*.{tsx,ts}";
 @import "./globals.css";

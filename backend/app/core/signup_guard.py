@@ -25,6 +25,8 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from uuid import uuid4
+
 import aiosqlite
 
 from app.config import settings
@@ -349,9 +351,9 @@ async def record_creation(db: aiosqlite.Connection, ip: str, project_id: str, us
     _mem_rows.append((now, ip, project_id))
     try:
         await db.execute(
-            "INSERT INTO account_creations (ip, project_id, user_id, created_at)"
-            " VALUES (?, ?, ?, datetime(?, 'unixepoch'))",
-            (ip, project_id, user_id, now),
+            "INSERT INTO account_creations (id, ip, project_id, user_id, created_at)"
+            " VALUES (?, ?, ?, ?, datetime(?, 'unixepoch'))",
+            (uuid4().hex, ip, project_id, user_id, now),
         )
     except Exception as exc:
         logger.warning("signup_guard: account_creations insert failed (%s), memory fallback only", type(exc).__name__)

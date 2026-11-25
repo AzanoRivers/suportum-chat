@@ -40,9 +40,13 @@
   color: var(--color-text-muted);
   transition: color 150ms ease-out, background 150ms ease-out; flex-shrink: 0;
 }
-.pw-action-btn:hover { color: var(--color-text-secondary); background: rgba(255,255,255,0.05); }
-.pw-action-btn--generate:hover { color: var(--color-accent); background: var(--color-accent-dim); }
-.pw-action-btn--copy:hover { color: var(--color-accent); background: var(--color-accent-dim); }
+@media (hover: hover) {
+  .pw-action-btn:hover { color: var(--color-text-secondary); background: rgba(255,255,255,0.05); }
+  .pw-action-btn--generate:hover { color: var(--color-accent); background: var(--color-accent-dim); }
+  .pw-action-btn--copy:hover { color: var(--color-accent); background: var(--color-accent-dim); }
+}
 .pw-action-btn--copied { color: var(--color-status-active) !important; }
-.pw-action-btn--copied:hover { color: var(--color-status-active) !important; background: transparent !important; }
+@media (hover: hover) {
+  .pw-action-btn--copied:hover { color: var(--color-status-active) !important; background: transparent !important; }
+}
 .pw-action-btn--dim { opacity: 0.35; }

@@ -49,29 +49,29 @@
   animation-duration: var(--lang-sparks-ms);
   animation-timing-function: linear;
 }
-.app-lang--a .app-lang-btn--active .app-lang-spark { animation-name: app-lang-spark-a; }
-.app-lang--b .app-lang-btn--active .app-lang-spark { animation-name: app-lang-spark-b; }
+.app-lang--a .app-lang-btn--active .app-lang-spark { animation-name: suportum-app-lang-spark-a; }
+.app-lang--b .app-lang-btn--active .app-lang-spark { animation-name: suportum-app-lang-spark-b; }
 .app-lang--a .app-footer-label,
-.app-lang--a .app-lang-btn--active { animation-name: app-lang-flicker-a; }
+.app-lang--a .app-lang-btn--active { animation-name: suportum-app-lang-flicker-a; }
 .app-lang--b .app-footer-label,
-.app-lang--b .app-lang-btn--active { animation-name: app-lang-flicker-b; }
+.app-lang--b .app-lang-btn--active { animation-name: suportum-app-lang-flicker-b; }
 
-@keyframes app-lang-spark-a {
+@keyframes suportum-app-lang-spark-a {
   0%   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
   100% { opacity: 0; transform: translate3d(var(--sx), var(--sy), 0) scale(0.4); }
 }
-@keyframes app-lang-spark-b {
+@keyframes suportum-app-lang-spark-b {
   0%   { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
   100% { opacity: 0; transform: translate3d(var(--sx), var(--sy), 0) scale(0.4); }
 }
-@keyframes app-lang-flicker-a {
+@keyframes suportum-app-lang-flicker-a {
   0%   { transform: translate3d(-2px, 0, 0); filter: brightness(1.8); }
   15%  { transform: translate3d(2px, 0, 0);  filter: brightness(1.4); }
   30%  { transform: translate3d(-1px, 0, 0); filter: brightness(1.7); }
   45%  { transform: translate3d(1px, 0, 0);  filter: brightness(1.2); }
   60%, 100% { transform: translate3d(0, 0, 0); filter: brightness(1); }
 }
-@keyframes app-lang-flicker-b {
+@keyframes suportum-app-lang-flicker-b {
   0%   { transform: translate3d(-2px, 0, 0); filter: brightness(1.8); }
   15%  { transform: translate3d(2px, 0, 0);  filter: brightness(1.4); }
   30%  { transform: translate3d(-1px, 0, 0); filter: brightness(1.7); }

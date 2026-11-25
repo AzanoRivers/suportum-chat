@@ -106,7 +106,9 @@
   -webkit-tap-highlight-color: transparent;
   transition: background-color 140ms ease-out;
 }
-.image-lightbox__btn:hover { background: rgba(255, 255, 255, 0.16); }
+@media (hover: hover) {
+  .image-lightbox__btn:hover { background: rgba(255, 255, 255, 0.16); }
+}
 .image-lightbox__btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 
 /* Texto del mensaje: maximo 2 lineas, termina en "..." si es mas largo. */

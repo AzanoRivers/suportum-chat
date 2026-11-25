@@ -83,3 +83,48 @@ async def test_database_from_before_the_bans_gets_every_new_column(conn):
 
     assert {"banned", "banned_until", "banned_at", "banned_by"} <= set(await _columns(conn, "users"))
     assert "reason" in await _columns(conn, "user_bans_log")
+
+
+
+async def _id_type(connection):
+    async with connection.execute("PRAGMA table_info(account_creations)") as cur:
+        return {row[1]: row[2] for row in await cur.fetchall()}["id"]
+
+
+async def test_account_creations_old_autoincrement_table_is_rebuilt_keeping_rows(conn):
+    await _apply_until(conn, "010_drop_redundant_direct_index.sql")
+    assert await _id_type(conn) == "INTEGER"
+    await conn.execute("INSERT INTO account_creations (ip, project_id, user_id, created_at) VALUES ('1.1.1.1', 'p', 'u', '2026-01-01 10:00:00')")
+    await conn.execute("INSERT INTO account_creations (ip, created_at) VALUES ('2.2.2.2', '2026-01-02 10:00:00')")
+    await conn.commit()
+
+    await database.run_migrations()
+    await database.run_migrations()  # idempotente: la segunda vez se omite
+
+    assert await _id_type(conn) == "TEXT"
+    async with conn.execute("SELECT id, ip, project_id, user_id, created_at FROM account_creations ORDER BY ip") as cur:
+        rows = [tuple(r) for r in await cur.fetchall()]
+    assert [r[1:] for r in rows] == [("1.1.1.1", "p", "u", "2026-01-01 10:00:00"), ("2.2.2.2", None, None, "2026-01-02 10:00:00")]
+    assert len({r[0] for r in rows}) == 2 and all(len(r[0]) == 32 for r in rows)
+    async with conn.execute("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='account_creations'") as cur:
+        names = {r[0] for r in await cur.fetchall()}
+    assert {"idx_account_creations_ip_created", "idx_account_creations_created"} <= names
+    async with conn.execute("SELECT name FROM sqlite_master WHERE name='account_creations_new'") as cur:
+        assert await cur.fetchone() is None
+
+
+async def test_account_creations_fresh_database_is_text_and_accepts_inserts(conn):
+    await database.run_migrations()
+    await database.run_migrations()
+    assert await _id_type(conn) == "TEXT"
+    await conn.execute("INSERT INTO account_creations (id, ip) VALUES ('abc', '1.1.1.1')")
+    await conn.execute("DELETE FROM account_creations WHERE created_at < datetime('now', '-7 days')")
+    await conn.commit()
+    async with conn.execute("SELECT id FROM account_creations") as cur:
+        assert [r[0] for r in await cur.fetchall()] == ["abc"]
+
+
+async def test_skip_if_header_skips_script_only_when_query_returns_a_row(conn):
+    assert await database._already_applied(conn, "-- skip-if: SELECT 1\nDROP TABLE x;") is True
+    assert await database._already_applied(conn, "-- skip-if: SELECT 1 WHERE 0\nDROP TABLE x;") is False
+    assert await database._already_applied(conn, "CREATE TABLE a(b);") is False

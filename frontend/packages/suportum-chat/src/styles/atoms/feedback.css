@@ -117,7 +117,9 @@
   cursor: pointer;
   transition: background-color 150ms ease-out, transform 150ms ease-out;
 }
-.feedback-banner__action:hover:not(:disabled) { background: rgba(var(--fb-rgb), 0.26); }
+@media (hover: hover) {
+  .feedback-banner__action:hover:not(:disabled) { background: rgba(var(--fb-rgb), 0.26); }
+}
 .feedback-banner__action:disabled { cursor: progress; }
 .feedback-banner__action:active { transform: scale(0.94); }
 

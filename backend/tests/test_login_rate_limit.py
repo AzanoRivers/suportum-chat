@@ -200,3 +200,48 @@ async def test_ip_limit_blocks_after_30_attempts_regardless_of_account(current_a
         )
     assert blocked.status_code == 429
     assert blocked.json()["error"]["code"] == "RATE_LIMITED"
+
+
+
+async def test_login_unknown_user_and_wrong_password_are_indistinguishable(current_app):
+    api_key, _project_id = await _create_project_with_user(current_app)
+    async with AsyncClient(transport=ASGITransport(app=current_app), base_url="http://test") as ac:
+        wrong = await ac.post("/api/v1/auth/login", json={"email": "user@example.com", "password": "nope-nope-1", "api_key": api_key})
+        ghost = await ac.post("/api/v1/auth/login", json={"email": "ghost@example.com", "password": "nope-nope-1", "api_key": api_key})
+    assert wrong.status_code == ghost.status_code == 401
+    assert wrong.content == ghost.content
+    assert wrong.json() == {"error": {"code": "AUTH_INVALID_CREDENTIALS"}}
+    for name in ("content-type", "content-length", "set-cookie", "www-authenticate", "cache-control"):
+        assert wrong.headers.get(name) == ghost.headers.get(name)
+
+
+async def test_login_inactive_user_is_indistinguishable_and_runs_dummy_verify(current_app, test_env, monkeypatch):
+    import aiosqlite
+    import app.api.v1.auth as auth_api
+    api_key, _project_id = await _create_project_with_user(current_app)
+    async with aiosqlite.connect(test_env["db_path"]) as raw:
+        await raw.execute("UPDATE users SET is_active = 0 WHERE email = 'user@example.com'")
+        await raw.commit()
+    dummy, real = [], []
+    monkeypatch.setattr(auth_api, "verify_dummy_password", lambda p: dummy.append(p))
+    monkeypatch.setattr(auth_api, "verify_password", lambda p, h: real.append(p) or False)
+    async with AsyncClient(transport=ASGITransport(app=current_app), base_url="http://test") as ac:
+        inactive = await ac.post("/api/v1/auth/login", json={"email": "user@example.com", "password": "supersecret123", "api_key": api_key})
+        ghost = await ac.post("/api/v1/auth/login", json={"email": "ghost@example.com", "password": "supersecret123", "api_key": api_key})
+    assert inactive.status_code == ghost.status_code == 401 and inactive.content == ghost.content
+    assert len(dummy) == 2 and real == []
+
+
+async def test_login_existing_user_does_not_use_dummy_verify(current_app, monkeypatch):
+    import app.api.v1.auth as auth_api
+    api_key, _project_id = await _create_project_with_user(current_app)
+    dummy = []
+    monkeypatch.setattr(auth_api, "verify_dummy_password", lambda p: dummy.append(p))
+    async with AsyncClient(transport=ASGITransport(app=current_app), base_url="http://test") as ac:
+        await ac.post("/api/v1/auth/login", json={"email": "user@example.com", "password": "wrong-wrong-1", "api_key": api_key})
+    assert dummy == []
+
+
+def test_dummy_hash_uses_the_same_rounds_as_hash_password():
+    from app.core import auth
+    assert auth._DUMMY_PASSWORD_HASH.split("$")[2] == auth.hash_password("x").split("$")[2]

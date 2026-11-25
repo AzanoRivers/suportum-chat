@@ -15,7 +15,9 @@
   font-weight: 500; color: var(--color-text-muted);
   text-decoration: none; transition: color 150ms ease-out;
 }
-.widget-footer-link:hover { color: var(--color-text-secondary); }
+@media (hover: hover) {
+  .widget-footer-link:hover { color: var(--color-text-secondary); }
+}
 
 /* Slide panels */
 .widget-slide-panel { position: absolute; inset: 0; will-change: transform; }

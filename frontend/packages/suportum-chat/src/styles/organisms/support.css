@@ -42,9 +42,11 @@
   transition: background var(--ease-fast), box-shadow var(--ease-fast);
   -webkit-tap-highlight-color: transparent;
 }
-.support-cta:hover {
-  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
-  box-shadow: 0 0 16px var(--color-accent-glow);
+@media (hover: hover) {
+  .support-cta:hover {
+    background: color-mix(in srgb, var(--color-accent) 20%, transparent);
+    box-shadow: 0 0 16px var(--color-accent-glow);
+  }
 }
 
 /* Cambio de estado (cargando, vacio, lista): el contenedor entra con fundido */
@@ -205,9 +207,13 @@
 }
 .support-new-btn__icon { transition: transform var(--ease-base); }
 .support-new-btn--active .support-new-btn__icon { transform: rotate(45deg); }
-.support-new-btn:hover:not(:disabled) { background: var(--color-accent-dim); }
+@media (hover: hover) {
+  .support-new-btn:hover:not(:disabled) { background: var(--color-accent-dim); }
+}
 .support-new-btn--active { background: var(--color-accent); color: var(--color-text-on-accent); }
-.support-new-btn--active:hover:not(:disabled) { background: var(--color-accent-hover); }
+@media (hover: hover) {
+  .support-new-btn--active:hover:not(:disabled) { background: var(--color-accent-hover); }
+}
 .support-new-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
 /* ── Avisos (limite alcanzado, errores) ───────────────────────── */
@@ -281,10 +287,12 @@
   transition: background var(--ease-fast), border-color var(--ease-fast), box-shadow var(--ease-fast);
   -webkit-tap-highlight-color: transparent;
 }
-.support-card:hover {
-  background: var(--color-bg-elevated);
-  border-color: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 45%, var(--color-border-default));
-  box-shadow: 0 0 16px color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 16%, transparent);
+@media (hover: hover) {
+  .support-card:hover {
+    background: var(--color-bg-elevated);
+    border-color: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 45%, var(--color-border-default));
+    box-shadow: 0 0 16px color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 16%, transparent);
+  }
 }
 .support-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
@@ -322,7 +330,9 @@
   color: var(--color-text-muted);
   transition: color var(--ease-fast), transform var(--ease-fast);
 }
-.support-card:hover .support-card__chevron { color: var(--color-accent); transform: translateX(2px); }
+@media (hover: hover) {
+  .support-card:hover .support-card__chevron { color: var(--color-accent); transform: translateX(2px); }
+}
 
 /* ── Vista de chat ────────────────────────────────────────────── */
 .support-subheader {

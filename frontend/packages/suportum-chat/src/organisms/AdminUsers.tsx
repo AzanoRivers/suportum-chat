@@ -16,6 +16,7 @@ import { UserCreateForm } from './UserCreateForm'
 import { UserEditForm } from './UserEditForm'
 import { UserBanForm } from './UserBanForm'
 import { UserBanHistory } from './UserBanHistory'
+import { ConfirmDialog } from '../molecules/ConfirmDialog'
 import { useUsers } from '../hooks/useUsers'
 import { useUserStore } from '../store/userStore'
 import type { User } from '../store/userStore'
@@ -23,6 +24,7 @@ import { useUserViewStore } from '../store/userViewStore'
 import { getUserActions, type UserAction } from '../lib/userActions'
 import { buildUserSearchIndex, countBanned, filterUsers, searchUsers } from '../lib/userView'
 import { canSeeApp } from '../lib/machines/directMachine'
+import { fillName, runConfirmAction, type ConfirmOutcome } from '../lib/confirmDialog'
 
 interface AdminUsersProps {
   apiUrl: string
@@ -108,16 +110,38 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
   const actionsRef = useRef({ deactivateUser, unbanUser })
   actionsRef.current = { deactivateUser, unbanUser }
 
+  // Desactivar pide confirmacion en un dialogo (uno a la vez). Se recuerda el elemento con foco para devolverlo al cerrar
+  // (el menu de la tarjeta se cierra al elegir, asi que el respaldo es la tarjeta o, si no, el area de la lista).
+  const [pendingDeactivate, setPendingDeactivate] = useState<{ user: User; opener: HTMLElement | null } | null>(null)
+  const requestDeactivate = useCallback((target: User) => {
+    setListFeedback(null)
+    setPendingDeactivate((cur) => {
+      if (cur) return cur
+      const active = document.activeElement
+      return { user: target, opener: active instanceof HTMLElement ? active : null }
+    })
+  }, [])
+  const closeDeactivate = useCallback(() => setPendingDeactivate(null), [])
+  const confirmDeactivate = useCallback((): Promise<ConfirmOutcome> => {
+    if (!pendingDeactivate) return Promise.resolve({ ok: true })
+    return runConfirmAction(() => actionsRef.current.deactivateUser(pendingDeactivate.user.id))
+  }, [pendingDeactivate])
+  const deactivateFallbackFocus = useCallback((): HTMLElement | null => {
+    const id = pendingDeactivate?.user.id
+    const card = id ? scrollRef.current?.querySelector<HTMLElement>(`[data-user-id="${CSS.escape(id)}"]`) : null
+    return card ?? scrollRef.current
+  }, [pendingDeactivate])
+
   const handleAction = useCallback((action: UserAction, target: User) => {
     if (action === 'edit') { setEditingUser(target); return }
     if (action === 'ban') { setBanningUser(target); return }
+    if (action === 'deactivate') { requestDeactivate(target); return }
     setListFeedback(null)
-    const run = action === 'unban' ? actionsRef.current.unbanUser : actionsRef.current.deactivateUser
-    run(target.id).catch((err: unknown) => {
+    actionsRef.current.unbanUser(target.id).catch((err: unknown) => {
       const code = err instanceof ApiError ? err.code : 'INTERNAL_ERROR'
       setListFeedback({ type: 'error', message: t(`errors.${code}`) })
     })
-  }, [t])
+  }, [t, requestDeactivate])
 
   const openHistory = useCallback((target: User) => setHistoryUser(target), [])
 
@@ -187,6 +211,22 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
       </div>
 
       <Pagination page={safePage} total={filtered.length} pageSize={pageSize} onPage={changePage} />
+
+      {pendingDeactivate && (
+        <ConfirmDialog
+          title={t('users.deactivate.title')}
+          description={fillName(t('users.deactivate.body'), pendingDeactivate.user.username, t('users.deactivate.someone'))}
+          confirmLabel={t('users.deactivate.confirm')}
+          cancelLabel={t('users.deactivate.cancel')}
+          busyLabel={t('users.deactivate.busy')}
+          errorText={t('users.deactivate.error')}
+          tone="warning"
+          onConfirm={confirmDeactivate}
+          onClosed={closeDeactivate}
+          returnFocusTo={pendingDeactivate.opener}
+          fallbackFocus={deactivateFallbackFocus}
+        />
+      )}
 
       {/* Modal crear usuario */}
       {showCreate && (

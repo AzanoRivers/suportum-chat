@@ -276,14 +276,26 @@ test('5xx y codigos desconocidos dan el mensaje de servicio, nunca el codigo cru
   }
 })
 
-test('EMAIL_TAKEN, USERNAME_TAKEN y VALIDATION_ERROR conservan sus textos y gastan el captcha', () => {
-  for (const code of ['EMAIL_TAKEN', 'USERNAME_TAKEN', 'VALIDATION_ERROR'] as const) {
+test('DATA_IN_USE y VALIDATION_ERROR dan su texto y gastan el captcha', () => {
+  for (const code of ['DATA_IN_USE', 'VALIDATION_ERROR'] as const) {
     const f = classifyRegisterFailure(code === 'VALIDATION_ERROR' ? 400 : 409, { error: { code } }, null)
     assert.deepEqual(f, { kind: 'known', code })
     assert.equal(failureMessageKey(f), `errors.${code}`)
     assert.equal(failureNeedsNewChallenge(f), true)
     assert.ok(resolve(en, `errors.${code}`).length > 0)
+    assert.ok(resolve(es, `errors.${code}`).length > 0)
   }
+})
+
+test('los codigos viejos EMAIL_TAKEN y USERNAME_TAKEN se tratan igual que DATA_IN_USE: nunca dicen cual dato choco', () => {
+  for (const code of ['EMAIL_TAKEN', 'USERNAME_TAKEN']) {
+    const f = classifyRegisterFailure(409, { error: { code } }, null)
+    assert.deepEqual(f, { kind: 'known', code: 'DATA_IN_USE' })
+    assert.equal(failureMessageKey(f), 'errors.DATA_IN_USE')
+    assert.equal(failureNeedsNewChallenge(f), true)
+  }
+  assert.equal(resolve(es, 'errors.DATA_IN_USE'), 'Debes registrarte con datos diferentes.')
+  assert.equal(resolve(en, 'errors.DATA_IN_USE'), 'Please sign up with different details.')
 })
 
 test('GET captcha: 200 valido, 404 desactivado, 429 bloqueo, resto error', () => {

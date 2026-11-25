@@ -286,7 +286,8 @@ Contrato del servidor: `backend/features/07-feature-audit-security.md`, seccion 
   - `CAPTCHA_INVALID`: "Esa respuesta no es correcta. Prueba con este nuevo desafio." (usa el desafio recibido, sin otra peticion).
   - `RATE_LIMITED` (cualquier 429, de register o captcha): un solo mensaje, "No pudimos crear tu cuenta en este momento. Intentalo de nuevo en unos minutos." Boton deshabilitado durante el bloqueo segun `Retry-After` (acotado a 30..300 s, 60 s si falta o es invalido) usado solo internamente: no se muestra cuenta regresiva. Al terminar se rehabilita en silencio y se pide un desafio nuevo.
   - 5xx, red, timeout y cualquier codigo desconocido: "Algo salio mal de nuestro lado. Revisa tu conexion e intentalo otra vez." Sin bloqueo del boton.
-  - `EMAIL_TAKEN`, `USERNAME_TAKEN`, `VALIDATION_ERROR`: textos de siempre. Tras ellos (y tras 5xx) se pide un desafio nuevo y solo se limpia el campo del captcha.
+  - `DATA_IN_USE` (409; los codigos viejos `EMAIL_TAKEN` y `USERNAME_TAKEN`, si llegaran, se tratan igual): "Debes registrarte con datos diferentes." / "Please sign up with different details." Nunca dice cual dato choco ni si existe la cuenta. `VALIDATION_ERROR`: texto de siempre. Tras ellos (y tras 5xx) se pide un desafio nuevo y solo se limpia el campo del captcha.
+  - Login: cualquier fallo de credenciales (`AUTH_INVALID_CREDENTIALS`, y por defensa `USER_NOT_FOUND`, `USER_INACTIVE`) muestra UN solo texto, "Datos inválidos" / "Invalid details" (`lib/authErrors.ts`). Ningun texto de login, registro o sesion revela si una cuenta existe, esta inactiva o fallo la contrasena (`tests/authErrors.test.mts`).
   - Respuesta vacia o de mas de 3 digitos: "Escribe el resultado de la suma", sin enviar.
 - Nunca se muestra `error.code` ni `message` del servidor, ni van a `title` o a `aria-live` extra: solo el `FeedbackBanner`.
 

@@ -14,8 +14,10 @@
 .os-header-btn--lg { width: 34px; height: 34px; cursor: pointer; }
 .os-header-btn--md { width: 32px; height: 32px; cursor: pointer; }
 .os-header-btn--home { color: var(--color-accent); border-color: rgba(79,195,255,0.20); cursor: default; }
-.os-header-btn--back:hover { color: var(--color-accent); border-color: rgba(79,195,255,0.35); }
-.os-header-btn--close:hover { color: var(--color-status-cancelled); border-color: rgba(255,90,122,0.35); }
+@media (hover: hover) {
+  .os-header-btn--back:hover { color: var(--color-accent); border-color: rgba(79,195,255,0.35); }
+  .os-header-btn--close:hover { color: var(--color-status-cancelled); border-color: rgba(255,90,122,0.35); }
+}
 .os-title {
   flex: 1; margin-left: 8px; font-size: 0.825rem; font-weight: 600;
   letter-spacing: 0.02em; color: var(--color-text-primary);

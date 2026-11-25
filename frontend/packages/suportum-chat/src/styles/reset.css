@@ -1,0 +1,210 @@
+/*
+ * Reset propio del widget (aislamiento de ENTRADA, feature 19 fase 1).
+ *
+ * El widget no debe depender de que la pagina host traiga (o no) un reset. Dos partes:
+ *
+ * 1) Herencia. `.suportum-root { all: initial }` corta lo que el host propaga por herencia (font, color, line-height,
+ *    letter-spacing, text-align, text-transform, cursor, visibility, quotes...) y despues se declaran los valores base
+ *    explicitos. `all` NO toca las custom properties (los tokens `--color-*`, el tema `.theme-X` hijo siguen funcionando)
+ *    ni `direction` / `unicode-bidi`, por eso esos dos se fijan a mano.
+ *
+ * 2) Preflight de Tailwind v4, acotado a `.suportum-root`, escrito a mano a partir de `tailwindcss/preflight.css`.
+ *    No se importa el original porque (a) trae `html, :host` y `::file-selector-button`, que el prefijador convierte en
+ *    selectores muertos (`.suportum-root :host`), (b) en la demo no hay prefijado y se aplicaria a toda la pagina, lo
+ *    que anularia la prueba de que el widget es autosuficiente, y (c) usa `--theme()` y capas propias de Tailwind.
+ *    Aqui cada selector ya lleva `.suportum-root`, asi que el prefijador no lo toca y funciona igual en la demo.
+ *    Se omiten las reglas que el widget no usa en absoluto (abbr, hr, table, progress, summary, date inputs).
+ *
+ * Todo va en `@layer base`: queda por debajo de los componentes (sin capa) y de las utilidades `@layer utilities`,
+ * asi ninguna regla del widget es pisada por el reset, sea cual sea la especificidad.
+ */
+@layer base {
+  /* ── 1. Corte de herencia + valores base ─────────────────────────────── */
+  .suportum-root {
+    all: initial;
+    display: block;
+    box-sizing: border-box;
+    /* `all` no toca estos dos */
+    direction: ltr;
+    unicode-bidi: normal;
+    /* Tipografia base (la raiz es la unica fuente de herencia dentro del widget) */
+    font: 400 16px/1.5 var(--font-ui);
+    font-synthesis: weight style;
+    font-kerning: auto;
+    font-feature-settings: normal;
+    font-variation-settings: normal;
+    color: var(--color-text-primary);
+    text-align: left;
+    text-transform: none;
+    text-indent: 0;
+    text-shadow: none;
+    text-decoration: none;
+    letter-spacing: normal;
+    word-spacing: normal;
+    white-space: normal;
+    word-break: normal;
+    overflow-wrap: normal;
+    line-break: auto;
+    hyphens: manual;
+    tab-size: 4;
+    quotes: auto;
+    list-style: none;
+    visibility: visible;
+    cursor: auto;
+    pointer-events: auto;
+    text-rendering: auto;
+    -webkit-font-smoothing: auto;
+    -moz-osx-font-smoothing: auto;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* `all: initial` + var() se resuelve en la raiz: el tema es un hijo (.theme-X) que redefine los tokens, asi que el
+     color de texto se recalcula en el, de lo contrario el tema claro heredaria el blanco de la raiz. */
+  .suportum-root .theme-dark-dragon,
+  .suportum-root .theme-light-clean {
+    color: var(--color-text-primary);
+  }
+
+  /* ── 2. Preflight de Tailwind v4 acotado ─────────────────────────────── */
+  /* Caja, margenes, padding y bordes (el original: `*, ::after, ::before, ::backdrop, ::file-selector-button`) */
+  .suportum-root *,
+  .suportum-root ::before,
+  .suportum-root ::after,
+  .suportum-root ::backdrop,
+  .suportum-root ::file-selector-button {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+
+  .suportum-root h1,
+  .suportum-root h2,
+  .suportum-root h3,
+  .suportum-root h4,
+  .suportum-root h5,
+  .suportum-root h6 {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+
+  .suportum-root a {
+    color: inherit;
+    -webkit-text-decoration: inherit;
+    text-decoration: inherit;
+  }
+
+  .suportum-root b,
+  .suportum-root strong {
+    font-weight: bolder;
+  }
+
+  .suportum-root code,
+  .suportum-root kbd,
+  .suportum-root samp,
+  .suportum-root pre {
+    font-family: var(--font-mono);
+    font-feature-settings: normal;
+    font-variation-settings: normal;
+    font-size: 1em;
+  }
+
+  .suportum-root small {
+    font-size: 80%;
+  }
+
+  .suportum-root sub,
+  .suportum-root sup {
+    font-size: 75%;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+  }
+  .suportum-root sub { bottom: -0.25em; }
+  .suportum-root sup { top: -0.5em; }
+
+  .suportum-root ol,
+  .suportum-root ul,
+  .suportum-root menu {
+    list-style: none;
+  }
+
+  .suportum-root img,
+  .suportum-root svg,
+  .suportum-root video,
+  .suportum-root canvas,
+  .suportum-root audio,
+  .suportum-root iframe,
+  .suportum-root embed,
+  .suportum-root object {
+    display: block;
+    vertical-align: middle;
+  }
+
+  .suportum-root img,
+  .suportum-root video {
+    max-width: 100%;
+    height: auto;
+  }
+
+  /* Controles de formulario: heredan la tipografia de la raiz (no la del navegador ni la del host) */
+  .suportum-root button,
+  .suportum-root input,
+  .suportum-root select,
+  .suportum-root optgroup,
+  .suportum-root textarea,
+  .suportum-root ::file-selector-button {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+
+  .suportum-root :where(select:is([multiple], [size])) optgroup {
+    font-weight: bolder;
+  }
+  .suportum-root :where(select:is([multiple], [size])) optgroup option {
+    padding-inline-start: 20px;
+  }
+  .suportum-root ::file-selector-button {
+    margin-inline-end: 4px;
+  }
+
+  .suportum-root ::placeholder {
+    opacity: 1;
+  }
+  @supports (not (-webkit-appearance: -apple-pay-button)) or (contain-intrinsic-size: 1px) {
+    .suportum-root ::placeholder {
+      color: color-mix(in oklab, currentcolor 50%, transparent);
+    }
+  }
+
+  .suportum-root textarea {
+    resize: vertical;
+  }
+
+  .suportum-root ::-webkit-search-decoration {
+    -webkit-appearance: none;
+  }
+
+  .suportum-root button,
+  .suportum-root input:where([type='button'], [type='reset'], [type='submit']),
+  .suportum-root ::file-selector-button {
+    appearance: button;
+  }
+
+  .suportum-root ::-webkit-inner-spin-button,
+  .suportum-root ::-webkit-outer-spin-button {
+    height: auto;
+  }
+
+  .suportum-root [hidden]:where(:not([hidden='until-found'])) {
+    display: none !important;
+  }
+}

@@ -93,7 +93,9 @@
   .connection-state { animation: none; }
 }
 
-.connection-state__action:hover {
-  background: color-mix(in srgb, var(--color-accent) 20%, transparent);
-  box-shadow: 0 0 16px var(--color-accent-glow);
+@media (hover: hover) {
+  .connection-state__action:hover {
+    background: color-mix(in srgb, var(--color-accent) 20%, transparent);
+    box-shadow: 0 0 16px var(--color-accent-glow);
+  }
 }

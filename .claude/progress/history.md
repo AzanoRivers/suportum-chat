@@ -615,3 +615,14 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 - Reviewers: completo para b18/f18 (rechazo la primera version, corregido) y para el registro seguro (rechazo por memoria y docs, corregido), rapido para el pulido (rechazo por hover fuera de media query, corregido).
 - Verificacion: backend 3147 tests, frontend 519 tests, typecheck y build limpios, 0 em dash.
 - Pendiente: pruebas visuales manuales (glitch, tooltip, chispas, canvas en iOS, tema claro), confirmar el cambio de path de la cookie de refresh antes de publicar, deuda menor: hover sin media query en message-bubble.css y app-launcher.css, `apps/demo/src/widget.css` desactualizado.
+
+### Sesion 2026-11-25 (segunda parte): ajustes de seguridad y calidad, y aislamiento del widget (f19 fases 0 y 1)
+
+- Mensajes genericos sin pistas: login "Datos invalidos" (usuario inexistente, inactivo o contrasena erronea indistinguibles, con hash dummy para igualar el trabajo) y registro con un solo codigo `DATA_IN_USE` (409). `EMAIL_TAKEN` y `USERNAME_TAKEN` se conservan solo para el alta por admin y para `/setup`.
+- Migracion 011: `account_creations` pasa a id TEXT uuid. El runner de migraciones soporta una primera linea `-- skip-if: <SELECT>` para migraciones idempotentes.
+- `ConfirmDialog` reutilizable (desactivar usuario, borrar mensaje, borrar chat directo) y opcion "Abrir" solo tactil en el menu de las tarjetas.
+- Barrido de `:hover` (52 reglas envueltas en `@media (hover: hover)`) con test que impide regresiones; guiño de la barra minimizada migrado a CSS. `apps/demo/src/widget.css` reducido a lo propio de la demo. Auditoria del CSS publicado (`scripts/audit-css.mjs`, `tests/cssScope.test.mts`).
+- f19, aislamiento total del widget, fases 0 y 1: 14 `@keyframes` renombrados a `suportum-*`, plugin `rem` a `px` en el build, reset propio acotado con `all: initial`, nuevas reglas ERROR del audit, demo sin preflight. Decisiones: Shadow DOM `open`, `px` fijos, z-index maximo, alcance de estilos y comportamiento, entrega por fases.
+- Textos de los tooltips del home por rol, y tooltip HUD con retraso de 0,5 s.
+- Verificacion: backend 3157 tests, frontend 561 tests, typecheck, build y audit limpios, 0 em dash.
+- Pendiente: f19 fases 2 a 5 (Shadow DOM y migracion de handlers, pagina hostil, aislamiento de comportamiento), prueba visual de la demo tras el cambio de fuente base y reset, deuda: `throw` en `lib/api.ts` y dos hooks, `/setup` aun distingue correo y usuario repetidos.

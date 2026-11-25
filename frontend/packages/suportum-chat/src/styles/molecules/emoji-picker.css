@@ -39,9 +39,11 @@
   opacity: 0.5;
   transition: opacity 100ms ease-out, background 100ms ease-out;
 }
-.emoji-picker__tab:hover {
-  opacity: 0.85;
-  background: rgba(255, 255, 255, 0.06);
+@media (hover: hover) {
+  .emoji-picker__tab:hover {
+    opacity: 0.85;
+    background: rgba(255, 255, 255, 0.06);
+  }
 }
 .emoji-picker__tab--active {
   opacity: 1;
@@ -80,9 +82,11 @@
   line-height: 1;
   padding: 0;
 }
-.emoji-picker__btn:hover {
-  background: rgba(255, 255, 255, 0.09);
-  transform: scale(1.18);
+@media (hover: hover) {
+  .emoji-picker__btn:hover {
+    background: rgba(255, 255, 255, 0.09);
+    transform: scale(1.18);
+  }
 }
 .emoji-picker__btn:active {
   transform: scale(0.88);

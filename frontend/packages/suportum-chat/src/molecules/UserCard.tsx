@@ -1,5 +1,5 @@
 import { memo, useCallback, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react'
-import { Ban, CalendarPlus, MoreVertical, Pencil, ShieldCheck, UserX } from 'lucide-react'
+import { Ban, CalendarPlus, ExternalLink, MoreVertical, Pencil, ShieldCheck, UserX } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { Avatar } from '../atoms/Avatar'
 import { RoleBadge } from './RoleBadge'
@@ -7,7 +7,7 @@ import { useMenuDismiss } from '../hooks/useMenuDismiss'
 import { formatNumericDateTime } from '../lib/dateFormat'
 import { pickMenuSide, type MenuSide } from '../lib/menuPlacement'
 import { relativeTime } from '../lib/relativeTime'
-import { resolveCardTap, type UserAction } from '../lib/userActions'
+import { resolveCardTap, withOpenItem, type UserAction } from '../lib/userActions'
 import { userVisualState } from '../lib/userView'
 import type { User } from '../store/userStore'
 
@@ -31,7 +31,7 @@ interface UserCardProps {
 const MENU_ITEM_PX = 40
 const MENU_PADDING_PX = 8
 
-const ACTION_ICONS = { edit: Pencil, ban: Ban, unban: ShieldCheck, deactivate: UserX } as const
+const ACTION_ICONS = { open: ExternalLink, edit: Pencil, ban: Ban, unban: ShieldCheck, deactivate: UserX } as const
 
 function canHover(): boolean {
   return typeof window !== 'undefined' && window.matchMedia('(hover: hover) and (pointer: fine)').matches
@@ -46,6 +46,8 @@ export const UserCard = memo(function UserCard({
   const state = userVisualState(user)
   const isBanned = state === 'banned'
   const hasActions = actions.length > 0
+  // "Abrir" va primero y solo se ve en tactil (CSS); el resto son las acciones permitidas.
+  const menuItems = withOpenItem(actions)
 
   const [menuOpen, setMenuOpen] = useState(false)
   const [side, setSide] = useState<MenuSide>('down')
@@ -77,7 +79,7 @@ export const UserCard = memo(function UserCard({
         buttonBottom: rect.bottom,
         boundsTop: bounds?.top ?? 0,
         boundsBottom: bounds?.bottom ?? window.innerHeight,
-        menuHeight: actions.length * MENU_ITEM_PX + MENU_PADDING_PX,
+        menuHeight: (menuItems.length - (canHover() ? 1 : 0)) * MENU_ITEM_PX + MENU_PADDING_PX,
       }))
     }
     setMenuOpen((v) => !v)
@@ -149,7 +151,7 @@ export const UserCard = memo(function UserCard({
             </button>
             {menuOpen && (
               <div role="menu" className={`user-menu user-menu--${side}`}>
-                {actions.map((action) => {
+                {menuItems.map((action) => {
                   const Icon = ACTION_ICONS[action]
                   return (
                     <button
@@ -159,8 +161,13 @@ export const UserCard = memo(function UserCard({
                       className={[
                         'user-menu__item',
                         action === 'deactivate' || action === 'ban' ? 'user-menu__item--danger' : '',
+                        action === 'open' ? 'user-menu__item--touch-only' : '',
                       ].filter(Boolean).join(' ')}
-                      onClick={() => { setMenuOpen(false); onAction(action, user) }}
+                      onClick={() => {
+                        setMenuOpen(false)
+                        if (action === 'open') onOpen(user)
+                        else onAction(action, user)
+                      }}
                     >
                       <Icon size={14} aria-hidden="true" />
                       {t(`users.actions.${action}`)}

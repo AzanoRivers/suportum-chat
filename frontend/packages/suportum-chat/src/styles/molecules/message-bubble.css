@@ -116,9 +116,11 @@
   pointer-events: auto;
   transform: translateY(calc(-100% - 12px));
 }
-.msg-list__jump-btn--visible:hover {
-  background: var(--color-accent-hover);
-  border-color: var(--color-accent-hover);
+@media (hover: hover) {
+  .msg-list__jump-btn--visible:hover {
+    background: var(--color-accent-hover);
+    border-color: var(--color-accent-hover);
+  }
 }
 /* El tema claro no define --color-text-on-accent: el acento es un azul medio y la flecha va en blanco. */
 .theme-light-clean .msg-list__jump-btn { color: #ffffff; }
@@ -389,9 +391,13 @@
   text-align: left;
   transition: background 100ms ease-out;
 }
-.msg-menu-item:hover { background: var(--color-bg-overlay); }
+@media (hover: hover) {
+  .msg-menu-item:hover { background: var(--color-bg-overlay); }
+}
 .msg-menu-item--danger { color: #f87171; }
-.msg-menu-item--danger:hover { background: rgba(248, 113, 113, 0.09); }
+@media (hover: hover) {
+  .msg-menu-item--danger:hover { background: rgba(248, 113, 113, 0.09); }
+}
 
 /* ── Date Divider ───────────────────────────────────────────── */
 .msg-date-divider {

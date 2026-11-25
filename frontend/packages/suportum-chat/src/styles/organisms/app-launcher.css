@@ -23,9 +23,9 @@
   transform-origin: 50% 0;
   transform: rotateX(62deg);
   -webkit-backface-visibility: hidden; backface-visibility: hidden;
-  animation: app-launcher-grid-flow 3.2s linear infinite;
+  animation: suportum-app-launcher-grid-flow 3.2s linear infinite;
 }
-@keyframes app-launcher-grid-flow {
+@keyframes suportum-app-launcher-grid-flow {
   from { transform: rotateX(62deg) translateY(0); }
   to { transform: rotateX(62deg) translateY(var(--grid-tile)); }
 }
@@ -74,11 +74,13 @@
   transition: transform 180ms ease-out, background 160ms ease-out, border-color 160ms ease-out, box-shadow 180ms ease-out;
   box-shadow: 0 1px 4px rgba(0,0,0,0.12);
 }
-.app-icon-btn:hover .app-icon-box {
-  background: color-mix(in srgb, var(--app-color) 14%, transparent);
-  border-color: color-mix(in srgb, var(--app-color) 45%, transparent);
-  transform: scale(1.05) translateY(-2px);
-  box-shadow: 0 4px 14px color-mix(in srgb, var(--app-color) 20%, transparent), 0 1px 4px rgba(0,0,0,0.18);
+@media (hover: hover) {
+  .app-icon-btn:hover .app-icon-box {
+    background: color-mix(in srgb, var(--app-color) 14%, transparent);
+    border-color: color-mix(in srgb, var(--app-color) 45%, transparent);
+    transform: scale(1.05) translateY(-2px);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--app-color) 20%, transparent), 0 1px 4px rgba(0,0,0,0.18);
+  }
 }
 .app-icon-btn:active .app-icon-box {
   transform: scale(0.95);
@@ -94,9 +96,11 @@
   color: color-mix(in srgb, var(--app-color) 80%, transparent);
   transition: color 160ms ease-out, filter 160ms ease-out;
 }
-.app-icon-btn:hover .app-icon-inner {
-  color: var(--app-color);
-  filter: drop-shadow(0 0 4px color-mix(in srgb, var(--app-color) 40%, transparent));
+@media (hover: hover) {
+  .app-icon-btn:hover .app-icon-inner {
+    color: var(--app-color);
+    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--app-color) 40%, transparent));
+  }
 }
 .app-icon-label {
   font-size: 0.595rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
@@ -106,12 +110,14 @@
   max-width: 72px; text-align: center; line-height: 1.4;
   overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
 }
-.app-icon-btn:hover .app-icon-label {
-  color: var(--color-text-primary);
-  background: color-mix(in srgb, var(--app-color) 10%, transparent);
-  border-color: color-mix(in srgb, var(--app-color) 28%, transparent);
+@media (hover: hover) {
+  .app-icon-btn:hover .app-icon-label {
+    color: var(--color-text-primary);
+    background: color-mix(in srgb, var(--app-color) 10%, transparent);
+    border-color: color-mix(in srgb, var(--app-color) 28%, transparent);
+  }
+  .app-icon-btn--danger:hover .app-icon-label { color: var(--app-color); }
 }
-.app-icon-btn--danger:hover .app-icon-label { color: var(--app-color); }
 
 /* ── Language selector footer ────────────────────────────────── */
 .app-footer {

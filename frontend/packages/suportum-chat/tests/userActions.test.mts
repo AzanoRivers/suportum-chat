@@ -1,7 +1,7 @@
 // Pruebas de los permisos de acciones sobre usuarios (lib/userActions.ts).
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { getUserActions, resolveCardTap, type UserActionContext } from '../src/lib/userActions.ts'
+import { getUserActions, resolveCardTap, withOpenItem, type UserActionContext } from '../src/lib/userActions.ts'
 
 const base: UserActionContext = {
   viewerRole: 'admin',
@@ -62,4 +62,15 @@ test('toque en la tarjeta: con raton o sin acciones abre; en tactil con acciones
   assert.equal(resolveCardTap({ hasActions: false, selected: false, canHover: false }), 'open')
   assert.equal(resolveCardTap({ hasActions: true, selected: false, canHover: false }), 'select')
   assert.equal(resolveCardTap({ hasActions: true, selected: true, canHover: false }), 'open')
+})
+
+test('menu de la tarjeta: "open" va primero y solo hay menu si hay acciones', () => {
+  assert.deepEqual(withOpenItem(['edit', 'ban', 'deactivate']), ['open', 'edit', 'ban', 'deactivate'])
+  assert.deepEqual(withOpenItem(['delete']), ['open', 'delete'])
+  assert.deepEqual(withOpenItem([]), [])
+})
+
+test('"open" no altera la matriz de acciones permitidas', () => {
+  assert.deepEqual(actions({}), ['edit', 'ban', 'deactivate'])
+  assert.ok(!(actions({}) as string[]).includes('open'))
 })

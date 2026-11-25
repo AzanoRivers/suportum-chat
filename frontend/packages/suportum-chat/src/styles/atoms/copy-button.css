@@ -15,7 +15,9 @@
   transition: color var(--ease-fast), background var(--ease-fast);
   -webkit-tap-highlight-color: transparent;
 }
-.copy-btn:hover { color: var(--color-text-primary); background: var(--color-bg-elevated); }
+@media (hover: hover) {
+  .copy-btn:hover { color: var(--color-text-primary); background: var(--color-bg-elevated); }
+}
 .copy-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 .copy-btn--copied { color: var(--color-status-completed); }
 @media (prefers-reduced-motion: reduce) {

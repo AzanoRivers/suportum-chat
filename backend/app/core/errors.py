@@ -6,6 +6,13 @@ from fastapi.exceptions import RequestValidationError
 logger = logging.getLogger("suportum")
 
 
+# Codigos publicos de conflicto cuya semantica es deliberadamente generica (sin pistas). DATA_IN_USE: el registro
+# publico (POST /auth/register) no indica si chocaron email o usuario. El admin (api/v1/users.py) conserva
+# EMAIL_TAKEN / USERNAME_TAKEN porque ahi el detalle es util y la ruta exige rol admin.
+DATA_IN_USE = "DATA_IN_USE"
+PUBLIC_CONFLICT_CODES = {DATA_IN_USE: 409}
+
+
 def error_response(code: str, status: int) -> JSONResponse:
     """Solo envía el código de error. El frontend resuelve el mensaje via i18n."""
     return JSONResponse(

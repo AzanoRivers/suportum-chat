@@ -17,9 +17,11 @@
   color: var(--color-text-muted); cursor: pointer; flex-shrink: 0;
   transition: color 150ms ease-out, border-color 150ms ease-out;
 }
-.view-header__close:hover {
-  color: var(--color-status-cancelled);
-  border-color: rgba(255,90,122,0.35);
+@media (hover: hover) {
+  .view-header__close:hover {
+    color: var(--color-status-cancelled);
+    border-color: rgba(255,90,122,0.35);
+  }
 }
 /* Header setup: variante con padding vertical extra */
 .view-header__bar--setup {

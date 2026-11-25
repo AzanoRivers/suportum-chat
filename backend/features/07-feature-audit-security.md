@@ -166,7 +166,7 @@ Solo existen dos codigos nuevos hacia afuera. Ningun cuerpo ni cabecera expone l
 - `RATE_LIMITED` (429), cuerpo exacto `{"error":{"code":"RATE_LIMITED"}}`, para TODO bloqueo: IP por minuto, IP por hora, global por minuto, circuito abierto, fallos de captcha por IP y generacion de desafios por IP. `Retry-After`: valor grueso, multiplo de 30 s hacia arriba, minimo 30 y maximo 300, nunca el tiempo exacto.
 - `CAPTCHA_INVALID` (400), para faltante, vencido, reutilizado, inexistente o incorrecto (indistinguibles): `{"error":{"code":"CAPTCHA_INVALID","captcha":{...desafio nuevo...}}}`. El id viejo ya no sirve.
 - `REGISTRATION_PAUSED`, `CAPTCHA_REQUIRED` y `CAPTCHA_EXPIRED` NO existen como codigos publicos. El motivo real solo vive en `security_events` y en los logs.
-- Los 5xx usan `INTERNAL_ERROR` generico (handlers globales). Un 409 (`EMAIL_TAKEN`, `USERNAME_TAKEN`) o un 401 ya consumio el captcha: el cliente debe pedir uno nuevo.
+- Los 5xx usan `INTERNAL_ERROR` generico (handlers globales). Un 409 (`DATA_IN_USE`) o un 401 ya consumio el captcha: el cliente debe pedir uno nuevo.
 
 ### 10.3 Captcha de suma
 - `GET /api/v1/auth/captcha` (publico, `Cache-Control: no-store`). El servidor genera `a + b` (a en 2..19, b en 2..9) y guarda en memoria `captcha_id` (`secrets.token_urlsafe`), respuesta, expiracion (`CAPTCHA_TTL_SECONDS`) e IP que lo pidio. Respuesta: `{captcha_id, width: 220, height: 80, strokes: [[[x,y],...],...], noise: [[[x,y],...],...], expires_in}`. `strokes` son las polilineas de los glifos de `a+b=?` (fuente de trazos propia en `core/captcha.py`: digitos, `+`, `=`, `?`), cada glifo con rotacion, escala y desplazamiento aleatorios, jitter por punto y orden de trazos barajado. `noise` son lineas senuelo, segmentos cortos y arcos. Coordenadas con 1 decimal. El texto y los numeros nunca salen ni se loguean.
@@ -177,7 +177,7 @@ Solo existen dos codigos nuevos hacia afuera. Ningun cuerpo ni cabecera expone l
 - **Limitacion honesta**: es un freno contra bots simples, no una defensa contra un bot dedicado (vision por computadora lo resuelve). Ahi mandan los limites por IP, el global y el circuito.
 
 ### 10.4 Tablas
-- `account_creations(id INTEGER PK AUTOINCREMENT, ip, project_id, user_id, created_at)` (excepcion documentada a la regla de UUID: el `id` nunca se expone ni se referencia, solo se cuenta y se purga por `created_at`; la migracion 009 ya esta aplicada en bases existentes, por lo que no se edita) con indices `(ip, created_at)` y `(created_at)`. Una fila SOLO cuando la cuenta se crea con exito, en la misma transaccion que el INSERT de `users`. Retencion `ACCOUNT_CREATIONS_RETENTION_DAYS` (7).
+- `account_creations(id TEXT PK uuid, ip, project_id, user_id, created_at)` (ya no es excepcion a la regla de UUID: `signup_guard.record_creation` genera `uuid4().hex`. La 009 creo la tabla con `INTEGER AUTOINCREMENT` y no se edita porque ya esta aplicada en bases existentes; la migracion `011_account_creations_uuid.sql` la reconstruye conservando filas. Idempotencia: el runner `run_migrations` soporta una primera linea `-- skip-if: <SELECT>` y omite el script si la consulta devuelve alguna fila; la 011 se omite cuando `id` ya es TEXT) con indices `(ip, created_at)` y `(created_at)`. Una fila SOLO cuando la cuenta se crea con exito, en la misma transaccion que el INSERT de `users`. Retencion `ACCOUNT_CREATIONS_RETENTION_DAYS` (7).
 - `security_events(id uuid PK, kind, severity info|warning|critical, created_at, resolved_at, project_id, ip, payload JSON)` con indices `(kind, created_at)` y `(created_at)`. Retencion `SECURITY_EVENTS_RETENTION_DAYS` (180); un `REGISTRATION_CIRCUIT_OPEN` sin `resolved_at` nunca se purga.
 
 ### 10.5 Limites y circuito (`core/signup_guard.py`)
@@ -199,3 +199,15 @@ Enteros positivos validados al arrancar (`0` o negativo impide arrancar): `REGIS
 
 ### 10.9 Otras limitaciones
 Estado en memoria (captcha, reservas, contadores): se pierde al reiniciar, valido con 1 worker. Los limites por IP y por minuto cuentan solo cuentas creadas con exito; los intentos fallidos los frena el captcha. Los contadores agregados pueden ir hasta 10 intentos o 60 s por detras de la fila hasta el siguiente vuelco.
+
+## 11. Ajustes: registro sin pistas y login indistinguible
+
+### 11.1 `DATA_IN_USE`
+- `POST /auth/register`: un conflicto de email o de usuario responde `409 {"error":{"code":"DATA_IN_USE"}}`, sin indicar cual dato choco. El resto de IntegrityError sigue como `INTERNAL_ERROR`. El captcha ya se consumio antes del INSERT: el cliente debe pedir uno nuevo.
+- `hash_password` corre ANTES del INSERT, asi que exito y conflicto gastan el mismo trabajo de bcrypt (sin filtrar por tiempo).
+- `POST /users` y `PATCH /users/{id}` (solo admin) conservan `EMAIL_TAKEN` / `USERNAME_TAKEN`: ahi el detalle es util y la ruta exige rol admin. `POST /setup/create` (publico, un solo uso por proyecto) tambien los conserva.
+
+### 11.2 Login indistinguible
+- `POST /auth/login`: usuario inexistente, inactivo o contrasena erronea gastan el mismo trabajo (si no hay usuario se verifica contra un hash de relleno calculado al importar `core/auth.py` con las mismas rondas que `hash_password`, y se descarta) y responden el mismo `401 AUTH_INVALID_CREDENTIALS`, mismo cuerpo y cabeceras.
+- `/auth/refresh` y `/auth/session`: los codigos de sesion (`AUTH_REFRESH_EXPIRED`, `AUTH_TOKEN_EXPIRED`, `AUTH_SESSION_REVOKED`, `AUTH_TOKEN_INVALID`) dependen de un token firmado que el cliente ya posee; ninguno revela si existe una cuenta por email.
+

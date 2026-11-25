@@ -136,6 +136,10 @@ Se proceso el CSS completo con la misma cadena del build (Tailwind y `postcss-pr
     nuevos son especificos (`notify-dot`, `status-marker`, `command-suggest`) pero no llevan prefijo
     `suportum-`; solo `suportum-collapse` lo lleva por una colision real con Tailwind.
 
+> **Nota (2026-11-25):** el limite de entrada descrito arriba ya tiene un plan: ver
+> [`19-feature-style-isolation.md`](19-feature-style-isolation.md) (fases 0 y 1 implementadas: keyframes con prefijo,
+> `rem` a `px`, reset propio y corte de herencia; Shadow DOM en las fases 2 y 3).
+
 ## 11. Efecto glitch reutilizable
 
 Inspirado en el mensaje VHS de cartum-cms (`globals.css`, `.glitch-vhs-msg`). Una sola fuente de CSS
