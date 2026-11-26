@@ -62,10 +62,6 @@ class SetupCreateResponse(BaseModel):
     admin: dict
 
 
-class SlugCheckResponse(BaseModel):
-    available: bool
-
-
 class ProjectVerifyResponse(BaseModel):
     status: Literal["not_found", "ready", "domain_mismatch"]
 

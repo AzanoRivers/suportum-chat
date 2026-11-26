@@ -20,7 +20,7 @@ export function TooltipBubble({ tip }: TooltipBubbleProps) {
       <div key={tip.id} className="app-tooltip-panel">
         <span className="app-tooltip-title">
           {tip.title}
-          <span className="app-tooltip-caret" aria-hidden="true">_</span>
+          {tip.suffix && <span className="app-tooltip-suffix">{tip.suffix}</span>}
         </span>
         <span className="app-tooltip-text">{tip.text}</span>
       </div>

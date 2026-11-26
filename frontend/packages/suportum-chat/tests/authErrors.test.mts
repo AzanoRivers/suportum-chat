@@ -2,7 +2,7 @@
 // si una cuenta existe, esta inactiva o fallo la contrasena.
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { loginErrorKey } from '../src/lib/authErrors.ts'
+import { loginErrorKey, setupErrorKey } from '../src/lib/authErrors.ts'
 import { classifyRegisterFailure, failureMessageKey } from '../src/lib/captchaApi.ts'
 import { en } from '../src/i18n/en.ts'
 import { es } from '../src/i18n/es.ts'
@@ -35,6 +35,16 @@ test('registro: cada codigo de choque de datos apunta al mensaje generico', () =
     const f = classifyRegisterFailure(409, { error: { code } }, null)
     assert.equal(failureMessageKey(f), 'errors.DATA_IN_USE', code)
   }
+})
+
+test('setup: correo o usuario repetido dan UNA sola clave generica, el resto conserva su codigo', () => {
+  for (const code of ['DATA_IN_USE', 'EMAIL_TAKEN', 'USERNAME_TAKEN']) {
+    assert.equal(setupErrorKey(code), 'errors.DATA_IN_USE', code)
+  }
+  assert.equal(setupErrorKey('VALIDATION_ERROR'), 'errors.VALIDATION_ERROR')
+  assert.equal(setupErrorKey(null), 'errors.INTERNAL_ERROR')
+  assert.ok(lookup(es, setupErrorKey('EMAIL_TAKEN')).length > 0)
+  assert.ok(lookup(en, setupErrorKey('USERNAME_TAKEN')).length > 0)
 })
 
 // Palabras que delatan la existencia (o el estado) de una cuenta.

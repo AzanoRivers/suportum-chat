@@ -618,14 +618,14 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 
 ### Sesion 2026-11-25 (segunda parte): ajustes de seguridad y calidad, y aislamiento del widget (f19 fases 0 y 1)
 
-- Mensajes genericos sin pistas: login "Datos invalidos" (usuario inexistente, inactivo o contrasena erronea indistinguibles, con hash dummy para igualar el trabajo) y registro con un solo codigo `DATA_IN_USE` (409). `EMAIL_TAKEN` y `USERNAME_TAKEN` se conservan solo para el alta por admin y para `/setup`.
+- Mensajes genericos sin pistas: login "Datos invalidos" (usuario inexistente, inactivo o contrasena erronea indistinguibles, con hash dummy para igualar el trabajo) y registro con un solo codigo `DATA_IN_USE` (409). `EMAIL_TAKEN` y `USERNAME_TAKEN` se conservan solo para el alta por admin. `/setup` tambien responde `DATA_IN_USE` y se elimino `check-slug` (b07 11.3).
 - Migracion 011: `account_creations` pasa a id TEXT uuid. El runner de migraciones soporta una primera linea `-- skip-if: <SELECT>` para migraciones idempotentes.
 - `ConfirmDialog` reutilizable (desactivar usuario, borrar mensaje, borrar chat directo) y opcion "Abrir" solo tactil en el menu de las tarjetas.
 - Barrido de `:hover` (52 reglas envueltas en `@media (hover: hover)`) con test que impide regresiones; guiño de la barra minimizada migrado a CSS. `apps/demo/src/widget.css` reducido a lo propio de la demo. Auditoria del CSS publicado (`scripts/audit-css.mjs`, `tests/cssScope.test.mts`).
 - f19, aislamiento total del widget, fases 0 y 1: 14 `@keyframes` renombrados a `suportum-*`, plugin `rem` a `px` en el build, reset propio acotado con `all: initial`, nuevas reglas ERROR del audit, demo sin preflight. Decisiones: Shadow DOM `open`, `px` fijos, z-index maximo, alcance de estilos y comportamiento, entrega por fases.
 - Textos de los tooltips del home por rol, y tooltip HUD con retraso de 0,5 s.
 - Verificacion: backend 3157 tests, frontend 561 tests, typecheck, build y audit limpios, 0 em dash.
-- Pendiente: f19 fases 2 a 5 (Shadow DOM y migracion de handlers, pagina hostil, aislamiento de comportamiento), prueba visual de la demo tras el cambio de fuente base y reset, deuda: `throw` en `lib/api.ts` y dos hooks, `/setup` aun distingue correo y usuario repetidos.
+- Pendiente: f19 fases 2 a 5 (Shadow DOM y migracion de handlers, pagina hostil, aislamiento de comportamiento), prueba visual de la demo tras el cambio de fuente base y reset, deuda: `throw` en `lib/api.ts` y dos hooks.
 
 ### Sesion 2026-11-25 (tercera parte): f19, aislamiento total del widget
 
@@ -636,4 +636,12 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 - Verificacion: auditoria de CSS (`scripts/audit-css.mjs`), paginas hostiles, host Tailwind y CSS puro (`scripts/isolation-run.mjs`, 52 de 52), verificacion con sesion iniciada contra backend temporal (opcional, larga), y prueba de consumo del paquete empacado (`pnpm smoke:consumer`). Dos rondas de reviewers encontraron huecos reales (checks vacuos, `::backdrop`, atajos de teclado del sitio) que se corrigieron.
 - Tipos de Node: `@types/node` en la raiz del workspace y `tsconfig.node.json` del paquete; `pnpm typecheck` cubre ahora tests y `tsup.config.ts`.
 - Puerta recomendada: `pnpm typecheck && pnpm test:full && node scripts/audit-css.mjs && node scripts/isolation-run.mjs && pnpm smoke:consumer`.
-- Pendiente: Safari, iOS, Firefox y teclado virtual sin verificar; `/setup` aun distingue correo y usuario repetidos; `throw` en `lib/api.ts` y dos hooks; dependencias sin uso en `apps/demo/package.json` (`@tailwindcss/vite`, `tailwindcss`).
+- Pendiente: Safari, iOS, Firefox y teclado virtual sin verificar; `throw` en `lib/api.ts` y dos hooks; dependencias sin uso en `apps/demo/package.json` (`@tailwindcss/vite`, `tailwindcss`).
+
+### Sesion 2026-11-25 (cuarta parte): ajustes del home, tooltips y /setup
+
+- Resize del home: se probaron un fundido, un FLIP y un glitch al redimensionar y se descartaron a pedido del usuario; el reacomodo de la grilla es nativo (CSS `auto-fill`) y el redimensionado no dispara ninguna animacion. La entrada glitch tras el login, la entrada del montaje y las chispas del idioma no cambian.
+- Tooltips del home: el `>` del titulo titila sin fin (se quito el cursor `_`) y `(Support)` va en el titulo de las apps solo de staff (`STAFF_ONLY_APP_IDS`: tickets y users), no en la descripcion.
+- `/setup`: slug, correo y usuario repetidos responden un unico `409 DATA_IN_USE` (igual que el registro), hash antes de comprobar para igualar tiempos, y se elimino `GET /setup/check-slug/{slug}`, un oraculo publico de existencia de proyectos. El wizard muestra el mensaje generico.
+- Tipos de Node, `ConfirmDialog` y demas ajustes de la tanda anterior ya estaban commiteados; esta tanda solo agrega lo anterior.
+- Verificacion: backend 3161 tests, frontend 674 tests, typecheck, build, auditoria de CSS y SSR limpios.

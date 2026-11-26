@@ -1054,10 +1054,7 @@ POST   /api/v1/setup/create
     admin_token: string,        // access token JWT del admin recién creado
     message: string
   }
-  Errores: SLUG_TAKEN, EMAIL_TAKEN, USERNAME_TAKEN, VALIDATION_ERROR
-
-GET    /api/v1/setup/check-slug/{slug}
-  Response: { available: boolean }
+  Errores: DATA_IN_USE, VALIDATION_ERROR
 
 GET    /api/v1/setup/health
   Response: { status: "ok", version: string }
@@ -1145,7 +1142,7 @@ UPLOAD_DIR/
 | 4 | Socket.IO: namespace sin validar | Conexión a proyecto ajeno | Namespace = `api_key` → validado en `on_connect` |
 | 5 | Admin de proyecto A accede a proyecto B | Escalada horizontal de privilegios | `admin` = admin de su proyecto, nunca global |
 | 6 | CORS abierto + cookie cross-site | Session hijacking | Cookie `SameSite=None; Secure` + CORS con `allow_credentials` + origins por proyecto |
-| 7 | Setup slug enumeration | Descubrimiento de proyectos | `check-slug` no distingue entre "no existe" y "prohibido" |
+| 7 | Setup slug enumeration | Descubrimiento de proyectos | Sin `check-slug`; slug, correo o usuario repetidos en `/setup` responden `DATA_IN_USE` |
 | 8 | SQL injection | Acceso/destrucción de BD | Parámetros `?` siempre: nunca f-string en SQL |
 | 9 | Path traversal en uploads | Leer/escribir archivos del servidor | UUID como nombre en disco + `safe_join()` antes de servir |
 | 10 | Headers HTTP sin seguridad | XSS, clickjacking, sniffing | Middleware de security headers en FastAPI |

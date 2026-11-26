@@ -56,7 +56,6 @@ El `.env` puede sobreescribir `DATABASE_URL` y `UPLOAD_DIR` para rutas absolutas
 
 ### 2.8 `app/api/v1/setup.py`
 - `POST /setup/create` → crea project + admin user; rate limit 3/IP/24h
-- `GET /setup/check-slug/{slug}` → `{ available: bool }`
 - `GET /setup/health` → `{ status: "ok", version: str }`
 
 ### 2.9 `app/api/v1/auth.py`

@@ -25,15 +25,17 @@ export const TOOLTIP_PAD_Y_PX = 16
 export interface TooltipContent {
   title: string
   text: string
+  /** Sufijo del titulo, por ejemplo "(Support)" en las apps solo de personal de soporte. */
+  suffix?: string
   /** Color del app para borde, titulo y conector. Sin el, el acento del tema. */
   color?: string
 }
 
 /** Altura estimada del panel segun el texto, sin medir el DOM (solo decide arriba o abajo, por eso puede ser conservadora). */
-export function estimateTooltipHeight(content: Pick<TooltipContent, 'title' | 'text'>, width: number = TOOLTIP_MAX_WIDTH_PX): number {
+export function estimateTooltipHeight(content: Pick<TooltipContent, 'title' | 'text' | 'suffix'>, width: number = TOOLTIP_MAX_WIDTH_PX): number {
   const perLine = Math.max(1, Math.floor((width - TOOLTIP_PAD_X_PX) / TOOLTIP_CHAR_PX))
   const textLines = Math.max(1, Math.ceil(content.text.length / perLine))
-  const titleLines = Math.max(1, Math.ceil((content.title.length + 3) / perLine))
+  const titleLines = Math.max(1, Math.ceil((content.title.length + 3 + (content.suffix ? content.suffix.length + 1 : 0)) / perLine))
   return TOOLTIP_PAD_Y_PX + (textLines + titleLines) * TOOLTIP_LINE_PX
 }
 export const TOOLTIP_EDGE_MARGIN_PX = 6

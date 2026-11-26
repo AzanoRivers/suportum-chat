@@ -258,7 +258,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
   auth: { token: "&lt;access_token&gt;" },
   transports: ["websocket"]
 })</code></pre>
-      <p>Public endpoints (no auth required): <code>GET /guide</code>, <code>GET /guide-ai</code>, <code>GET /api/v1/setup/health</code>, <code>GET /api/v1/setup/branding</code>, <code>GET /api/v1/setup/check-slug/{slug}</code>.</p>
+      <p>Public endpoints (no auth required): <code>GET /guide</code>, <code>GET /guide-ai</code>, <code>GET /api/v1/setup/health</code>, <code>GET /api/v1/setup/branding</code>.</p>
     </section>
 
     <section id="en-setup">
@@ -289,14 +289,6 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <span class="auth-badge">public</span>
         </div>
         <p style="margin-top:0.5rem;font-size:0.85rem">API liveness check. Response: <code>{ status: "ok", version: "1.0.0" }</code></p>
-      </div>
-      <div class="endpoint">
-        <div class="endpoint-header">
-          <span class="method get">GET</span>
-          <span class="path">/api/v1/setup/check-slug/{slug}</span>
-          <span class="auth-badge">public</span>
-        </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Check if a project slug is available. Response: <code>{ available: boolean }</code></p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -711,8 +703,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>PROJECT_NOT_FOUND</code></td><td>404</td><td>Unknown api_key or inactive project</td></tr>
           <tr><td><code>USERNAME_TAKEN</code></td><td>409</td><td>Username already registered in this project</td></tr>
           <tr><td><code>EMAIL_TAKEN</code></td><td>409</td><td>Email already registered in this project</td></tr>
-          <tr><td><code>DATA_IN_USE</code></td><td>409</td><td>Public sign-up: email or username already in use (does not say which)</td></tr>
-          <tr><td><code>SLUG_TAKEN</code></td><td>409</td><td>Project slug already in use</td></tr>
+          <tr><td><code>DATA_IN_USE</code></td><td>409</td><td>Public sign-up and public setup: email, username or slug already in use (does not say which)</td></tr>
           <tr><td><code>UPLOAD_TOO_LARGE</code></td><td>413</td><td>File exceeds size limit</td></tr>
           <tr><td><code>UPLOAD_TYPE_NOT_SUPPORTED</code></td><td>415</td><td>File type not allowed</td></tr>
           <tr><td><code>UPLOAD_CORRUPT</code></td><td>422</td><td>File bytes do not match declared MIME type</td></tr>
@@ -798,7 +789,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
   auth: { token: "&lt;access_token&gt;" },
   transports: ["websocket"]
 })</code></pre>
-      <p>Endpoints p&uacute;blicos (sin auth): <code>GET /guide</code>, <code>GET /guide-ai</code>, <code>GET /api/v1/setup/health</code>, <code>GET /api/v1/setup/branding</code>, <code>GET /api/v1/setup/check-slug/{slug}</code>.</p>
+      <p>Endpoints p&uacute;blicos (sin auth): <code>GET /guide</code>, <code>GET /guide-ai</code>, <code>GET /api/v1/setup/health</code>, <code>GET /api/v1/setup/branding</code>.</p>
     </section>
 
     <section id="es-setup">
@@ -829,14 +820,6 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <span class="auth-badge">p&uacute;blico</span>
         </div>
         <p style="margin-top:0.5rem;font-size:0.85rem">Verificaci&oacute;n de disponibilidad del API. Respuesta: <code>{ status: "ok", version: "1.0.0" }</code></p>
-      </div>
-      <div class="endpoint">
-        <div class="endpoint-header">
-          <span class="method get">GET</span>
-          <span class="path">/api/v1/setup/check-slug/{slug}</span>
-          <span class="auth-badge">p&uacute;blico</span>
-        </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Verifica si un slug de proyecto est&aacute; disponible. Respuesta: <code>{ available: boolean }</code></p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -1243,8 +1226,7 @@ _GUIDE_HTML = """<!DOCTYPE html>
           <tr><td><code>PROJECT_NOT_FOUND</code></td><td>404</td><td>api_key desconocido o proyecto inactivo</td></tr>
           <tr><td><code>USERNAME_TAKEN</code></td><td>409</td><td>Nombre de usuario ya registrado en este proyecto</td></tr>
           <tr><td><code>EMAIL_TAKEN</code></td><td>409</td><td>Email ya registrado en este proyecto</td></tr>
-          <tr><td><code>DATA_IN_USE</code></td><td>409</td><td>Registro publico: correo o usuario ya en uso (no indica cual)</td></tr>
-          <tr><td><code>SLUG_TAKEN</code></td><td>409</td><td>Slug de proyecto ya en uso</td></tr>
+          <tr><td><code>DATA_IN_USE</code></td><td>409</td><td>Registro publico y setup publico: correo, usuario o slug ya en uso (no indica cual)</td></tr>
           <tr><td><code>UPLOAD_TOO_LARGE</code></td><td>413</td><td>Archivo supera el l&iacute;mite de tama&ntilde;o</td></tr>
           <tr><td><code>UPLOAD_TYPE_NOT_SUPPORTED</code></td><td>415</td><td>Tipo de archivo no permitido</td></tr>
           <tr><td><code>UPLOAD_CORRUPT</code></td><td>422</td><td>Los bytes del archivo no coinciden con el MIME declarado</td></tr>

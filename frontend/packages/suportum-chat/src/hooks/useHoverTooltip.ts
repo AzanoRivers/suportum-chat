@@ -12,6 +12,7 @@ import {
 export interface TooltipView extends TooltipPosition {
   id: string
   title: string
+  suffix?: string
   text: string
   color?: string
   phase: 'visible' | 'leaving'
@@ -91,7 +92,7 @@ export function useHoverTooltip({ containerRef, disabled = false, delayMs = TOOL
       if (fadeTimer.current !== null) { clearTimeout(fadeTimer.current); fadeTimer.current = null }
       // Altura estimada por texto: evita renderizar invisible y un segundo layout
       const pos = computeTooltipPosition(a, b, { height: estimateTooltipHeight(content) })
-      commit({ ...pos, id, title: content.title, text: content.text, color: content.color, phase: 'visible' })
+      commit({ ...pos, id, title: content.title, suffix: content.suffix, text: content.text, color: content.color, phase: 'visible' })
     }, delay)
   }, [attach, commit, containerRef, delayMs, dismiss])
 

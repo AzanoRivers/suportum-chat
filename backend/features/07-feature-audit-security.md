@@ -205,9 +205,15 @@ Estado en memoria (captcha, reservas, contadores): se pierde al reiniciar, valid
 ### 11.1 `DATA_IN_USE`
 - `POST /auth/register`: un conflicto de email o de usuario responde `409 {"error":{"code":"DATA_IN_USE"}}`, sin indicar cual dato choco. El resto de IntegrityError sigue como `INTERNAL_ERROR`. El captcha ya se consumio antes del INSERT: el cliente debe pedir uno nuevo.
 - `hash_password` corre ANTES del INSERT, asi que exito y conflicto gastan el mismo trabajo de bcrypt (sin filtrar por tiempo).
-- `POST /users` y `PATCH /users/{id}` (solo admin) conservan `EMAIL_TAKEN` / `USERNAME_TAKEN`: ahi el detalle es util y la ruta exige rol admin. `POST /setup/create` (publico, un solo uso por proyecto) tambien los conserva.
+- `POST /users` y `PATCH /users/{id}` (solo admin) conservan `EMAIL_TAKEN` / `USERNAME_TAKEN`: ahi el detalle es util y la ruta exige rol admin.
 
 ### 11.2 Login indistinguible
 - `POST /auth/login`: usuario inexistente, inactivo o contrasena erronea gastan el mismo trabajo (si no hay usuario se verifica contra un hash de relleno calculado al importar `core/auth.py` con las mismas rondas que `hash_password`, y se descarta) y responden el mismo `401 AUTH_INVALID_CREDENTIALS`, mismo cuerpo y cabeceras.
 - `/auth/refresh` y `/auth/session`: los codigos de sesion (`AUTH_REFRESH_EXPIRED`, `AUTH_TOKEN_EXPIRED`, `AUTH_SESSION_REVOKED`, `AUTH_TOKEN_INVALID`) dependen de un token firmado que el cliente ya posee; ninguno revela si existe una cuenta por email.
+
+### 11.3 `/setup` sin pistas
+- `POST /setup` (publico): un conflicto de slug, correo o usuario responde `409 {"error":{"code":"DATA_IN_USE"}}`, mismo codigo y cuerpo que el registro, sin indicar cual dato choco (`SLUG_TAKEN`, `EMAIL_TAKEN` y `USERNAME_TAKEN` ya no existen en esta ruta). El resto de IntegrityError sigue como `INTERNAL_ERROR`.
+- `hash_password` corre al inicio, antes de la comprobacion de slug y del INSERT: slug repetido, correo/usuario repetido y exito gastan el mismo trabajo de bcrypt.
+- Se elimino `GET /setup/check-slug/{slug}`: era un oraculo publico de existencia de slugs y el wizard no lo usa.
+- Se mantienen, por ser imprescindibles para el flujo legitimo: `GET /setup/branding` (logo y nombre del unico proyecto activo, necesarios en login y registro antes de autenticar), `GET /projects/verify?api_key=` (estado `not_found` / `ready` / `domain_mismatch` para decidir pantalla; exige conocer la API key, que es aleatoria de 128 bits, y no revela datos de usuarios) y `GET /setup/health` (sin datos de proyectos). Los errores de `/auth/login` y `/auth/register` por API key invalida responden `AUTH_INVALID_CREDENTIALS` sin distinguir causa.
 

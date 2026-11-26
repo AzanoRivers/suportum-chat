@@ -2,12 +2,12 @@ import { useRef, useState, useEffect } from 'react'
 import { Power, Globe } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useI18n, type Locale } from '../i18n'
-import { useWidgetStore } from '../store/widgetStore'
 import { useNotificationStore } from '../store/notificationStore'
 import { selectInboxDot, useInboxStore } from '../store/inboxStore'
 import { NotifyDot } from '../atoms/NotifyDot'
 import { TooltipBubble } from '../molecules/TooltipBubble'
 import { useHoverTooltip } from '../hooks/useHoverTooltip'
+import { isStaffOnlyApp } from '../lib/launcherApps'
 import { tipKeysForRole, type TooltipContent } from '../lib/tooltip'
 import { clearLauncherEntrance, peekLauncherEntrance } from '../lib/authAnimation'
 import { LANG_SPARKS_COUNT, langSparksCleanupMs, shouldFireLangSparks } from '../lib/langSparks'
@@ -90,7 +90,6 @@ const LOCALES: { id: Locale; label: string }[] = [
 
 export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppLauncherProps) {
   const { t, locale, setLocale } = useI18n()
-  const { isExpanded } = useWidgetStore()
   const supportIconDot = useNotificationStore((s) => s.supportIconDot)
   const generalIconDot = useNotificationStore((s) => s.generalIconDot)
   // Punto del Buzon: derivado de los no leidos que guarda el servidor (se apaga cuando todos estan en 0).
@@ -98,7 +97,6 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
   const count = apps.length + 1
   // Glitch solo si hubo login o registro reciente (lectura pura, segura en StrictMode). Si no, aparicion suave.
   const [entrance, setEntrance] = useState<EntranceMode>(() => (peekLauncherEntrance() ? 'glitch' : 'soft'))
-  const wasExpandedRef = useRef(isExpanded)
   const rootRef = useRef<HTMLDivElement>(null)
   // Sin tooltip mientras los iconos animan su entrada
   const tooltip = useHoverTooltip({ containerRef: rootRef, disabled: entrance !== null })
@@ -106,7 +104,7 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
   const tipFor = (id: string, title: string, color: string): TooltipContent | null => {
     for (const key of tipKeysForRole(id, role)) {
       const text = t(key as Parameters<typeof t>[0])
-      if (text && text !== key) return { title, text, color }
+      if (text && text !== key) return { title, text, color, suffix: isStaffOnlyApp(id) ? t('launcher.supportOnly') : undefined }
     }
     return null
   }
@@ -120,14 +118,6 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
     const id = setTimeout(() => setEntrance(null), entranceCleanupMs(entrance, count))
     return () => clearTimeout(id)
   }, [entrance, count])
-
-  // Re-expandir o contraer la ventana re-lanza solo la entrada suave, nunca el glitch
-  useEffect(() => {
-    if (isExpanded === wasExpandedRef.current) return
-    wasExpandedRef.current = isExpanded
-    const id = setTimeout(() => setEntrance('soft'), 235)
-    return () => clearTimeout(id)
-  }, [isExpanded])
 
   // Chispas al cambiar idioma: 0 = apagado. Cada disparo incrementa el contador y su paridad alterna el nombre de la
   // animacion (a/b), asi se reinicia sin remontar los botones. Un unico temporizador, limpiado al re-disparar y al desmontar.

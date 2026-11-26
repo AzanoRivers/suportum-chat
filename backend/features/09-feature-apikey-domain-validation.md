@@ -41,8 +41,7 @@ GET /api/v1/projects/verify?api_key=sproj_xxx
 ```
 
 Público, sin JWT (se llama antes de tener sesión). Response 200 siempre: no es un
-error HTTP, es una consulta de estado (mismo criterio que `GET /setup/check-slug` en
-`SlugCheckResponse`, que devuelve `{ available: bool }` en vez de un error).
+error HTTP, es una consulta de estado.
 
 ```json
 { "status": "not_found" }

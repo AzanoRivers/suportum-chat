@@ -10,6 +10,7 @@ import { StepIndicator } from '../molecules/StepIndicator'
 import { useI18n, type Locale } from '../i18n'
 import { MAX_LOGO_SIZE_BYTES, ALLOWED_LOGO_MIME_TYPES } from '../lib/constants'
 import { retryOnNetworkError } from '../lib/retry'
+import { setupErrorKey } from '../lib/authErrors'
 
 interface SetupWizardProps {
   apiUrl: string
@@ -334,7 +335,7 @@ export function SetupWizard({ apiUrl, onComplete, onApiKeyReceived, onClose }: S
                     &#9888;
                   </span>
                   <p className="m-0 flex-1">
-                    {t(`errors.${apiError}`)}
+                    {t(setupErrorKey(apiError) as Parameters<typeof t>[0])}
                   </p>
                   {apiError === 'NETWORK_ERROR' && (
                     <button

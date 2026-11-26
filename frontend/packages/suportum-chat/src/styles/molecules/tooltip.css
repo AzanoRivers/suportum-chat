@@ -67,8 +67,15 @@
     text-transform: uppercase;
     color: var(--tip-title);
   }
-  .app-tooltip-title::before { content: '> '; opacity: 0.7; }
-  .app-tooltip-caret { margin-left: 1px; animation: suportum-app-tooltip-blink 0.9s steps(1) 4 both; }
+  /* El '>' del inicio titila sin parar mientras el tooltip esta visible (solo opacity) */
+  .app-tooltip-title::before {
+    content: '>';
+    display: inline-block;
+    margin-right: 6px;
+    animation: suportum-app-tooltip-blink 1.2s ease-in-out infinite;
+  }
+  /* Sufijo "(Support)": sin mayusculas forzadas, mas tenue, para que el titulo siga mandando */
+  .app-tooltip-suffix { margin-left: 6px; font-weight: 500; letter-spacing: 0.04em; text-transform: none; opacity: 0.75; }
   .app-tooltip-text { color: var(--color-text-secondary); }
   .theme-light-clean .app-tooltip-text { color: var(--color-text-primary); }
 
@@ -117,11 +124,12 @@
     to { opacity: 1; }
   }
   @keyframes suportum-app-tooltip-blink {
-    0%, 50% { opacity: 1; }
-    50.01%, 100% { opacity: 0; }
+    0%, 40% { opacity: 1; }
+    60%, 90% { opacity: 0.12; }
+    100% { opacity: 1; }
   }
   @media (prefers-reduced-motion: reduce) {
     .app-tooltip--visible .app-tooltip-panel { will-change: auto; animation: suportum-app-tooltip-fade 120ms linear both; }
-    .app-tooltip-caret { animation: none; opacity: 0; }
+    .app-tooltip-title::before { animation: none; opacity: 1; }
   }
 }

@@ -238,8 +238,7 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 |---|---|---|
 | `USERNAME_TAKEN` | 409 | Username already registered in this project |
 | `EMAIL_TAKEN` | 409 | Email address already registered in this project |
-| `DATA_IN_USE` | 409 | Public sign-up: email or username already in use (does not say which). Admin user creation keeps `EMAIL_TAKEN` / `USERNAME_TAKEN` |
-| `SLUG_TAKEN` | 409 | Project slug already in use |
+| `DATA_IN_USE` | 409 | Public sign-up and public setup: email, username or slug already in use (does not say which). Admin user creation keeps `EMAIL_TAKEN` / `USERNAME_TAKEN` |
 
 ### Upload Errors
 
@@ -516,8 +515,7 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 |---|---|---|
 | `USERNAME_TAKEN` | 409 | Nombre de usuario ya registrado en este proyecto |
 | `EMAIL_TAKEN` | 409 | Correo ya registrado en este proyecto |
-| `DATA_IN_USE` | 409 | Registro público: correo o usuario ya en uso (no indica cuál). La creación por admin conserva `EMAIL_TAKEN` / `USERNAME_TAKEN` |
-| `SLUG_TAKEN` | 409 | Slug de proyecto ya en uso |
+| `DATA_IN_USE` | 409 | Registro público y setup público: correo, usuario o slug ya en uso (no indica cuál). La creación por admin conserva `EMAIL_TAKEN` / `USERNAME_TAKEN` |
 
 ### Errores de Subida de Archivos
 

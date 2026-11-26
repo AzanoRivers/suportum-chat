@@ -8,7 +8,7 @@ import {
   tipKeysForRole,
 } from '../src/lib/tooltip.ts'
 import { appsForRole } from '../src/lib/machines/directMachine.ts'
-import { VIEW_APP_IDS } from '../src/lib/launcherApps.ts'
+import { STAFF_ONLY_APP_IDS, VIEW_APP_IDS, isStaffOnlyApp } from '../src/lib/launcherApps.ts'
 import { en } from '../src/i18n/en.ts'
 import { es } from '../src/i18n/es.ts'
 
@@ -140,4 +140,31 @@ test('las variantes Staff de pedidos y buzon existen en es y en y respetan el li
       assert.ok(typeof tips[id] === 'string' && tips[id].length > 0 && tips[id].length <= 80, id)
     }
   }
+})
+
+test('sufijo (Support): lista unica de apps solo de staff, ninguna visible para el cliente', () => {
+  assert.deepEqual([...STAFF_ONLY_APP_IDS], ['tickets', 'users'])
+  const client = appsForRole('client')
+  const staff = new Set([...appsForRole('agent'), ...appsForRole('admin')])
+  for (const id of STAFF_ONLY_APP_IDS) {
+    assert.ok(!client.includes(id), `${id} lo ve el cliente`)
+    assert.ok(staff.has(id), `${id} no lo ve el staff`)
+  }
+  assert.equal(isStaffOnlyApp('tickets'), true)
+  assert.equal(isStaffOnlyApp('orders'), false)
+})
+
+test('launcher.supportOnly existe en es y en, y las descripciones ya no llevan el sufijo', () => {
+  for (const dict of [en, es]) {
+    const l = (dict as unknown as { launcher: { supportOnly: string; tips: Record<string, string> } }).launcher
+    assert.equal(l.supportOnly, '(Support)')
+    for (const [id, text] of Object.entries(l.tips)) assert.ok(!text.includes('(Support)'), `launcher.tips.${id} lleva el sufijo`)
+  }
+})
+
+test('estimateTooltipHeight: el sufijo alarga el titulo y puede sumar una linea', () => {
+  const base = estimateTooltipHeight({ title: 'T'.repeat(22), text: 'x' })
+  const withSuffix = estimateTooltipHeight({ title: 'T'.repeat(22), text: 'x', suffix: '(Support)' })
+  assert.ok(withSuffix > base)
+  assert.equal(estimateTooltipHeight({ title: 'Buzon', text: 'x', suffix: '(Support)' }), estimateTooltipHeight({ title: 'Buzon', text: 'x' }))
 })

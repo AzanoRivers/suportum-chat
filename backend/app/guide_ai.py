@@ -73,13 +73,6 @@ _GUIDE_AI = {
             },
             {
                 "method": "GET",
-                "path": "/api/v1/setup/check-slug/{slug}",
-                "auth": "public",
-                "description": "Check if a project slug is available.",
-                "response": {"available": "boolean"},
-            },
-            {
-                "method": "GET",
                 "path": "/api/v1/setup/branding",
                 "auth": "public",
                 "description": "Project branding for the login screen.",
@@ -594,8 +587,7 @@ _GUIDE_AI = {
         "ROOM_NOT_FOUND":             {"http": 404, "trigger": "Room ID not found in this project"},
         "USERNAME_TAKEN":             {"http": 409, "trigger": "Username already registered in this project"},
         "EMAIL_TAKEN":                {"http": 409, "trigger": "Email already registered in this project"},
-        "DATA_IN_USE":                {"http": 409, "trigger": "Public sign-up: email or username already in use (does not say which)"},
-        "SLUG_TAKEN":                 {"http": 409, "trigger": "Project slug already in use"},
+        "DATA_IN_USE":                {"http": 409, "trigger": "Public sign-up and public setup: email, username or slug already in use (does not say which)"},
         "UPLOAD_TOO_LARGE":           {"http": 413, "trigger": "File exceeds size limit"},
         "UPLOAD_TYPE_NOT_SUPPORTED":  {"http": 415, "trigger": "File type not allowed"},
         "UPLOAD_CORRUPT":             {"http": 422, "trigger": "Magic bytes mismatch declared MIME type"},
