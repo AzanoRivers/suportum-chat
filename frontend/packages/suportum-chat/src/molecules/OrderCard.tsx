@@ -1,72 +1,88 @@
+import { memo, type CSSProperties } from 'react'
+import { Clock, CalendarPlus, Headset, User } from 'lucide-react'
 import { useI18n } from '../i18n'
-import { Avatar } from '../atoms/Avatar'
+import { OrderPriorityMark } from './OrderPriorityMark'
+import { formatNumericDateTime } from '../lib/dateFormat'
+import { formatAmount, isOverdue, readAmount, readPriority, readReference } from '../lib/orderDetails'
+import { relativeTime } from '../lib/relativeTime'
 import type { Order } from '../store/orderStore'
-
-const _STATUS_COLOR: Record<Order['status'], string> = {
-  pending:   'var(--color-status-pending)',
-  active:    'var(--color-status-active)',
-  taken:     'var(--color-status-taken)',
-  completed: 'var(--color-status-completed)',
-  cancelled: 'var(--color-status-cancelled)',
-}
 
 interface OrderCardProps {
   order: Order
-  onClick: () => void
+  /** Debe ser estable (el store): la tarjeta es memo y solo se redibuja si cambia su orden. */
+  onOpen: (order: Order) => void
+  /** Posicion en la lista: escalona la entrada inicial y la transicion de la grilla. */
+  index?: number
+  /** Activa la entrada escalonada (solo en la primera carga de la lista). */
+  animate?: boolean
+  /** La orden acaba de cambiar por tiempo real: pulsacion breve del acento. */
+  fresh?: boolean
 }
 
-function relativeTime(dateStr: string, t: (key: string) => string): string {
-  const diff = Math.floor((Date.now() - new Date(dateStr).getTime()) / 1000)
-  if (diff < 60) return t('common.timeAgo.justNow')
-  if (diff < 3600) return t('common.timeAgo.minutes').replace('{n}', String(Math.floor(diff / 60)))
-  if (diff < 86400) return t('common.timeAgo.hours').replace('{n}', String(Math.floor(diff / 3600)))
-  return t('common.timeAgo.days').replace('{n}', String(Math.floor(diff / 86400)))
-}
-
-export function OrderCard({ order, onClick }: OrderCardProps) {
-  const { t } = useI18n()
+// Tarjeta de una orden en la grilla. El color sale del estado (status-accent--<estado>).
+// La unica propiedad inline es --i (custom property con la posicion: escalona la entrada y la transicion de la grilla).
+export const OrderCard = memo(function OrderCard({ order, onOpen, index = 0, animate = false, fresh = false }: OrderCardProps) {
+  const { t, locale } = useI18n()
+  const style = { '--i': index } as CSSProperties
+  const reference = readReference(order)
+  const priority = readPriority(order.details)
+  const amount = readAmount(order.details)
+  const overdue = isOverdue(order, Date.now())
+  const agent = order.agent_name ?? t('orders.unassigned')
+  const createdText = relativeTime(order.created_at, t)
+  const updatedText = relativeTime(order.updated_at, t)
 
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={onClick}
-      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') onClick() }}
+    <button
+      type="button"
+      onClick={() => onOpen(order)}
+      style={style}
+      data-order-id={order.id}
       className={[
-        'cursor-pointer bg-(--color-bg-elevated) border border-(--color-border-default)',
-        'p-3 rounded-sm hover:border-(--color-border-strong) transition-colors',
-        'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-(--color-accent)',
-      ].join(' ')}
+        'order-card',
+        `status-accent--${order.status}`,
+        animate ? 'order-card--enter' : '',
+        fresh ? 'order-card--fresh' : '',
+        overdue ? 'order-card--overdue' : '',
+      ].filter(Boolean).join(' ')}
     >
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-mono text-(--color-text-muted) truncate">
-          {order.type.toUpperCase()}
+      <span className="order-card__head">
+        <span className="order-status">
+          <span className="order-status__dot" aria-hidden="true" />
+          <span className="order-status__text">{t(`orders.status.${order.status}`)}</span>
         </span>
-        <span className="text-xs text-(--color-text-muted) flex-none">
-          {relativeTime(order.updated_at, t)}
+        <OrderPriorityMark priority={priority} quiet />
+      </span>
+      <span className="order-card__ref" title={reference}>{reference}</span>
+      <span className="order-card__title">{order.title}</span>
+      <span className="order-card__chips">
+        <span className="order-chip" title={`${t('orders.typeLabel')}: ${order.type}`}>{order.type}</span>
+        {amount && <span className="order-card__amount">{formatAmount(amount, locale)}</span>}
+      </span>
+      <span className="order-card__people">
+        <span className="order-person" title={`${t('orders.clientLabel')}: ${order.client_name}`}>
+          <User size={12} className="order-meta__icon" aria-hidden="true" />
+          <span className="order-meta__text">{order.client_name}</span>
         </span>
-      </div>
-
-      <p className="text-sm text-(--color-text-primary) mt-1 font-medium line-clamp-2">
-        {order.title}
-      </p>
-
-      <div className="flex items-center gap-2 mt-2">
-        <Avatar username={order.client_name} size="sm" />
-        <span className="text-xs text-(--color-text-secondary) truncate">{order.client_name}</span>
-        {order.agent_name && (
-          <>
-            <span className="text-(--color-text-muted) text-xs flex-none">{'→'}</span>
-            <span className="text-xs text-(--color-accent) truncate">{order.agent_name}</span>
-          </>
-        )}
-      </div>
-
-      <div className="mt-2">
-        <span className={`badge badge--${order.status}`}>
-          {t(`orders.status.${order.status}`)}
+        <span
+          className={['order-person', order.agent_name ? '' : 'order-person--empty'].filter(Boolean).join(' ')}
+          title={`${t('orders.agentLabel')}: ${agent}`}
+        >
+          <Headset size={12} className="order-meta__icon" aria-hidden="true" />
+          <span className="order-meta__text">{agent}</span>
         </span>
-      </div>
-    </div>
+      </span>
+      <span className="order-card__dates">
+        <span className="order-card__date" title={`${t('orders.createdLabel')}: ${formatNumericDateTime(order.created_at)}`}>
+          <CalendarPlus size={12} className="order-meta__icon" aria-hidden="true" />
+          <span className="order-meta__text">{t('orders.createdLabel')}: {createdText}</span>
+        </span>
+        <span className="order-card__date" title={`${t('orders.updatedLabel')}: ${formatNumericDateTime(order.updated_at)}`}>
+          <Clock size={12} className="order-meta__icon" aria-hidden="true" />
+          <span className="order-meta__text">{t('orders.updatedLabel')}: {updatedText}</span>
+        </span>
+        {overdue && <span className="order-card__overdue">{t('orders.overdue')}</span>}
+      </span>
+    </button>
   )
-}
+})

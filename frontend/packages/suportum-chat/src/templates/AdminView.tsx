@@ -11,7 +11,7 @@ import { ChatPanel } from '../organisms/ChatPanel'
 import { TicketList } from '../organisms/TicketList'
 import { TicketDetail } from '../organisms/TicketDetail'
 import { TicketActions } from '../organisms/TicketActions'
-import { OrdersBoard } from '../organisms/OrdersBoard'
+import { OrdersList } from '../organisms/OrdersList'
 import { OrderDetail } from '../organisms/OrderDetail'
 import { AdminUsers } from '../organisms/AdminUsers'
 import { UserDetail } from '../organisms/UserDetail'
@@ -84,7 +84,7 @@ function OrderAdminApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderPro
   return (
     <SlideStack
       detailKey={selectedOrder?.id}
-      list={<OrdersBoard apiUrl={apiUrl} apiKey={apiKey} onSelectOrder={selectOrder} />}
+      list={<OrdersList apiUrl={apiUrl} apiKey={apiKey} mode="staff" onSelectOrder={selectOrder} />}
       detail={selectedOrder ? (
         <OrderDetail
           order={selectedOrder}

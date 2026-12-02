@@ -6,6 +6,8 @@ import { useNotificationStore } from '../store/notificationStore'
 import { selectInboxDot, useInboxStore } from '../store/inboxStore'
 import { NotifyDot } from '../atoms/NotifyDot'
 import { TooltipBubble } from '../molecules/TooltipBubble'
+import { SparkLayer } from '../molecules/SparkLayer'
+import { useSparkBurst } from '../hooks/useSparkBurst'
 import { useHoverTooltip } from '../hooks/useHoverTooltip'
 import { isStaffOnlyApp } from '../lib/launcherApps'
 import { tipKeysForRole, type TooltipContent } from '../lib/tooltip'
@@ -98,6 +100,9 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
   // Glitch solo si hubo login o registro reciente (lectura pura, segura en StrictMode). Si no, aparicion suave.
   const [entrance, setEntrance] = useState<EntranceMode>(() => (peekLauncherEntrance() ? 'glitch' : 'soft'))
   const rootRef = useRef<HTMLDivElement>(null)
+  // Chispas y racha de clics sobre el fondo (todo lo que no sea un control). onStreak: gancho del easter egg futuro, hoy sin usar.
+  const sparkCanvasRef = useRef<HTMLCanvasElement>(null)
+  const onSparkPointerDown = useSparkBurst({ containerRef: rootRef, canvasRef: sparkCanvasRef })
   // Sin tooltip mientras los iconos animan su entrada
   const tooltip = useHoverTooltip({ containerRef: rootRef, disabled: entrance !== null })
   // Una app sin clave launcher.tips.<id> no muestra tooltip (t devuelve la propia clave si falta)
@@ -141,7 +146,7 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
     : ''
 
   return (
-    <div ref={rootRef} className="app-launcher widget-bg">
+    <div ref={rootRef} className="app-launcher widget-bg" onPointerDown={onSparkPointerDown}>
       {/* Decorativo: piso synthwave en perspectiva, solo CSS */}
       <div className="app-launcher-grid" aria-hidden="true" />
 
@@ -220,6 +225,8 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
           ))}
         </div>
       </div>
+
+      <SparkLayer canvasRef={sparkCanvasRef} />
 
       {tooltip.tip && <TooltipBubble tip={tooltip.tip} />}
     </div>

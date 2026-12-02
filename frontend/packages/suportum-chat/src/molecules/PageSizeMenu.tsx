@@ -7,8 +7,10 @@ import { PAGE_SIZES } from '../lib/pagination'
 import { activeElementOf } from '../lib/domScope'
 
 interface PageSizeMenuProps {
-  /** Texto del conteo ("11 de 11"): es lo que se ve en el boton. */
+  /** Texto del conteo ("11 de 11"): es lo que se ve en el boton, salvo que se pase `label`. */
   countText: string
+  /** Texto visible del boton en lugar del conteo (por ejemplo el tamano "20"). El conteo sigue en el aria-label y el title. */
+  label?: string
   pageSize: number
   onPageSize: (size: number) => void
   open: boolean
@@ -19,7 +21,7 @@ interface PageSizeMenuProps {
 const MENU_HEIGHT_PX = 28 + PAGE_SIZES.length * 40 + 8
 
 // El conteo de la barra como boton: abre un menu flotante con el tamano de pagina (siempre disponible).
-export function PageSizeMenu({ countText, pageSize, onPageSize, open, onOpenChange }: PageSizeMenuProps) {
+export function PageSizeMenu({ countText, label, pageSize, onPageSize, open, onOpenChange }: PageSizeMenuProps) {
   const { t } = useI18n()
   const [side, setSide] = useState<MenuSide>('down')
   const wrapRef = useRef<HTMLSpanElement>(null)
@@ -86,7 +88,7 @@ export function PageSizeMenu({ countText, pageSize, onPageSize, open, onOpenChan
       <button
         ref={btnRef}
         type="button"
-        className="tickets-bar__count size-menu__btn"
+        className="filter-bar__count size-menu__btn"
         aria-label={buttonLabel}
         title={buttonLabel}
         aria-haspopup="menu"
@@ -94,7 +96,7 @@ export function PageSizeMenu({ countText, pageSize, onPageSize, open, onOpenChan
         onClick={() => (open ? onOpenChange(false) : openMenu())}
         onKeyDown={handleButtonKeyDown}
       >
-        <span aria-live="polite">{countText}</span>
+        <span aria-live="polite">{label ?? countText}</span>
         <ChevronDown
           size={14}
           aria-hidden="true"

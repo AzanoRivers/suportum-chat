@@ -29,5 +29,7 @@
 .os-panel { position: absolute; inset: 0; will-change: transform; transition: transform 270ms cubic-bezier(0.4, 0, 0.2, 1); }
 .os-launcher           { transform: translateX(0); }
 .os-launcher.is-hidden { transform: translateX(-100%); }
+/* Con una app abierta el launcher sigue montado fuera de pantalla: su piso animado no debe seguir corriendo debajo. */
+.os-launcher.is-hidden .app-launcher-grid::before { animation-play-state: paused; }
 .os-app { transform: translateX(100%); background: var(--color-bg-base); display: flex; flex-direction: column; overflow: hidden; }
 .os-app.is-active { transform: translateX(0); }

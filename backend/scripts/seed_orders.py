@@ -1,0 +1,521 @@
+"""
+Datos de prueba de ordenes (f20). Lo ejecuta el usuario a mano; nada lo corre solo.
+
+Uso (PowerShell, desde backend/ con el venv activo):
+
+    python scripts\\seed_orders.py --project <slug o api_key>            # siembra (aborta si ya hay datos sembrados)
+    python scripts\\seed_orders.py --project <slug o api_key> --reset    # borra lo sembrado y vuelve a sembrar
+    python scripts\\seed_orders.py --project <slug o api_key> --clean    # solo borra lo sembrado
+    python scripts\\seed_orders.py --list-projects                       # lista slugs disponibles
+
+Toca la base de `app/config.py` (`DATABASE_URL`, que respeta la variable de entorno) y la imprime antes de actuar.
+Marca de lo sembrado: `"_seed": "orders-v1"` en `details` de cada orden, y usuarios `seed_*` con correo `@seed.invalid`.
+`--clean` solo borra filas con esa marca. Una sola transaccion: se siembra todo o nada.
+"""
+import argparse
+import json
+import random
+import secrets
+import sqlite3
+import sys
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
+from uuid import uuid4
+
+# Permite ejecutar el script directamente (python scripts\seed_orders.py) importando `app`
+_BACKEND_ROOT = Path(__file__).resolve().parent.parent
+if str(_BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(_BACKEND_ROOT))
+
+from app.config import settings  # noqa: E402
+from app.core.auth import hash_password  # noqa: E402
+
+SEED_MARK = "orders-v1"
+SEED_USER_PREFIX = "seed_"
+SEED_EMAIL_DOMAIN = "@seed.invalid"
+RNG_SEED = 20260201
+MIN_CLIENTS = 4
+MIN_AGENTS = 3
+
+STATUS_PLAN: List[Tuple[str, int]] = [
+    ("pending", 12),
+    ("active", 10),
+    ("taken", 14),
+    ("completed", 16),
+    ("cancelled", 8),
+]
+TYPES: List[str] = ["purchase", "repair", "delivery", "subscription", "consulting", "custom"]
+
+_TITLES: Dict[str, List[str]] = {
+    "purchase": [
+        "Compra de teclado mecánico",
+        "Pedido de 20 cajas de papel térmico",
+        "Compra de licencia anual de diseño",
+        "Reposición de cartuchos de tinta",
+        "Compra de monitor de 27 pulgadas",
+        "Pedido urgente de cables HDMI y adaptadores USB-C para la sala de reuniones",
+        "Compra mayorista de auriculares con cancelación de ruido para el equipo de soporte",
+    ],
+    "repair": [
+        "Reparación de pantalla rota",
+        "Cambio de batería de portátil",
+        "El equipo no enciende después de actualizar",
+        "Revisión de impresora que atasca el papel",
+        "Limpieza y mantenimiento de servidor local",
+        "Reparación de bisagra y reemplazo de carcasa en portátil de oficina, con garantía",
+        "Diagnóstico de fallo intermitente en la red wifi del segundo piso del edificio",
+    ],
+    "delivery": [
+        "Entrega en sucursal centro",
+        "Envío de muestras a cliente",
+        "Reenvío de paquete extraviado",
+        "Entrega programada para el viernes",
+        "Retiro de equipo usado en domicilio",
+        "Entrega con instalación incluida en oficina, requiere firma de recepción del responsable",
+        "Envío internacional de repuestos con seguimiento y seguro de transporte completo",
+    ],
+    "subscription": [
+        "Alta de plan mensual",
+        "Cambio a plan anual",
+        "Renovación automática fallida",
+        "Cancelación de suscripción al cierre del ciclo",
+        "Ampliar cupo de usuarios del plan",
+        "Migración de plan básico a plan profesional con facturación unificada y prorrateo",
+        "Solicitud de factura corregida para la suscripción del último trimestre fiscal completo",
+    ],
+    "consulting": [
+        "Asesoría de configuración inicial",
+        "Revisión de permisos de usuarios",
+        "Consultoría de flujos de atención",
+        "Sesión de capacitación para el equipo",
+        "Auditoría de buenas prácticas",
+        "Acompañamiento de implementación por etapas con reuniones semanales y entrega de informe",
+        "Diseño de un plan de migración de datos desde la plataforma anterior sin cortar el servicio",
+    ],
+    "custom": [
+        "Solicitud especial",
+        "Personalización de reporte mensual",
+        "Integración con sistema contable",
+        "Pedido fuera de catálogo",
+        "Ajuste a medida del formulario de alta",
+        "Desarrollo de un tablero a medida con indicadores por sucursal y exportación a hoja de cálculo",
+        "Trabajo personalizado de etiquetado y empaquetado para campaña de fin de año completa",
+    ],
+}
+
+_NOTES: List[str] = [
+    "El cliente pide confirmación por correo antes de avanzar.",
+    "Llamar antes de las 18:00. Pregunta por Marta en recepción.",
+    "Revisar el presupuesto original, el importe cambió después de la última reunión. Confirmar con administración.",
+    "Cliente recurrente, tiene prioridad en la agenda de la semana.",
+    "Sin observaciones.",
+    "Falta una pieza que llega con el próximo envío. Avisar al cliente apenas esté disponible. Si demora más de una semana, ofrecer una alternativa equivalente.",
+    "Pidió factura a nombre de la empresa. Los datos fiscales ya están cargados en el perfil.",
+    "Entrega solo en horario de mañana. El portero recibe el paquete.",
+    "Se acordó una segunda visita para validar el resultado. Dejar la fecha anotada en el calendario del equipo y recordarla el día anterior.",
+    "Todo listo, solo falta el pago.",
+    "Revisar compatibilidad con el modelo anterior antes de comprar repuestos.",
+    "El cliente quedó conforme con la propuesta. Pendiente de firma.",
+    "Urgente por evento del sábado.",
+    "Se pidió una copia de seguridad antes de tocar el equipo. Guardar el comprobante en la carpeta del cliente y confirmar que la copia abre sin errores.",
+]
+
+_CHANNELS = ["web", "email", "teléfono", "tienda", "chat"]
+_WAREHOUSES = ["Central", "Norte", "Sur", "Depósito 2"]
+_DEVICES = ["ThinkBook 14", "Latitude 5420", "MacBook Air M2", "Ender 3 V2", "LaserJet M404", "Galaxy Tab S8"]
+_PLANS = ["basic", "pro", "team", "enterprise"]
+_TAGS = ["garantía", "vip", "revisar", "frágil", "factura", "seguimiento", "mayorista"]
+
+_EXTRAS_BY_TYPE: Dict[str, List[str]] = {
+    "purchase": ["channel", "warehouse", "items", "express", "tags"],
+    "repair": ["device_model", "contact_phone", "tags", "channel"],
+    "delivery": ["warehouse", "express", "items", "contact_phone"],
+    "subscription": ["plan", "channel", "items"],
+    "consulting": ["channel", "tags", "contact_phone"],
+    "custom": ["channel", "plan", "items", "tags", "device_model", "express"],
+}
+
+
+def _fmt(moment: datetime) -> str:
+    return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _log(message: str) -> None:
+    print(message)
+
+
+# ---------------------------------------------------------------------------
+# Generacion de ordenes (pura: no toca la base)
+# ---------------------------------------------------------------------------
+
+def _random_amount(rng: random.Random) -> float:
+    band = rng.random()
+    if band < 0.45:
+        value = rng.uniform(9.90, 120.0)
+    elif band < 0.85:
+        value = rng.uniform(120.0, 900.0)
+    else:
+        value = rng.uniform(900.0, 4890.0)
+    return round(min(max(value, 9.90), 4890.00), 2)
+
+
+def _build_details(rng: random.Random, order_type: str, index: int, minimal: bool, due_at: Optional[str]) -> Dict[str, Any]:
+    details: Dict[str, Any] = {"_seed": SEED_MARK}
+    if minimal:
+        return details
+    details["reference"] = "ORD-" + str(1001 + index)
+    if rng.random() < 0.9:
+        details["priority"] = rng.choices(["low", "normal", "high", "urgent"], weights=[15, 50, 22, 13])[0]
+    if rng.random() < 0.88:
+        details["amount"] = _random_amount(rng)
+        details["currency"] = rng.choice(["USD", "EUR"])
+    if rng.random() < 0.75:
+        details["notes"] = rng.choice(_NOTES)
+        if rng.random() < 0.2:
+            details["notes"] += " " + rng.choice(_NOTES)
+    if due_at is not None:
+        details["due_at"] = due_at
+    extras = list(_EXTRAS_BY_TYPE[order_type])
+    rng.shuffle(extras)
+    for key in extras[: rng.randint(0, 3)]:
+        if key == "channel":
+            details[key] = rng.choice(_CHANNELS)
+        elif key == "warehouse":
+            details[key] = rng.choice(_WAREHOUSES)
+        elif key == "device_model":
+            details[key] = rng.choice(_DEVICES)
+        elif key == "plan":
+            details[key] = rng.choice(_PLANS)
+        elif key == "express":
+            details[key] = rng.random() < 0.4
+        elif key == "items":
+            details[key] = rng.randint(1, 24)
+        elif key == "tags":
+            details[key] = rng.sample(_TAGS, rng.randint(1, 3))
+        elif key == "contact_phone":
+            details[key] = "+34 6" + str(rng.randint(10, 99)) + " " + str(rng.randint(100, 999)) + " " + str(rng.randint(100, 999))
+    return details
+
+
+def generate_orders(
+    now: datetime,
+    client_ids: List[str],
+    agent_ids: List[str],
+) -> List[Dict[str, Any]]:
+    """60 ordenes reproducibles (semilla fija). Fechas relativas a `now`; titulos, referencias y reparto no dependen de el."""
+    rng = random.Random(RNG_SEED)
+
+    statuses: List[str] = []
+    for status, count in STATUS_PLAN:
+        statuses.extend([status] * count)
+    rng.shuffle(statuses)
+
+    title_pools: Dict[str, List[str]] = {}
+    minimal_indexes = set(rng.sample(range(len(statuses)), 3))
+    # Ordenes con actividad de hoy y de la ultima hora (para ver tiempos relativos)
+    recent_indexes = rng.sample(range(len(statuses)), 6)
+    last_hour_indexes = set(recent_indexes[:3])
+    today_indexes = set(recent_indexes[3:])
+
+    orders: List[Dict[str, Any]] = []
+    for index, status in enumerate(statuses):
+        order_type = rng.choice(TYPES)
+        pool = title_pools.setdefault(order_type, [])
+        if not pool:
+            pool.extend(_TITLES[order_type])
+            rng.shuffle(pool)
+        title = pool.pop()
+
+        if status == "pending":
+            age_days = rng.uniform(0.05, 14) if rng.random() < 0.8 else rng.uniform(14, 40)
+        elif status == "completed":
+            age_days = rng.uniform(20, 90)
+        elif status == "cancelled":
+            age_days = rng.uniform(5, 80)
+        else:
+            age_days = rng.uniform(1, 60)
+        created = now - timedelta(days=age_days)
+        updated = min(created + timedelta(hours=rng.uniform(0.5, 24 * min(age_days, 20))), now)
+
+        if index in last_hour_indexes:
+            updated = now - timedelta(minutes=rng.randint(2, 55))
+        elif index in today_indexes:
+            updated = now - timedelta(hours=rng.uniform(2, 12))
+        if created > updated:
+            created = updated - timedelta(hours=rng.uniform(1, 72))
+
+        due_at: Optional[str] = None
+        if rng.random() < 0.55:
+            if status in ("pending", "active", "taken"):
+                if rng.random() < 0.4:
+                    due_at = _fmt(now - timedelta(days=rng.uniform(1, 10)))  # vencida, no final
+                else:
+                    due_at = _fmt(now + timedelta(days=rng.uniform(1, 20)))
+            else:
+                due_at = _fmt(created + timedelta(days=rng.uniform(3, 20)))
+
+        agent_id: Optional[str] = None
+        if status in ("taken", "completed"):
+            agent_id = rng.choice(agent_ids)
+        elif status in ("active", "cancelled") and rng.random() < 0.5:
+            agent_id = rng.choice(agent_ids)
+
+        details = _build_details(rng, order_type, index, index in minimal_indexes, due_at)
+        orders.append(
+            {
+                "type": order_type,
+                "title": title,
+                "details": details,
+                "status": status,
+                "client_id": rng.choice(client_ids),
+                "agent_id": agent_id,
+                "created_at": _fmt(created),
+                "updated_at": _fmt(updated),
+            }
+        )
+    return orders
+
+
+# ---------------------------------------------------------------------------
+# Acceso a la base (sqlite3 sincrono)
+# ---------------------------------------------------------------------------
+
+def _connect(db_path: str) -> sqlite3.Connection:
+    conn = sqlite3.connect(db_path, isolation_level=None)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA foreign_keys=ON")
+    return conn
+
+
+def _find_project(conn: sqlite3.Connection, ref: str) -> Optional[sqlite3.Row]:
+    return conn.execute(
+        "SELECT id, name, slug FROM projects WHERE slug = ? OR api_key = ?", (ref, ref)
+    ).fetchone()
+
+
+def _seeded_order_ids(conn: sqlite3.Connection, project_id: str) -> List[str]:
+    """Ids de ordenes del proyecto cuyo `details` lleva la marca exacta."""
+    ids: List[str] = []
+    rows = conn.execute(
+        "SELECT id, details FROM orders WHERE project_id = ? AND details LIKE ?",
+        (project_id, "%" + SEED_MARK + "%"),
+    ).fetchall()
+    for row in rows:
+        try:
+            parsed = json.loads(row["details"])
+        except (TypeError, ValueError):
+            continue
+        if isinstance(parsed, dict) and parsed.get("_seed") == SEED_MARK:
+            ids.append(row["id"])
+    return ids
+
+
+def _clean(conn: sqlite3.Connection, project_id: str) -> Tuple[int, int]:
+    """Borra ordenes marcadas y despues los usuarios seed_* del proyecto. Retorna (ordenes, usuarios) borrados."""
+    order_ids = _seeded_order_ids(conn, project_id)
+    for order_id in order_ids:
+        conn.execute("DELETE FROM orders WHERE id = ? AND project_id = ?", (order_id, project_id))
+
+    deleted_users = 0
+    seed_users = conn.execute(
+        "SELECT id FROM users WHERE project_id = ? AND username LIKE ? ESCAPE '\\' AND email LIKE ? ESCAPE '\\'",
+        (project_id, SEED_USER_PREFIX.replace("_", "\\_") + "%", "%" + SEED_EMAIL_DOMAIN),
+    ).fetchall()
+    for row in seed_users:
+        try:
+            conn.execute("DELETE FROM users WHERE id = ? AND project_id = ?", (row["id"], project_id))
+            deleted_users += 1
+        except sqlite3.IntegrityError:
+            # Tiene filas ajenas a la siembra que lo referencian: no se toca
+            _log("Aviso: un usuario seed_* tiene datos propios asociados y se conserva.")
+    return len(order_ids), deleted_users
+
+
+def _staff_pool(conn: sqlite3.Connection, project_id: str, role: str) -> Tuple[List[str], List[str]]:
+    """Retorna (ids reales, ids seed_*) de usuarios activos del rol. Los agentes bloqueados no se usan."""
+    rows = conn.execute(
+        "SELECT id, username, email FROM users WHERE project_id = ? AND role = ? AND is_active = 1 AND banned = 0"
+        " ORDER BY created_at, id",
+        (project_id, role),
+    ).fetchall()
+    real: List[str] = []
+    seeded: List[str] = []
+    for row in rows:
+        if row["username"].startswith(SEED_USER_PREFIX) and row["email"].endswith(SEED_EMAIL_DOMAIN):
+            seeded.append(row["id"])
+        else:
+            real.append(row["id"])
+    return real, seeded
+
+
+def _create_seed_users(conn: sqlite3.Connection, project_id: str, role: str, missing: int) -> List[str]:
+    created: List[str] = []
+    number = 1
+    while len(created) < missing:
+        username = SEED_USER_PREFIX + role + "_" + str(number)
+        number += 1
+        exists = conn.execute(
+            "SELECT 1 FROM users WHERE project_id = ? AND (username = ? OR email = ?)",
+            (project_id, username, username + SEED_EMAIL_DOMAIN),
+        ).fetchone()
+        if exists is not None:
+            continue
+        user_id = str(uuid4())
+        # Contrasena aleatoria que no se imprime ni se guarda: nadie puede iniciar sesion con estas cuentas
+        conn.execute(
+            "INSERT INTO users (id, project_id, email, username, password, role, is_active)"
+            " VALUES (?, ?, ?, ?, ?, ?, 1)",
+            (user_id, project_id, username + SEED_EMAIL_DOMAIN, username, hash_password(secrets.token_urlsafe(32)), role),
+        )
+        created.append(user_id)
+    return created
+
+
+def seed(conn: sqlite3.Connection, project_id: str, now: datetime) -> Dict[str, Any]:
+    """Siembra dentro de la transaccion abierta por el llamador. Retorna el resumen."""
+    real_clients, seed_clients = _staff_pool(conn, project_id, "client")
+    real_agents, seed_agents = _staff_pool(conn, project_id, "agent")
+
+    new_clients = _create_seed_users(
+        conn, project_id, "client", max(0, MIN_CLIENTS - len(real_clients) - len(seed_clients))
+    )
+    new_agents = _create_seed_users(
+        conn, project_id, "agent", max(0, MIN_AGENTS - len(real_agents) - len(seed_agents))
+    )
+    client_ids = real_clients + seed_clients + new_clients
+    agent_ids = real_agents + seed_agents + new_agents
+
+    orders = generate_orders(now, client_ids, agent_ids)
+    for order in orders:
+        conn.execute(
+            "INSERT INTO orders (id, project_id, type, title, details, status, client_id, agent_id, created_at, updated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                str(uuid4()),
+                project_id,
+                order["type"],
+                order["title"],
+                json.dumps(order["details"], ensure_ascii=False),
+                order["status"],
+                order["client_id"],
+                order["agent_id"],
+                order["created_at"],
+                order["updated_at"],
+            ),
+        )
+
+    by_status: Dict[str, int] = {}
+    by_type: Dict[str, int] = {}
+    for order in orders:
+        by_status[order["status"]] = by_status.get(order["status"], 0) + 1
+        by_type[order["type"]] = by_type.get(order["type"], 0) + 1
+    return {
+        "total": len(orders),
+        "by_status": by_status,
+        "by_type": by_type,
+        "reused_clients": len(real_clients) + len(seed_clients),
+        "reused_agents": len(real_agents) + len(seed_agents),
+        "created_clients": len(new_clients),
+        "created_agents": len(new_agents),
+    }
+
+
+def _print_summary(summary: Dict[str, Any]) -> None:
+    _log("Ordenes sembradas: " + str(summary["total"]))
+    _log("Por estado: " + ", ".join(k + "=" + str(v) for k, v in sorted(summary["by_status"].items())))
+    _log("Por tipo: " + ", ".join(k + "=" + str(v) for k, v in sorted(summary["by_type"].items())))
+    _log(
+        "Usuarios reutilizados: clientes=" + str(summary["reused_clients"]) + ", agentes=" + str(summary["reused_agents"])
+    )
+    _log(
+        "Usuarios creados (seed_*): clientes=" + str(summary["created_clients"]) + ", agentes=" + str(summary["created_agents"])
+    )
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def _build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="seed_orders.py",
+        description="Siembra ordenes de prueba en un proyecto (60 ordenes, reproducibles) y las puede borrar.",
+    )
+    parser.add_argument("--project", help="slug o api_key del proyecto")
+    parser.add_argument("--reset", action="store_true", help="borra lo sembrado y vuelve a sembrar")
+    parser.add_argument("--clean", action="store_true", help="solo borra lo sembrado")
+    parser.add_argument("--list-projects", action="store_true", help="lista los slugs disponibles")
+    return parser
+
+
+def main(argv: Optional[List[str]] = None) -> int:
+    parser = _build_parser()
+    args = parser.parse_args(argv)
+
+    if not args.project and not args.list_projects:
+        parser.print_help()
+        return 0
+    if args.reset and args.clean:
+        _log("Error: --reset y --clean no se pueden combinar.")
+        return 2
+
+    db_path = str(settings.DATABASE_URL)
+    _log("Base de datos: " + db_path)
+    if not Path(db_path).is_file():
+        _log("Error: la base de datos no existe. Arranca la app una vez para crearla.")
+        return 1
+
+    try:
+        conn = _connect(db_path)
+    except sqlite3.Error:
+        _log("Error: no se pudo abrir la base de datos.")
+        return 1
+
+    try:
+        if args.list_projects:
+            for row in conn.execute("SELECT slug, name FROM projects ORDER BY slug").fetchall():
+                _log(row["slug"] + "  (" + row["name"] + ")")
+            return 0
+
+        project = _find_project(conn, args.project)
+        if project is None:
+            _log("Error: no existe un proyecto con ese slug o api_key. Usa --list-projects para ver los disponibles.")
+            return 1
+        project_id: str = project["id"]
+        _log("Proyecto: " + project["slug"])
+
+        conn.execute("BEGIN IMMEDIATE")
+        try:
+            if args.clean:
+                orders_deleted, users_deleted = _clean(conn, project_id)
+                conn.execute("COMMIT")
+                _log("Borrado: ordenes=" + str(orders_deleted) + ", usuarios seed_*=" + str(users_deleted))
+                return 0
+
+            if args.reset:
+                orders_deleted, users_deleted = _clean(conn, project_id)
+                _log("Borrado previo: ordenes=" + str(orders_deleted) + ", usuarios seed_*=" + str(users_deleted))
+            elif _seeded_order_ids(conn, project_id):
+                conn.execute("ROLLBACK")
+                _log("Ya hay ordenes sembradas en este proyecto. Usa --reset para reemplazarlas o --clean para borrarlas.")
+                return 1
+
+            summary = seed(conn, project_id, datetime.utcnow().replace(microsecond=0))
+            conn.execute("COMMIT")
+        except Exception as exc:  # una sola transaccion: ante cualquier fallo no queda nada a medias
+            if conn.in_transaction:
+                conn.execute("ROLLBACK")
+            _log("Error: no se pudo completar la operacion (" + type(exc).__name__ + "). No se modifico nada.")
+            return 1
+        _print_summary(summary)
+        return 0
+    except sqlite3.Error as exc:
+        _log("Error de base de datos (" + type(exc).__name__ + "). No se modifico nada.")
+        return 1
+    finally:
+        conn.close()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

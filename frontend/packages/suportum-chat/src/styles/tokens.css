@@ -61,6 +61,13 @@
     #ec4899, #6366f1
   );
 
+  /* Chispas del fondo del home (lib/sparks.ts). El cian sigue al acento del tema; el blanco ocasional cambia en tema claro. */
+  --spark-a: #FF5A7A;
+  --spark-b: var(--color-accent);
+  --spark-c: #ffffff;
+  /* Blanco calido de los +9 y +10 y del aviso de despegue. */
+  --spark-hot: #FFF1D0;
+
   --color-text-on-accent: #000814;
   --color-toggle-knob:    #ffffff;
 

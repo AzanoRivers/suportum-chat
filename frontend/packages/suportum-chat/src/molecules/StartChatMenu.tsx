@@ -26,7 +26,7 @@ interface StartChatMenuProps {
 const NAV_KEYS: readonly string[] = ['ArrowDown', 'ArrowUp', 'Home', 'End']
 
 // Boton "Iniciar chat directo" de la barra del Buzon (solo staff) con un buscador flotante de personas: se posiciona bajo la
-// barra (contra .tickets-bar, igual que la busqueda y sin empujar la lista). Combobox accesible: el foco se queda en el
+// barra (contra .filter-bar, igual que la busqueda y sin empujar la lista). Combobox accesible: el foco se queda en el
 // campo y las opciones se anuncian con aria-activedescendant. Las peticiones las secuencia lib/directSearch (debounce,
 // maximo 10 resultados, descarte de respuestas viejas). Las cuentas bloqueadas se ven pero no se pueden elegir.
 export function StartChatMenu({ role, open, onOpenChange, onPick, starting = false }: StartChatMenuProps) {
@@ -187,7 +187,7 @@ export function StartChatMenu({ role, open, onOpenChange, onPick, starting = fal
               <span>{t('inbox.start.error')}</span>
               <button
                 type="button"
-                className="tickets-link"
+                className="filter-link"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => searchRef.current?.input(draft)}
               >

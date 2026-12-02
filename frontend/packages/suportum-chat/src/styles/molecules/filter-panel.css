@@ -1,0 +1,245 @@
+/* Filtros compartidos: barra (boton Filtros, busqueda, tamano de pagina, accion) y panel plegable con filas compactas.
+   Lo usan las listas de Tickets, Usuarios, Ordenes y Buzon. Cada tarjeta, pildora y paso toma --card-accent de su clase de acento.
+   Todo color-mix se declara en la regla del propio elemento (nunca en :root) para que siga al tema claro. */
+
+/* ── Barra superior (siempre visible) ─────────────────────────── */
+.filter-box {
+  position: relative;
+  z-index: 30;
+  flex: none;
+  padding: 8px 12px;
+  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.filter-bar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: 12px;
+  row-gap: 4px;
+}
+.filter-bar__toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--ease-fast), background var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .filter-bar__toggle:hover { border-color: var(--color-accent); }
+}
+.filter-bar__toggle:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.filter-bar__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--color-accent);
+  color: var(--color-text-on-accent, #fff);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.theme-light-clean .filter-bar__badge { color: #fff; }
+@keyframes suportum-tickets-badge-pop { from { transform: scale(0.7); } to { transform: scale(1); } }
+.filter-bar__badge { animation: suportum-tickets-badge-pop 180ms ease-out; }
+.filter-bar__chevron {
+  flex: none;
+  color: var(--color-text-muted);
+  transition: transform 260ms cubic-bezier(0.4, 0, 0.2, 1);
+}
+.filter-bar__chevron--open { transform: rotate(180deg); }
+.filter-bar__sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+}
+.filter-bar__sort-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.filter-bar__search { margin-left: auto; display: inline-flex; }
+.filter-bar__count {
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Acciones de texto (Todos, Limpiar) y boton del estado vacio */
+.filter-link {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .filter-link:hover { background: var(--color-accent-dim); }
+}
+.filter-link:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.filter-link--solid {
+  padding: 0 16px;
+  border: 1px solid var(--color-accent);
+}
+
+/* Pildora de estado (atomo StatusPill). Activa: tinte y borde del color del estado, texto legible en ambos temas. */
+.status-pill {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 22px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--ease-fast), border-color var(--ease-fast), color var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .status-pill:hover { border-color: color-mix(in srgb, var(--card-accent, var(--color-accent)) 60%, var(--color-border-default)); }
+}
+.status-pill:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.status-pill--active {
+  border-color: var(--card-accent, var(--color-accent));
+  background: color-mix(in srgb, var(--card-accent, var(--color-accent)) 22%, var(--color-bg-surface));
+  color: var(--color-text-primary);
+  font-weight: 600;
+}
+
+/* Control segmentado (molecula SegmentedControl) */
+.segmented {
+  display: flex;
+  padding: 3px;
+  gap: 3px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+}
+.segmented__option {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background var(--ease-fast), color var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+.segmented__option:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+.segmented__option--active {
+  background: var(--color-bg-surface);
+  color: var(--color-text-primary);
+  font-weight: 600;
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+/* ── Panel plegable compacto ──────────────────────────────────────
+   Una fila por grupo: micro-etiqueta sobre los controles (que usan todo el ancho, con wrap) y borde fino entre filas.
+   Pildoras y opciones segmentadas se compactan solo aqui: fuera del panel (p. ej. acciones del ticket) conservan su tamano. */
+.filter-panel {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0 2px;
+}
+.filter-panel__head { display: flex; justify-content: flex-end; }
+.filter-panel__clear { min-height: 32px; padding: 0 12px; }
+.filter-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding: 4px 0 5px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+/* Micro-etiqueta en su propia linea sobre los controles: sin columna fija, los controles usan todo el ancho. */
+.filter-row__label {
+  color: var(--color-text-muted);
+  font-size: 0.625rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1;
+  text-transform: uppercase;
+}
+.filter-row__ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
+/* Los segmentados reparten el ancho disponible de la fila */
+.filter-row__ctl > .segmented { flex: 1 1 auto; }
+.filter-panel .status-pill {
+  min-height: 28px;
+  padding: 0 10px;
+  font-size: 0.75rem;
+}
+.filter-panel .segmented { padding: 2px; gap: 2px; }
+.filter-panel .segmented__option {
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 0.75rem;
+}
+.filter-panel .filter-link { min-height: 32px; }
+/* Con el dedo el objetivo tactil vuelve a un tamano comodo */
+@media (pointer: coarse) {
+  .filter-panel .status-pill { min-height: 36px; }
+  .filter-panel .segmented__option { min-height: 36px; }
+  .filter-panel__clear { min-height: 40px; }
+}
+
+/* Accion principal de la barra (Invitar, Nueva orden): a la derecha, compacta */
+.filter-bar__action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: none;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent, #fff);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+.theme-light-clean .filter-bar__action { color: #fff; }
+@media (hover: hover) {
+  .filter-bar__action:hover { filter: brightness(1.1); }
+}
+.filter-bar__action:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .filter-bar__chevron,
+  .filter-bar__badge,
+  .filter-bar__toggle,
+  .filter-bar__action,
+  .status-pill,
+  .segmented__option { transition: none; }
+}

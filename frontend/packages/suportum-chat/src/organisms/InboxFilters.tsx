@@ -1,8 +1,9 @@
 import { useId, useState, type ReactNode } from 'react'
-import { ChevronDown, SlidersHorizontal } from 'lucide-react'
 import { useI18n } from '../i18n'
-import { Collapse } from '../atoms/Collapse'
 import { StatusPill } from '../atoms/StatusPill'
+import { FilterBar } from '../molecules/FilterBar'
+import { FilterPanel } from '../molecules/FilterPanel'
+import { FilterRow } from '../molecules/FilterRow'
 import { SegmentedControl } from '../molecules/SegmentedControl'
 import { PageSizeMenu } from '../molecules/PageSizeMenu'
 import { SearchMenu } from '../molecules/SearchMenu'
@@ -61,29 +62,16 @@ export function InboxFilters({ shown, total, unreadCount, actionSlot }: InboxFil
   }))
 
   return (
-    <div className="tickets-filters inbox-filters">
-      <div className="tickets-bar">
-        <button
-          type="button"
-          className="tickets-bar__toggle"
-          aria-expanded={open}
-          aria-controls={panelId}
-          title={open ? t('inbox.filters.hide') : t('inbox.filters.show')}
-          onClick={toggleFilters}
-        >
-          <SlidersHorizontal size={16} aria-hidden="true" />
-          <span>{t('inbox.filters.title')}</span>
-          {applied > 0 && (
-            <span key={applied} className="tickets-bar__badge" role="img" aria-label={appliedLabel} title={appliedLabel}>
-              {applied}
-            </span>
-          )}
-          <ChevronDown
-            size={16}
-            aria-hidden="true"
-            className={['tickets-bar__chevron', open ? 'tickets-bar__chevron--open' : ''].filter(Boolean).join(' ')}
-          />
-        </button>
+    <div className="filter-box inbox-filters">
+      <FilterBar
+        open={open}
+        onToggle={toggleFilters}
+        panelId={panelId}
+        title={t('inbox.filters.title')}
+        toggleTitle={open ? t('inbox.filters.hide') : t('inbox.filters.show')}
+        applied={applied}
+        appliedLabel={appliedLabel}
+      >
         <SearchMenu
           value={search}
           onApply={setSearch}
@@ -101,41 +89,25 @@ export function InboxFilters({ shown, total, unreadCount, actionSlot }: InboxFil
         {typeof actionSlot === 'function'
           ? actionSlot({ open: popover === 'action', onOpenChange: (o) => setPopover(o ? 'action' : null) })
           : actionSlot}
-      </div>
+      </FilterBar>
 
-      <div id={panelId}>
-        <Collapse open={open}>
-          <div className="tickets-panel">
-            <div className="tickets-panel__section">
-              <div className="tickets-panel__head">
-                <span className="tickets-panel__label">{t('inbox.filters.status')}</span>
-                <span className="tickets-panel__actions">
-                  <button type="button" className="tickets-link" onClick={resetFilters}>
-                    {t('inbox.filters.clear')}
-                  </button>
-                </span>
-              </div>
-              <SegmentedControl
-                label={t('inbox.filters.status')}
-                options={statusOptions}
-                value={statusFilter}
-                onChange={setStatusFilter}
-              />
-            </div>
-
-            <div className="tickets-panel__section">
-              <span className="tickets-panel__label">{t('inbox.filters.readState')}</span>
-              <div className="tickets-panel__pills">
-                <StatusPill
-                  label={`${t('inbox.filters.unread')} (${unreadCount})`}
-                  active={onlyUnread}
-                  onClick={toggleOnlyUnread}
-                />
-              </div>
-            </div>
-          </div>
-        </Collapse>
-      </div>
+      <FilterPanel id={panelId} open={open} clearLabel={t('inbox.filters.clearAll')} onClear={resetFilters}>
+        <FilterRow label={t('inbox.filters.status')} group={false}>
+          <SegmentedControl
+            label={t('inbox.filters.status')}
+            options={statusOptions}
+            value={statusFilter}
+            onChange={setStatusFilter}
+          />
+        </FilterRow>
+        <FilterRow label={t('inbox.filters.readState')}>
+          <StatusPill
+            label={`${t('inbox.filters.unread')} (${unreadCount})`}
+            active={onlyUnread}
+            onClick={toggleOnlyUnread}
+          />
+        </FilterRow>
+      </FilterPanel>
     </div>
   )
 }

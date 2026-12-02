@@ -25,7 +25,13 @@ test('el codigo fuente (tsx, ts, svg) no nombra familias concretas', () => {
       const list = (m[1] ?? m[2] ?? m[3] ?? '').split(',').map((s) => s.trim().toLowerCase())
       for (const fam of list) if (!GENERIC.has(fam)) offenders.push(`${f}: ${fam}`)
     }
-    if (/\bctx\.font\s*=|\.font\s*=\s*['"`]/.test(text)) offenders.push(`${f}: asigna ctx.font (canvas)`)
+    // ctx.font: solo se admite un literal (o una constante con literal en el mismo archivo) cuya familia sea generica.
+    for (const m of text.matchAll(/\.font\s*=\s*(?:(['"`])([^'"`]*)\1|([A-Za-z_]\w*))/g)) {
+      let value: string | undefined = m[2]
+      if (value === undefined && m[3]) value = text.match(new RegExp(`const\\s+${m[3]}\\s*=\\s*(['"\`])([^'"\`]*)\\1`))?.[2]
+      const family = (value ?? '').split(/\s+/).pop()?.toLowerCase() ?? ''
+      if (!GENERIC.has(family)) offenders.push(`${f}: asigna ctx.font (canvas) sin familia generica`)
+    }
   }
   assert.deepEqual(offenders, [])
 })

@@ -1,0 +1,6 @@
+/* Lienzo de chispas del home: sobre el fondo y los iconos (z-index 1), bajo el tooltip (10). Nunca intercepta eventos.
+   Va despues de app-launcher.css para ganar a `.app-launcher > :not(.app-launcher-grid)` (misma especificidad). */
+.app-launcher > .spark-layer {
+  position: absolute; left: 0; top: 0; width: 100%; height: 100%;
+  z-index: 5; pointer-events: none;
+}

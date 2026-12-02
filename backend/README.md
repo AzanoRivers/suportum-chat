@@ -190,6 +190,17 @@ Socket events: `direct:updated { chat }` and `direct:removed { id, room_id }` to
 
 All must be positive integers (`0` or negative stops the server from starting).
 
+### Test Orders Seed Script
+
+`scripts\seed_orders.py` fills a project with 60 realistic orders (reproducible, fixed seed) for UI work. It reads the same database as the app (`DATABASE_URL`) and prints the path before acting. Seeded orders carry `"_seed": "orders-v1"` in `details`; created users are `seed_*` with `@seed.invalid` emails and cannot log in. `--clean` only removes marked rows.
+
+```powershell
+python scripts\seed_orders.py --project <slug or api_key>            # seed (aborts if already seeded)
+python scripts\seed_orders.py --project <slug or api_key> --reset    # remove seeded data and seed again
+python scripts\seed_orders.py --project <slug or api_key> --clean    # only remove seeded data
+python scripts\seed_orders.py --list-projects                        # list available slugs
+```
+
 ## Error Code Reference
 
 All error responses use the following shape:
@@ -466,6 +477,17 @@ Eventos de socket: `direct:updated { chat }` y `direct:removed { id, room_id }` 
 | `SECURITY_EVENTS_RETENTION_DAYS` | 180 | Edad de purga de `security_events` (un evento de circuito abierto nunca se purga) |
 
 Todas deben ser enteros positivos (`0` o negativo impide arrancar el servidor).
+
+### Script de Datos de Prueba de Órdenes
+
+`scripts\seed_orders.py` puebla un proyecto con 60 órdenes realistas (reproducibles, semilla fija) para trabajar la interfaz. Usa la misma base que la app (`DATABASE_URL`) y muestra la ruta antes de actuar. Las órdenes sembradas llevan `"_seed": "orders-v1"` en `details`; los usuarios creados son `seed_*` con correo `@seed.invalid` y no pueden iniciar sesión. `--clean` solo borra lo marcado.
+
+```powershell
+python scripts\seed_orders.py --project <slug o api_key>            # siembra (aborta si ya hay datos sembrados)
+python scripts\seed_orders.py --project <slug o api_key> --reset    # borra lo sembrado y vuelve a sembrar
+python scripts\seed_orders.py --project <slug o api_key> --clean    # solo borra lo sembrado
+python scripts\seed_orders.py --list-projects                       # lista los slugs disponibles
+```
 
 ## Referencia de Códigos de Error
 

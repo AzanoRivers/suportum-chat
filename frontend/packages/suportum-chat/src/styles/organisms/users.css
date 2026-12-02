@@ -11,31 +11,6 @@
   background: var(--color-bg-base);
 }
 
-/* Boton de invitar: va en la barra de filtros, a la derecha, compacto */
-.users-bar__invite {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  flex: none;
-  min-height: 44px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--radius-sm);
-  background: var(--color-accent);
-  color: var(--color-text-on-accent, #fff);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-  transition: filter var(--ease-fast);
-  -webkit-tap-highlight-color: transparent;
-}
-.theme-light-clean .users-bar__invite { color: #fff; }
-@media (hover: hover) {
-  .users-bar__invite:hover { filter: brightness(1.1); }
-}
-.users-bar__invite:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
-
 /* ── Grilla ───────────────────────────────────────────────────── */
 .users-scroll {
   flex: 1;
@@ -294,6 +269,5 @@
   .user-menu { animation: none; }
   .user-card,
   .user-card__menu-btn,
-  .user-menu__item,
-  .users-bar__invite { transition: none; }
+  .user-menu__item { transition: none; }
 }

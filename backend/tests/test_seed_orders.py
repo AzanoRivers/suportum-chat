@@ -1,0 +1,289 @@
+"""
+Tests del script de datos de prueba (f20): scripts/seed_orders.py.
+
+Siempre sobre una base temporal (migraciones aplicadas a un archivo en tmp_path). Nunca la base real: se apunta
+`settings.DATABASE_URL` al archivo temporal antes de invocar `main`.
+"""
+import importlib.util
+import json
+import sqlite3
+from pathlib import Path
+from typing import List, Optional
+
+import aiosqlite
+import pytest
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
+import app.api.v1.orders as orders_module
+from app.config import settings
+from app.core.guards import get_scoped_project
+from app.database import get_db
+
+_BACKEND = Path(__file__).resolve().parent.parent
+_MIGRATIONS = _BACKEND / "migrations"
+
+_spec = importlib.util.spec_from_file_location("seed_orders", _BACKEND / "scripts" / "seed_orders.py")
+seed_orders = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(seed_orders)
+
+PROJECT = "p1"
+SLUG = "demo"
+API_KEY = "key-demo"
+
+
+def _apply_migrations(path: Path) -> None:
+    conn = sqlite3.connect(str(path))
+    for sql_path in sorted(_MIGRATIONS.glob("*.sql")):
+        sql = sql_path.read_text(encoding="utf-8")
+        first = sql.lstrip("﻿").splitlines()[0].strip() if sql.strip() else ""
+        if first.startswith("-- skip-if:") and conn.execute(first[len("-- skip-if:"):].strip()).fetchone():
+            continue
+        conn.executescript(sql)
+    conn.commit()
+    conn.close()
+
+
+def _add_user(path: Path, user_id: str, username: str, role: str, project: str = PROJECT) -> None:
+    conn = sqlite3.connect(str(path))
+    conn.execute(
+        "INSERT INTO users (id, project_id, email, username, password, role) VALUES (?, ?, ?, ?, 'x', ?)",
+        (user_id, project, username + "@real.test", username, role),
+    )
+    conn.commit()
+    conn.close()
+
+
+def _rows(path: Path, sql: str, params: tuple = ()) -> List[sqlite3.Row]:
+    conn = sqlite3.connect(str(path))
+    conn.row_factory = sqlite3.Row
+    rows = conn.execute(sql, params).fetchall()
+    conn.close()
+    return rows
+
+
+@pytest.fixture
+def db_path(tmp_path, monkeypatch) -> Path:
+    path = tmp_path / "seed_test.db"
+    _apply_migrations(path)
+    conn = sqlite3.connect(str(path))
+    conn.execute("INSERT INTO projects (id, name, api_key, slug) VALUES (?, 'Demo', ?, ?)", (PROJECT, API_KEY, SLUG))
+    conn.execute("INSERT INTO projects (id, name, api_key, slug) VALUES ('p2', 'Otro', 'key-otro', 'otro')")
+    conn.commit()
+    conn.close()
+    monkeypatch.setattr(settings, "DATABASE_URL", str(path))
+    return path
+
+
+def _run(*args: str) -> int:
+    return seed_orders.main(list(args))
+
+
+def _seeded(path: Path, project: str = PROJECT) -> List[sqlite3.Row]:
+    return _rows(path, "SELECT * FROM orders WHERE project_id = ? ORDER BY title, id", (project,))
+
+
+def test_seed_creates_60_orders_with_requested_distribution(db_path):
+    assert _run("--project", SLUG) == 0
+    rows = _seeded(db_path)
+    assert len(rows) == 60
+    counts = {}
+    for row in rows:
+        counts[row["status"]] = counts.get(row["status"], 0) + 1
+        assert json.loads(row["details"])["_seed"] == "orders-v1"
+    assert counts == {"pending": 12, "active": 10, "taken": 14, "completed": 16, "cancelled": 8}
+    assert {r["type"] for r in rows} <= set(seed_orders.TYPES)
+    # Sin usuarios reales: completa con seed_*
+    users = _rows(db_path, "SELECT username, role, is_active, email FROM users")
+    assert {u["role"] for u in users} == {"client", "agent"}
+    assert all(u["username"].startswith("seed_") and u["email"].endswith("@seed.invalid") for u in users)
+    assert sum(1 for u in users if u["role"] == "client") == 4
+    assert sum(1 for u in users if u["role"] == "agent") == 3
+
+
+def test_coherence_with_state_machine_and_dates(db_path):
+    _run("--project", API_KEY)  # tambien acepta api_key
+    agents = {r["id"] for r in _rows(db_path, "SELECT id FROM users WHERE role = 'agent' AND project_id = ?", (PROJECT,))}
+    for row in _seeded(db_path):
+        if row["status"] == "pending":
+            assert row["agent_id"] is None
+        if row["status"] in ("taken", "completed"):
+            assert row["agent_id"] in agents
+        if row["agent_id"] is not None:
+            assert row["agent_id"] in agents
+        assert row["updated_at"] >= row["created_at"]
+        assert row["client_id"] not in agents
+
+
+def test_details_follow_frontend_convention(db_path):
+    _run("--project", SLUG)
+    details = [json.loads(r["details"]) for r in _seeded(db_path)]
+    refs = [d["reference"] for d in details if "reference" in d]
+    assert len(refs) == len(set(refs))
+    assert any(set(d) == {"_seed"} for d in details)
+    assert {d["currency"] for d in details if "currency" in d} == {"USD", "EUR"}
+    assert all(9.90 <= d["amount"] <= 4890.00 for d in details if "amount" in d)
+    assert {d["priority"] for d in details if "priority" in d} == {"low", "normal", "high", "urgent"}
+    assert any(isinstance(d.get("express"), bool) for d in details)
+    titles = [r["title"] for r in _seeded(db_path)]
+    assert max(len(t) for t in titles) >= 75
+
+
+def test_reset_is_reproducible(db_path):
+    def snapshot():
+        return sorted(
+            (r["title"], json.loads(r["details"]).get("reference"), r["status"], r["type"]) for r in _seeded(db_path)
+        )
+
+    assert _run("--project", SLUG) == 0
+    first = snapshot()
+    assert _run("--project", SLUG, "--reset") == 0
+    assert len(_seeded(db_path)) == 60
+    assert snapshot() == first
+
+
+def test_seed_twice_without_reset_aborts_and_changes_nothing(db_path):
+    assert _run("--project", SLUG) == 0
+    before = [tuple(r) for r in _rows(db_path, "SELECT * FROM orders ORDER BY id")]
+    users_before = [tuple(r) for r in _rows(db_path, "SELECT id FROM users ORDER BY id")]
+    assert _run("--project", SLUG) != 0
+    assert [tuple(r) for r in _rows(db_path, "SELECT * FROM orders ORDER BY id")] == before
+    assert [tuple(r) for r in _rows(db_path, "SELECT id FROM users ORDER BY id")] == users_before
+
+
+def test_clean_removes_only_seeded_rows(db_path):
+    _add_user(db_path, "rc1", "ana", "client")
+    _add_user(db_path, "ra1", "luis", "agent")
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        "INSERT INTO orders (id, project_id, type, title, details, status, client_id) VALUES"
+        " ('real1', ?, 'purchase', 'Orden real', '{\"reference\": \"X-1\"}', 'pending', 'rc1')",
+        (PROJECT,),
+    )
+    conn.execute(
+        "INSERT INTO orders (id, project_id, type, title, details, status, client_id) VALUES"
+        " ('real2', ?, 'purchase', 'Sin detalles', NULL, 'pending', 'rc1')",
+        (PROJECT,),
+    )
+    conn.commit()
+    conn.close()
+
+    assert _run("--project", SLUG) == 0
+    assert len(_seeded(db_path)) == 62
+    assert _run("--project", SLUG, "--clean") == 0
+
+    remaining = _seeded(db_path)
+    assert sorted(r["id"] for r in remaining) == ["real1", "real2"]
+    users = {r["username"] for r in _rows(db_path, "SELECT username FROM users")}
+    assert users == {"ana", "luis"}
+
+
+def test_clean_does_not_touch_other_projects(db_path):
+    _add_user(db_path, "o1", "otra_ana", "client", project="p2")
+    assert _run("--project", SLUG) == 0
+    assert _run("--project", "otro") == 0
+    assert len(_seeded(db_path, "p2")) == 60
+    assert _run("--project", SLUG, "--clean") == 0
+    assert len(_seeded(db_path, PROJECT)) == 0
+    assert len(_seeded(db_path, "p2")) == 60
+    # Los ids de usuarios de p2 no se usan en p1 ni al revez
+    p2_users = {r["id"] for r in _rows(db_path, "SELECT id FROM users WHERE project_id = 'p2'")}
+    assert {r["client_id"] for r in _seeded(db_path, "p2")} <= p2_users
+
+
+def test_reuses_real_users_and_completes_with_seed_users(db_path):
+    for i in range(5):
+        _add_user(db_path, "rc" + str(i), "cliente" + str(i), "client")
+    _add_user(db_path, "ra1", "agente1", "agent")
+    _add_user(db_path, "ra2", "agente2", "agent")
+    assert _run("--project", SLUG) == 0
+
+    users = _rows(db_path, "SELECT username, role FROM users")
+    seed_users = [u for u in users if u["username"].startswith("seed_")]
+    # 5 clientes reales alcanzan; faltaba 1 agente de 3
+    assert [u["role"] for u in seed_users] == ["agent"]
+    clients = {r["client_id"] for r in _seeded(db_path)}
+    assert clients <= {"rc" + str(i) for i in range(5)}
+    agents = {r["agent_id"] for r in _seeded(db_path) if r["agent_id"]}
+    assert {"ra1", "ra2"} <= agents or len(agents) >= 1
+
+
+def test_banned_or_inactive_users_are_not_used(db_path):
+    for i in range(4):
+        _add_user(db_path, "rc" + str(i), "cliente" + str(i), "client")
+    for i in range(3):
+        _add_user(db_path, "ra" + str(i), "agente" + str(i), "agent")
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("UPDATE users SET banned = 1 WHERE id = 'ra0'")
+    conn.execute("UPDATE users SET is_active = 0 WHERE id = 'ra1'")
+    conn.commit()
+    conn.close()
+    assert _run("--project", SLUG) == 0
+    used = {r["agent_id"] for r in _seeded(db_path) if r["agent_id"]}
+    assert "ra0" not in used and "ra1" not in used
+
+
+def test_unknown_project_and_no_args_touch_nothing(db_path, capsys):
+    assert _run("--project", "no-existe") != 0
+    assert "no existe" in capsys.readouterr().out
+    assert _run() == 0
+    assert _rows(db_path, "SELECT COUNT(*) AS n FROM orders")[0]["n"] == 0
+    assert _rows(db_path, "SELECT COUNT(*) AS n FROM users")[0]["n"] == 0
+
+
+def test_list_projects_and_prints_db_path(db_path, capsys):
+    assert _run("--list-projects") == 0
+    out = capsys.readouterr().out
+    assert str(db_path) in out
+    assert SLUG in out and "otro" in out
+
+
+def test_missing_database_does_not_create_a_file(tmp_path, monkeypatch, capsys):
+    ghost = tmp_path / "nada.db"
+    monkeypatch.setattr(settings, "DATABASE_URL", str(ghost))
+    assert _run("--project", SLUG) != 0
+    assert not ghost.exists()
+
+
+def test_failure_rolls_back_everything(db_path, monkeypatch):
+    def boom(*_args, **_kwargs):
+        raise RuntimeError("fallo simulado")
+
+    monkeypatch.setattr(seed_orders, "generate_orders", boom)
+    assert _run("--project", SLUG) != 0
+    assert _rows(db_path, "SELECT COUNT(*) AS n FROM orders")[0]["n"] == 0
+    assert _rows(db_path, "SELECT COUNT(*) AS n FROM users")[0]["n"] == 0
+
+
+@pytest.mark.asyncio
+async def test_seeded_orders_are_readable_through_the_orders_endpoint(db_path):
+    assert _run("--project", SLUG) == 0
+
+    conn = await aiosqlite.connect(str(db_path))
+    conn.row_factory = aiosqlite.Row
+
+    async def override_scoped():
+        return {"project": {"id": PROJECT, "name": "Demo"}, "user_id": "nadie", "role": "admin"}
+
+    async def override_db():
+        return conn
+
+    api = FastAPI()
+    api.include_router(orders_module.router, prefix="/orders")
+    api.dependency_overrides[get_scoped_project] = override_scoped
+    api.dependency_overrides[get_db] = override_db
+
+    async with AsyncClient(transport=ASGITransport(app=api), base_url="http://test") as client:
+        response = await client.get("/orders")
+    await conn.close()
+
+    assert response.status_code == 200
+    orders = response.json()["orders"]
+    assert len(orders) == 60
+    stored = {r["id"]: r for r in _seeded(db_path)}
+    for order in orders:
+        assert order["details"] == json.loads(stored[order["id"]]["details"])
+        assert order["details"]["_seed"] == "orders-v1"
+        assert order["client_name"]
+        if order["status"] in ("taken", "completed"):
+            assert order["agent_name"]

@@ -3,6 +3,7 @@ import { useChatStore } from './chatStore'
 import { useInboxStore } from './inboxStore'
 import { useInboxViewStore } from './inboxViewStore'
 import { useOrderStore } from './orderStore'
+import { useOrderViewStore } from './orderViewStore'
 import { useSupportStore } from './supportStore'
 import { useTicketStore } from './ticketStore'
 import { useUserStore } from './userStore'
@@ -21,7 +22,7 @@ function resetStaffStores(): void {
   useInboxStore.getState().reset()
 }
 
-/** Logout: descarta todas las listas (tickets, pedidos, usuarios, chats de Soporte, Buzon), las vistas de Usuarios y Buzon y olvida al dueno. */
+/** Logout: descarta todas las listas (tickets, pedidos, usuarios, chats de Soporte, Buzon), las vistas de Usuarios, Ordenes y Buzon y olvida al dueno. */
 export function clearListOwner(): void {
   tracker.clear()
   useChatStore.getState().reset()
@@ -30,6 +31,8 @@ export function clearListOwner(): void {
   // La vista de Usuarios (filtros y panel) tambien es de la sesion que cierra.
   useUserViewStore.getState().reset()
   useInboxViewStore.getState().reset()
+  // Igual la vista de Ordenes (filtros, orden y panel).
+  useOrderViewStore.getState().reset()
 }
 
 /**

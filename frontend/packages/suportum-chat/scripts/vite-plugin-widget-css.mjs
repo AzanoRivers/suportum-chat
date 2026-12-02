@@ -8,9 +8,9 @@
 // HMR: el modulo virtual no se auto-acepta, asi que la actualizacion sube a su importador (`lib/widgetCss.ts`, luego
 // `FloatingWidget.tsx`, que es frontera de React Fast Refresh). Al cambiar cualquier archivo de `src/` del paquete (un .css
 // o un .ts/.tsx, porque Tailwind escanea las clases usadas) se invalida el modulo virtual y se lo incluye en la
-// actualizacion: el `<style>` del shadow se actualiza sin recarga completa.
+// actualizacion: el `<style>` del shadow se actualiza sin recarga completa. Verificacion real en navegador: `pnpm hmr:check`.
 import { createRequire } from 'node:module'
-import { dirname, resolve, sep } from 'node:path'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
@@ -18,7 +18,11 @@ const { compileWidgetCss } = require('./compile-widget-css.cjs')
 
 const PREFIX = '\0suportum-widget-css:'
 const SUFFIX = '?inline'
-const PKG_SRC = resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src') + sep
+// Todas las rutas se comparan y se usan en el id con barras `/`. Vite entrega `options.file` (hotUpdate) e `importer` con `/` incluso en
+// Windows, pero `path.resolve` devuelve barras invertidas: comparar sin normalizar hacia que `hotUpdate` saliera siempre sin invalidar nada (causa
+// raiz del HMR roto en Windows) y partia el modulo virtual en dos ids (uno con barras invertidas y otro con `/`).
+const slash = (p) => p.replace(/\\/g, '/')
+const PKG_SRC = slash(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src')) + '/'
 // El id virtual NO puede terminar en `.css`: los plugins CSS de Vite lo tratarian como una hoja y procesarian el JS que devolvemos.
 const ID_SUFFIX = '.js'
 const SOURCE_EXT = /\.(css|tsx?)$/
@@ -31,7 +35,7 @@ export default function suportumWidgetCss(opts = {}) {
     enforce: 'pre',
     resolveId(source, importer) {
       if (!source.endsWith('.css' + SUFFIX) || !importer) return null
-      const file = resolve(dirname(importer.split('?')[0]), source.slice(0, -SUFFIX.length))
+      const file = slash(resolve(dirname(importer.split('?')[0]), source.slice(0, -SUFFIX.length)))
       if (!file.startsWith(PKG_SRC)) return null
       return PREFIX + file + ID_SUFFIX
     },
@@ -49,7 +53,7 @@ export default function suportumWidgetCss(opts = {}) {
     },
     hotUpdate(options) {
       if (this.environment.name !== 'client') return
-      const file = options.file
+      const file = slash(options.file)
       if (!file.startsWith(PKG_SRC) || !SOURCE_EXT.test(file)) return
       const mods = []
       for (const id of loaded) {

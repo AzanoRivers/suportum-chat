@@ -154,7 +154,7 @@
 
 /* ── Boton "Iniciar chat directo" (solo staff) y su buscador flotante ──────────────────────────────
    El boton muestra icono y texto; en una barra estrecha (container query sobre .inbox-filters) queda solo el icono
-   (el aria-label y el title siempre estan). El popover se posiciona contra .tickets-bar, como la busqueda. */
+   (el aria-label y el title siempre estan). El popover se posiciona contra .filter-bar, como la busqueda. */
 .inbox-filters { container: inbox-bar / inline-size; }
 
 .inbox-start { display: inline-flex; }

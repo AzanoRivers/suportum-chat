@@ -93,7 +93,7 @@ function TicketListContent({ apiUrl, apiKey }: TicketListProps) {
           <div className="tickets-state tx-fade-in">
             <TicketIcon size={32} strokeWidth={1.5} />
             <span className="tickets-state__text">{t('tickets.noMatch')}</span>
-            <button type="button" className="tickets-link tickets-link--solid" onClick={resetFilters}>
+            <button type="button" className="filter-link filter-link--solid" onClick={resetFilters}>
               {t('tickets.filters.clearAll')}
             </button>
           </div>

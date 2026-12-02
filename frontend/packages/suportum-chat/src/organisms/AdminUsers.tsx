@@ -181,7 +181,7 @@ function AdminUsersContent({ apiUrl, apiKey: _apiKey }: AdminUsersProps) {
           <div className="tickets-state tx-fade-in">
             <Users size={32} strokeWidth={1.5} />
             <span className="tickets-state__text">{onlyBanned && search.trim() === '' ? t('users.banned.empty') : t('users.noMatch')}</span>
-            <button type="button" className="tickets-link tickets-link--solid" onClick={resetFilters}>
+            <button type="button" className="filter-link filter-link--solid" onClick={resetFilters}>
               {t('users.filters.clearAll')}
             </button>
           </div>

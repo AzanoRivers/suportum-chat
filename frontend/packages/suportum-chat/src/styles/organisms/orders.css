@@ -1,0 +1,461 @@
+/* App Ordenes: lista en grilla de tarjetas y detalle. Reutiliza la barra y el panel de filtros (filter-panel.css) y la grilla de scroll de tickets.css. Cada tarjeta, paso y pildora toma --card-accent de status-accent--<estado>.
+   Todo color-mix se declara en la regla del propio elemento (nunca en :root) para que siga al tema claro. */
+
+/* Acentos de estado de orden y de prioridad (los de ticket viven en atoms/status-accent.css; pending ya existe alli). */
+.status-accent--active    { --card-accent: var(--color-status-active); }
+.status-accent--taken     { --card-accent: var(--color-status-taken); }
+.status-accent--completed { --card-accent: var(--color-status-completed); }
+.status-accent--cancelled { --card-accent: var(--color-status-cancelled); }
+.status-accent--prio-urgent { --card-accent: var(--color-status-cancelled); }
+.status-accent--prio-high   { --card-accent: var(--color-status-priority); }
+
+.orders-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg-base);
+}
+
+/* ── Grilla ───────────────────────────────────────────────────── */
+.orders-grid {
+  display: grid;
+  /* Mismo criterio que Tickets: con el widget pequeno (397px utiles) caben 2 columnas de 150px. Sin media queries. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+}
+
+@keyframes suportum-order-card-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+/* Pulso con sombra interior: content-visibility recorta lo que se pinta fuera de la tarjeta. */
+@keyframes suportum-order-card-pulse {
+  0%   { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--card-accent, var(--color-accent)) 80%, transparent); }
+  100% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--card-accent, var(--color-accent)) 0%, transparent); }
+}
+
+.order-card {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--color-border-default);
+  border-top: 3px solid var(--card-accent, var(--color-border-strong));
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 9%, var(--color-bg-surface));
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--ease-fast), border-color var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+  /* Rendimiento del scroll: las tarjetas fuera de pantalla no se maquetan ni se pintan (el alto recordado evita saltos).
+     Implica contencion de layout, paint y style: por eso el foco y el pulso van por dentro de la tarjeta. */
+  content-visibility: auto;
+  contain-intrinsic-size: auto 200px;
+}
+.order-card--enter {
+  animation: suportum-order-card-in 300ms ease-out both;
+  animation-delay: calc(min(var(--i, 0), 8) * 45ms);
+}
+.order-card--fresh { animation: suportum-order-card-pulse 1400ms ease-out 1; }
+@media (hover: hover) {
+  .order-card:hover {
+    background: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 16%, var(--color-bg-elevated));
+    border-color: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 45%, var(--color-border-default));
+    border-top-color: var(--card-accent, var(--color-border-strong));
+  }
+}
+.order-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+
+.order-card__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-width: 0;
+  overflow: hidden;
+}
+.order-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--color-text-primary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.order-status__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--card-accent, var(--color-accent));
+}
+.order-status__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.order-card__ref {
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.order-card__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.order-card__chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+}
+.order-chip {
+  max-width: 100%;
+  padding: 1px 7px;
+  overflow: hidden;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: 0.6875rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.order-card__amount {
+  color: var(--color-text-primary);
+  font-size: 0.75rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.order-card__people,
+.order-card__dates {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.order-card__dates {
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.order-person,
+.order-card__date {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.7rem;
+  line-height: 1.3;
+}
+.order-card__date { color: var(--color-text-muted); font-variant-numeric: tabular-nums; }
+.order-person--empty .order-meta__text { font-style: italic; color: var(--color-text-muted); }
+.order-meta__icon { flex: none; color: var(--color-text-muted); }
+.order-meta__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.order-card__overdue {
+  align-self: flex-start;
+  padding: 1px 7px;
+  border: 1px solid var(--color-status-cancelled);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-status-cancelled) 14%, var(--color-bg-surface));
+  color: var(--color-status-cancelled);
+  font-size: 0.6875rem;
+  font-weight: 700;
+}
+
+/* ── Marcador de prioridad ────────────────────────────────────── */
+.order-priority {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.order-priority__icon { flex: none; }
+.order-priority__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.order-priority--urgent { color: var(--color-status-cancelled); }
+.order-priority--high   { color: var(--color-status-priority); }
+
+/* ── Linea de progreso ────────────────────────────────────────── */
+.order-progress {
+  display: flex;
+  align-items: flex-start;
+  margin: 0;
+  padding: 4px 0 2px;
+  list-style: none;
+}
+.order-progress__step {
+  position: relative;
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+/* Tramo que llega al paso: pintado si el paso ya se alcanzo (hecho o actual). */
+.order-progress__step::before {
+  content: '';
+  position: absolute;
+  top: 8px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--color-border-default);
+}
+.order-progress__step:first-child::before { display: none; }
+.order-progress__step--done::before,
+.order-progress__step--current::before { background: var(--card-accent, var(--color-accent)); }
+.order-progress__dot {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--color-border-strong);
+  border-radius: 50%;
+  background: var(--color-bg-surface);
+  color: var(--color-bg-base);
+}
+.order-progress__step--done .order-progress__dot {
+  border-color: var(--card-accent, var(--color-accent));
+  background: var(--card-accent, var(--color-accent));
+}
+.order-progress__step--current .order-progress__dot {
+  border-color: var(--card-accent, var(--color-accent));
+  background: color-mix(in srgb, var(--card-accent, var(--color-accent)) 30%, var(--color-bg-surface));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--card-accent, var(--color-accent)) 22%, transparent);
+}
+.order-progress__step--cancelled .order-progress__dot {
+  border-color: var(--card-accent, var(--color-status-cancelled));
+  background: var(--card-accent, var(--color-status-cancelled));
+}
+.order-progress__label {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.order-progress__step--done .order-progress__label { color: var(--color-text-secondary); }
+.order-progress__step--current .order-progress__label {
+  color: var(--color-text-primary);
+  font-weight: 700;
+}
+
+/* ── Detalle ──────────────────────────────────────────────────── */
+.order-detail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg-base);
+}
+.order-detail__head {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px 12px 10px 15px;
+  border-bottom: 1px solid var(--color-border-default);
+  border-left: 3px solid var(--card-accent, var(--color-border-strong));
+  background: color-mix(in srgb, var(--card-accent, var(--color-border-strong)) 9%, var(--color-bg-surface));
+}
+.order-detail__top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  min-width: 0;
+}
+.order-detail__ref {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-muted);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.order-detail__title {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.3;
+}
+.order-detail__amount {
+  align-self: flex-start;
+  color: var(--card-accent, var(--color-accent));
+  font-size: 1.25rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.theme-light-clean .order-detail__amount { color: var(--color-text-primary); }
+.order-detail__body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 16px;
+  min-height: 0;
+  padding: 12px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) var(--sb-track);
+}
+.order-detail__body:focus { outline: none; }
+.order-detail__section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.order-detail__label {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.order-detail__facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.order-detail__fact {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+}
+.order-detail__fact--warn {
+  border-color: var(--color-status-cancelled);
+  background: color-mix(in srgb, var(--color-status-cancelled) 10%, var(--color-bg-surface));
+}
+.order-detail__fact-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+}
+.order-detail__fact-value {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  font-size: 0.8125rem;
+}
+.order-detail__fact-value--empty { color: var(--color-text-muted); font-style: italic; }
+.order-detail__overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--color-status-cancelled);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.order-detail__notes {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+/* Acciones al pie */
+.order-detail__foot {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+  border-top: 1px solid var(--color-border-default);
+  background: var(--color-bg-surface);
+}
+.order-detail__actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.order-detail__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--ease-fast), background var(--ease-fast), filter var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+}
+.order-detail__btn--primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent, #fff);
+}
+.theme-light-clean .order-detail__btn--primary { color: #fff; }
+.order-detail__btn--danger {
+  border-color: var(--color-status-cancelled);
+  color: var(--color-status-cancelled);
+}
+@media (hover: hover) {
+  .order-detail__btn:hover:not(:disabled) { filter: brightness(1.1); }
+  .order-detail__btn--danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-status-cancelled) 14%, var(--color-bg-elevated));
+  }
+}
+.order-detail__btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.order-detail__btn:disabled { cursor: default; opacity: 0.6; }
+
+@media (prefers-reduced-motion: reduce) {
+  .order-card--enter,
+  .order-card--fresh { animation: none; }
+  .order-card,
+  .order-detail__btn { transition: none; }
+}

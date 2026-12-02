@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { useEffect } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { useOrderStore, type Order } from '../store/orderStore'
 import { useSocket } from './useSocket'
@@ -45,17 +45,6 @@ export function useOrders(apiUrl: string, apiKey: string, sync = true) {
     }
   }, [socket, sync, apiUrl, addOrder, updateOrder, fetchOrders])
 
-  const byStatus = useMemo(
-    () => ({
-      pending: orders.filter((o) => o.status === 'pending'),
-      active: orders.filter((o) => o.status === 'active'),
-      taken: orders.filter((o) => o.status === 'taken'),
-      completed: orders.filter((o) => o.status === 'completed'),
-      cancelled: orders.filter((o) => o.status === 'cancelled'),
-    }),
-    [orders],
-  )
-
   const createOrder = async (data: {
     type: string
     title: string
@@ -65,13 +54,15 @@ export function useOrders(apiUrl: string, apiKey: string, sync = true) {
     await fetchOrders(apiUrl)
   }
 
-  const updateOrderStatus = async (orderId: string, status: string): Promise<void> => {
+  // agentId (opcional): asigna el agente en la misma peticion (un agent solo puede asignarse a si mismo).
+  const updateOrderStatus = async (orderId: string, status: string, agentId?: string): Promise<void> => {
+    const body: { status: string; agent_id?: string } = agentId ? { status, agent_id: agentId } : { status }
     const updated = await apiClient.patch<{ order: Order }>(
       `/api/v1/orders/${orderId}`,
-      { status },
+      body,
     )
     updateOrder(updated.order)
   }
 
-  return { orders, byStatus, isLoading, selectedOrder, createOrder, updateOrderStatus, selectOrder, fetchOrders }
+  return { orders, isLoading, selectedOrder, createOrder, updateOrderStatus, selectOrder, fetchOrders }
 }

@@ -198,7 +198,7 @@ function InboxListContent({ onOpen }: InboxListProps) {
           <div className="tickets-state tx-fade-in">
             <Inbox size={32} strokeWidth={1.5} />
             <span className="tickets-state__text">{t('inbox.noMatch')}</span>
-            <button type="button" className="tickets-link tickets-link--solid" onClick={resetFilters}>
+            <button type="button" className="filter-link filter-link--solid" onClick={resetFilters}>
               {t('inbox.filters.clearAll')}
             </button>
           </div>

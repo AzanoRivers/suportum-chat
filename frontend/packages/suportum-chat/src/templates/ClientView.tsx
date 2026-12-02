@@ -1,8 +1,12 @@
-import { useMemo } from 'react'
+import { useCallback, useMemo } from 'react'
 import { MessageCircle, Headset, Package, User } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { ChatPanel } from '../organisms/ChatPanel'
-import { ClientOrders } from '../organisms/ClientOrders'
+import { OrdersList } from '../organisms/OrdersList'
+import { OrderDetail } from '../organisms/OrderDetail'
+import { SlideStack } from '../organisms/SlideStack'
+import { useBackHandler } from '../hooks/useBackHandler'
+import { useOrderStore } from '../store/orderStore'
 import { ProfilePanel } from '../organisms/ProfilePanel'
 import { SupportApp } from './SupportApp'
 import { OsShell } from './OsShell'
@@ -11,6 +15,7 @@ import { useAuthStore } from '../store/authStore'
 import { CLIENT_APP_IDS } from '../lib/launcherApps'
 import { orderAppsForRole } from '../lib/machines/directMachine'
 import type { AppDef } from './OsShell'
+import type { AppRenderProps } from '../organisms/AppLauncher'
 
 interface ClientViewProps {
   apiUrl: string
@@ -30,6 +35,25 @@ function GeneralChatApp({ apiUrl, apiKey, onClose }: { apiUrl: string; apiKey: s
       apiKey={apiKey}
       onClose={onClose}
       hideHeader
+    />
+  )
+}
+
+// Ordenes del cliente: las mismas tarjetas y filtros que el staff, sin asignacion, y el detalle en modo lectura
+// (solo puede cancelar su orden si sigue pendiente).
+function OrderClientApp({ apiUrl, apiKey, setBackHandler }: AppRenderProps) {
+  const selectedOrder = useOrderStore((s) => s.selectedOrder)
+  const selectOrder = useOrderStore((s) => s.selectOrder)
+  const backToList = useCallback(() => selectOrder(null), [selectOrder])
+  useBackHandler(setBackHandler, selectedOrder ? backToList : null)
+
+  return (
+    <SlideStack
+      detailKey={selectedOrder?.id}
+      list={<OrdersList apiUrl={apiUrl} apiKey={apiKey} mode="client" onSelectOrder={selectOrder} />}
+      detail={selectedOrder ? (
+        <OrderDetail order={selectedOrder} role="client" apiUrl={apiUrl} apiKey={apiKey} />
+      ) : null}
     />
   )
 }
@@ -54,7 +78,7 @@ const CLIENT_DEFS: Record<(typeof CLIENT_APP_IDS)[number], AppDef> = {
     icon: Package,
     labelKey: 'orders.title',
     color: '#00F5B0',
-    render: ({ apiUrl, apiKey }) => <ClientOrders apiUrl={apiUrl} apiKey={apiKey} />,
+    render: (p) => <OrderClientApp {...p} />,
   },
   inbox: INBOX_APP,
   profile: {

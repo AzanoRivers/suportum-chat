@@ -89,6 +89,10 @@ test('el hotUpdate del plugin de Vite invalida el modulo virtual al editar un ar
   const edited = plugin.hotUpdate.call(ctx, { file: join(PKG_ROOT, 'src', 'styles', 'organisms', 'chat-panel.css'), modules: [own], timestamp: 1 })
   assert.deepEqual(edited, [own, virtual])
   assert.deepEqual(invalidated, [virtual])
+  // Vite entrega `file` con barras `/` incluso en Windows (la ruta nativa de arriba no reproduce lo que pasa en el servidor real).
+  const viaVite = plugin.hotUpdate.call(ctx, { file: join(PKG_ROOT, 'src', 'lib', 'x.ts').replace(/\\/g, '/'), modules: [], timestamp: 2 })
+  assert.deepEqual(viaVite, [virtual])
+  assert.ok(id !== null && !id.includes('\\'), 'el id virtual usa solo barras /')
   assert.equal(plugin.hotUpdate.call(ctx, { file: DEMO_APP, modules: [], timestamp: 1 }), undefined)
   const ssr = { environment: { name: 'ssr', moduleGraph: graph } }
   assert.equal(plugin.hotUpdate.call(ssr, { file: join(PKG_ROOT, 'src', 'x.css'), modules: [], timestamp: 1 }), undefined)

@@ -645,3 +645,13 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 - `/setup`: slug, correo y usuario repetidos responden un unico `409 DATA_IN_USE` (igual que el registro), hash antes de comprobar para igualar tiempos, y se elimino `GET /setup/check-slug/{slug}`, un oraculo publico de existencia de proyectos. El wizard muestra el mensaje generico.
 - Tipos de Node, `ConfirmDialog` y demas ajustes de la tanda anterior ya estaban commiteados; esta tanda solo agrega lo anterior.
 - Verificacion: backend 3161 tests, frontend 674 tests, typecheck, build, auditoria de CSS y SSR limpios.
+
+### Sesion 2026-11-25 a 2026-12-01 (quinta parte): chispas del home, HMR, app Ordenes en tarjetas y filtros compartidos
+
+- Chispas al hacer clic en el fondo cuadriculado del home (base de un futuro easter egg, en pausa): racha `+1..+10` con numeros que crecen, aviso DESPEGUE o LIFTOFF al llegar a 10, bloqueo del conteo mientras dura el aviso, solo mitad inferior y nunca sobre controles, limpieza completa del canvas con dpr fraccionario. Hooks de extension `onStreak` y `onLiftoff` sin uso todavia.
+- HMR del widget en Windows: el plugin `vite-plugin-widget-css.mjs` comparaba rutas con `\` contra rutas de Vite; se normaliza con `slash()` y se agrego `pnpm hmr:check`.
+- f20: la app Ordenes pasa de Kanban a tarjetas en grilla con la linea visual de Usuarios y Tickets: filtros por estado, tipo, prioridad, asignacion y orden, busqueda, paginacion, detalle rehecho con linea de progreso, pulso en vivo, `content-visibility` y animacion del home pausada bajo las apps. Convencion de claves opcionales en `details` (`priority`, `amount`, `currency`, `reference`, `notes`, `due_at`). Tomar una orden como agente tambien asigna el agente.
+- f20 backend: `backend/scripts/seed_orders.py` siembra 60 ordenes de prueba reproducibles con `--reset` y `--clean` (marca `_seed` y usuarios `seed_*`).
+- f21: filtros compartidos (`FilterBar`, `FilterPanel`, `FilterRow`) y un solo CSS compacto para Tickets, Usuarios, Ordenes y Buzon, label encima de los controles.
+- Verificacion: backend 3175 tests, frontend 739 tests, typecheck, build y auditoria de CSS limpios. Sin reviewers por pedido del usuario.
+- Pendiente: prueba visual del usuario; siguiente feature b21 y f22 (ingreso de ordenes por pago desde sitios externos).

@@ -16,7 +16,7 @@ interface SearchMenuProps {
 
 const DEBOUNCE_MS = 200
 
-// Boton de lupa con un campo de busqueda flotante bajo la barra (se posiciona contra .tickets-bar, no empuja la lista).
+// Boton de lupa con un campo de busqueda flotante bajo la barra (se posiciona contra .filter-bar, no empuja la lista).
 // El input es controlado e inmediato; el store solo recibe el valor tras una pausa. Cerrar conserva la busqueda.
 export function SearchMenu({ value, onApply, open, onOpenChange, placeholder }: SearchMenuProps) {
   const { t } = useI18n()
@@ -73,7 +73,7 @@ export function SearchMenu({ value, onApply, open, onOpenChange, placeholder }: 
   const label = active ? t('search.active').replace('{q}', value.trim()) : t('search.open')
 
   return (
-    <span ref={wrapRef} className="tickets-bar__search">
+    <span ref={wrapRef} className="filter-bar__search">
       <button
         ref={btnRef}
         type="button"

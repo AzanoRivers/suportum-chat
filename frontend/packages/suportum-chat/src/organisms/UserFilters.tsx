@@ -1,8 +1,10 @@
 import { useId, useState } from 'react'
-import { ChevronDown, SlidersHorizontal, UserPlus } from 'lucide-react'
+import { UserPlus } from 'lucide-react'
 import { useI18n } from '../i18n'
-import { Collapse } from '../atoms/Collapse'
 import { StatusPill } from '../atoms/StatusPill'
+import { FilterBar } from '../molecules/FilterBar'
+import { FilterPanel } from '../molecules/FilterPanel'
+import { FilterRow } from '../molecules/FilterRow'
 import { SegmentedControl } from '../molecules/SegmentedControl'
 import { PageSizeMenu } from '../molecules/PageSizeMenu'
 import { SearchMenu } from '../molecules/SearchMenu'
@@ -59,29 +61,16 @@ export function UserFilters({ shown, total, bannedCount, onInvite }: UserFilters
   }))
 
   return (
-    <div className="tickets-filters">
-      <div className="tickets-bar">
-        <button
-          type="button"
-          className="tickets-bar__toggle"
-          aria-expanded={open}
-          aria-controls={panelId}
-          title={open ? t('users.filters.hide') : t('users.filters.show')}
-          onClick={toggleFilters}
-        >
-          <SlidersHorizontal size={16} aria-hidden="true" />
-          <span>{t('users.filters.title')}</span>
-          {applied > 0 && (
-            <span key={applied} className="tickets-bar__badge" role="img" aria-label={appliedLabel} title={appliedLabel}>
-              {applied}
-            </span>
-          )}
-          <ChevronDown
-            size={16}
-            aria-hidden="true"
-            className={['tickets-bar__chevron', open ? 'tickets-bar__chevron--open' : ''].filter(Boolean).join(' ')}
-          />
-        </button>
+    <div className="filter-box">
+      <FilterBar
+        open={open}
+        onToggle={toggleFilters}
+        panelId={panelId}
+        title={t('users.filters.title')}
+        toggleTitle={open ? t('users.filters.hide') : t('users.filters.show')}
+        applied={applied}
+        appliedLabel={appliedLabel}
+      >
         <SearchMenu
           value={search}
           onApply={setSearch}
@@ -98,60 +87,37 @@ export function UserFilters({ shown, total, bannedCount, onInvite }: UserFilters
         />
         <button
           type="button"
-          className="users-bar__invite"
+          className="filter-bar__action"
           title={t('users.invite')}
           aria-label={t('users.invite')}
           onClick={onInvite}
         >
           <UserPlus size={16} aria-hidden="true" />
-          <span className="users-bar__invite-text">{t('users.invite')}</span>
+          <span className="filter-bar__action-text">{t('users.invite')}</span>
         </button>
-      </div>
+      </FilterBar>
 
-      <div id={panelId}>
-        <Collapse open={open}>
-          <div className="tickets-panel">
-            <div className="tickets-panel__section">
-              <div className="tickets-panel__head">
-                <span className="tickets-panel__label">{t('users.filters.role')}</span>
-                <span className="tickets-panel__actions">
-                  <button type="button" className="tickets-link" onClick={resetFilters}>
-                    {t('users.filters.clear')}
-                  </button>
-                </span>
-              </div>
-              <SegmentedControl
-                label={t('users.filters.role')}
-                options={roleOptions}
-                value={roleFilter}
-                onChange={setRoleFilter}
-              />
-            </div>
-
-            <div className="tickets-panel__section">
-              <span className="tickets-panel__label">{t('users.filters.status')}</span>
-              <SegmentedControl
-                label={t('users.filters.status')}
-                options={statusOptions}
-                value={statusFilter}
-                onChange={setStatusFilter}
-              />
-            </div>
-
-            <div className="tickets-panel__section">
-              <span className="tickets-panel__label">{t('users.filters.restriction')}</span>
-              <div className="tickets-panel__pills">
-                <StatusPill
-                  status="error"
-                  label={`${t('users.banned.filter')} (${bannedCount})`}
-                  active={onlyBanned}
-                  onClick={toggleOnlyBanned}
-                />
-              </div>
-            </div>
-          </div>
-        </Collapse>
-      </div>
+      <FilterPanel id={panelId} open={open} clearLabel={t('users.filters.clearAll')} onClear={resetFilters}>
+        <FilterRow label={t('users.filters.role')} group={false}>
+          <SegmentedControl label={t('users.filters.role')} options={roleOptions} value={roleFilter} onChange={setRoleFilter} />
+        </FilterRow>
+        <FilterRow label={t('users.filters.status')} group={false}>
+          <SegmentedControl
+            label={t('users.filters.status')}
+            options={statusOptions}
+            value={statusFilter}
+            onChange={setStatusFilter}
+          />
+        </FilterRow>
+        <FilterRow label={t('users.filters.restriction')}>
+          <StatusPill
+            status="error"
+            label={`${t('users.banned.filter')} (${bannedCount})`}
+            active={onlyBanned}
+            onClick={toggleOnlyBanned}
+          />
+        </FilterRow>
+      </FilterPanel>
     </div>
   )
 }
