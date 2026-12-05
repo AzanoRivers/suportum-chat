@@ -2,15 +2,16 @@
 App Notas (b24): notas PERSONALES reordenables. Cada cuenta (admin, agent o client) ve y edita solo las suyas.
 
 GET    /notes          -> { notes: [...] } ordenadas por position
-POST   /notes          -> 201 { note }, entra al final
-PATCH  /notes/{id}     -> { note }
+POST   /notes          -> 201 { note }, entra al final (`color` opcional: `#RRGGBB`, null o ausente = sin color, 422 NOTE_COLOR_INVALID)
+PATCH  /notes/{id}     -> { note } (`color: null` quita el color)
 DELETE /notes/{id}     -> 204
 PUT    /notes/order    -> { notes: [...] } con position 0..n-1 (ids = EXACTAMENTE el conjunto de la cuenta)
 
 TODA sentencia sobre `notes` filtra `project_id` Y `user_id` con los valores del JWT. Una nota ajena responde 404 (nunca 403).
 """
 import logging
-from typing import List, Optional
+import re
+from typing import Any, List, Optional
 from uuid import uuid4
 
 import aiosqlite
@@ -33,7 +34,11 @@ BODY_MAX = 5000
 NOTES_MAX_PER_USER = 200
 WRITE_MAX_PER_MINUTE = 120
 
-_COLUMNS = "id, title, body, position, created_at, updated_at"
+_COLUMNS = "id, title, body, color, position, created_at, updated_at"
+
+# b29: SOLO `#RRGGBB` (se guarda en minusculas). Nada de CSS, nombres de color ni rgb(): evita inyeccion de estilos.
+_COLOR_RE = re.compile(r"#[0-9a-fA-F]{6}")
+COLOR_INVALID = "NOTE_COLOR_INVALID"
 
 
 def _validate_title(value: Optional[str]) -> str:
@@ -51,10 +56,19 @@ def _validate_body(value: Optional[str]) -> str:
     return value
 
 
+def normalize_color(value: Any) -> Optional[str]:
+    """Color normalizado a `#rrggbb` en minusculas, o None si `value` no es un hex de 6 digitos (pura; el llamador decide el error)."""
+    if isinstance(value, str) and _COLOR_RE.fullmatch(value):
+        return value.lower()
+    return None
+
+
 class NoteCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: StrictStr
     body: StrictStr = ""
+    # Se valida a mano en el endpoint para responder 422 NOTE_COLOR_INVALID (null o ausente = sin color)
+    color: Optional[Any] = None
 
     @field_validator("title")
     @classmethod
@@ -71,6 +85,8 @@ class NotePatch(BaseModel):
     model_config = ConfigDict(extra="forbid")
     title: Optional[StrictStr] = None
     body: Optional[StrictStr] = None
+    # `color: null` en el PATCH quita el color; si no viene, no se toca
+    color: Optional[Any] = None
 
     @field_validator("title")
     @classmethod
@@ -132,15 +148,20 @@ async def create_note(body: NoteCreate, scoped: dict = require_any, db: aiosqlit
     user_id: str = scoped["user_id"]
     if not _write_allowed(user_id):
         return _rate_limited()
+    color: Optional[str] = None
+    if body.color is not None:
+        color = normalize_color(body.color)
+        if color is None:
+            return error_response(COLOR_INVALID, 422)
     note_id = str(uuid4())
     now = now_iso()
     # Un solo INSERT ... SELECT: el tope, la posicion final (max + 1) y el alta son atomicos aunque lleguen en paralelo
     cursor = await db.execute(
-        "INSERT INTO notes (id, project_id, user_id, title, body, position, created_at, updated_at)"
-        " SELECT ?, ?, ?, ?, ?, s.next_position, ?, ? FROM"
+        "INSERT INTO notes (id, project_id, user_id, title, body, color, position, created_at, updated_at)"
+        " SELECT ?, ?, ?, ?, ?, ?, s.next_position, ?, ? FROM"
         " (SELECT COUNT(*) AS total, COALESCE(MAX(position), -1) + 1 AS next_position"
         " FROM notes WHERE project_id = ? AND user_id = ?) AS s WHERE s.total < ?",
-        (note_id, project_id, user_id, body.title, body.body, now, now, project_id, user_id, NOTES_MAX_PER_USER),
+        (note_id, project_id, user_id, body.title, body.body, color, now, now, project_id, user_id, NOTES_MAX_PER_USER),
     )
     inserted = cursor.rowcount
     await cursor.close()
@@ -186,6 +207,14 @@ async def update_note(
     if not _write_allowed(user_id):
         return _rate_limited()
     fields = {k: getattr(body, k) for k in ("title", "body") if k in body.model_fields_set}
+    if "color" in body.model_fields_set:
+        if body.color is None:
+            fields["color"] = None  # quitar el color
+        else:
+            color = normalize_color(body.color)
+            if color is None:
+                return error_response(COLOR_INVALID, 422)
+            fields["color"] = color
     sets = ", ".join("%s = ?" % column for column in fields)  # nombres fijos del codigo, nunca del cliente
     cursor = await db.execute(
         "UPDATE notes SET " + sets + ", updated_at = ? WHERE id = ? AND project_id = ? AND user_id = ?",

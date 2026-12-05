@@ -71,8 +71,9 @@ export function useSocketAuth(apiKey: string, checkSession: CheckSession): void 
     const onDisconnect = (reason: unknown) => {
       if (!isServerDisconnect(reason)) return
       void checkSession('auth_disconnect').then((kind) => {
-        // 'expired': el chequeo ya arranco el aviso. Cualquier otro resultado: la sesion no se perdio, reconectar.
-        if (kind !== 'expired' && useAuthStore.getState().token) socket.connect()
+        // 'expired': el chequeo ya arranco el aviso. 'maintenance': ya se cerro la sesion y se muestra la pagina de
+        // mantenimiento. Cualquier otro resultado: la sesion no se perdio, reconectar.
+        if (kind !== 'expired' && kind !== 'maintenance' && useAuthStore.getState().token) socket.connect()
       })
     }
     socket.on('error', onError)

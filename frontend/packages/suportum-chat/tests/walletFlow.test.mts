@@ -260,7 +260,7 @@ test('newIdempotencyKey: unica por envio y estable en el formato', () => {
   assert.match(newIdempotencyKey(seq, () => 1234), /^sup-[0-9a-z]+-[0-9a-f]{16}$/)
 })
 
-// ── Enviar dinero ────────────────────────────────────────────────
+// ── Ajustar saldo ────────────────────────────────────────────────
 
 test('buildTransfer: valida en orden y arma el cuerpo en unidades menores', () => {
   const ok = { userId: 'u1', kind: 'asset' as const, amountText: '10,50', currencyText: 'usd', concept: '  Bono  ' }

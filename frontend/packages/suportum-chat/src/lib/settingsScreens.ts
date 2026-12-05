@@ -6,13 +6,15 @@ export type SettingsScreenId =
   | 'key'
   | 'appearance'
   | 'identity'
+  | 'currency'
   | 'integrations'
   | 'account'
+  | 'danger'
   | 'personalAppearance'
   | 'chat'
   | 'profile'
 
-export const ADMIN_SCREENS: readonly SettingsScreenId[] = ['key', 'appearance', 'identity', 'integrations', 'account']
+export const ADMIN_SCREENS: readonly SettingsScreenId[] = ['key', 'appearance', 'identity', 'currency', 'integrations', 'account', 'danger']
 export const PERSONAL_SCREENS: readonly SettingsScreenId[] = ['personalAppearance', 'chat', 'profile']
 
 /** Pantallas del rol, en orden. Un rol desconocido o sin sesion no ve ninguna. */

@@ -1,0 +1,76 @@
+/* ── Marco holograma (atomo HoloFrame) ─────────────────────────────
+   Borde neon, lineas de escaneo CRT estaticas, un barrido de luz que baja, parpadeo leve y flotacion suave. Todo con transform,
+   opacity y filter (sin cambios de layout). Los keyframes llevan el prefijo suportum- y todo se apaga con reduced motion. */
+.holo-frame {
+  position: relative;
+  width: 100%;
+  max-width: 20rem;
+  padding: 1.5rem 1.25rem;
+  overflow: hidden;
+  text-align: center;
+  border-radius: var(--radius-sm);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 70%, transparent);
+  background-color: color-mix(in srgb, var(--color-accent) 9%, transparent);
+  background-image: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.035) 0,
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+  box-shadow:
+    0 0 26px -6px color-mix(in srgb, var(--color-accent) 70%, transparent),
+    inset 0 0 20px -10px var(--color-accent);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  animation:
+    suportum-holo-float 6s ease-in-out infinite,
+    suportum-holo-flicker 7s linear infinite;
+}
+
+/* Barrido de luz que baja por la tarjeta */
+.holo-frame::after {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 36%;
+  pointer-events: none;
+  background: linear-gradient(
+    180deg,
+    transparent 0,
+    color-mix(in srgb, var(--color-accent) 22%, transparent) 50%,
+    transparent 100%
+  );
+  animation: suportum-holo-scan 5s linear infinite;
+}
+
+@keyframes suportum-holo-float {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+
+/* Parpadeo: casi siempre estable, con dos tirones breves por ciclo */
+@keyframes suportum-holo-flicker {
+  0%, 100% { opacity: 1; }
+  41%      { opacity: 1; }
+  42%      { opacity: 0.82; }
+  43%      { opacity: 1; }
+  44%      { opacity: 0.9; }
+  45%      { opacity: 1; }
+  78%      { opacity: 1; }
+  79%      { opacity: 0.86; }
+  80%      { opacity: 1; }
+}
+
+@keyframes suportum-holo-scan {
+  0%   { transform: translateY(-100%); }
+  100% { transform: translateY(280%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .holo-frame,
+  .holo-frame::after {
+    animation: none;
+  }
+  .holo-frame::after { display: none; }
+}

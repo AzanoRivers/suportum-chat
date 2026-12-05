@@ -19,7 +19,7 @@ from app.core.auth import (
     verify_password,
 )
 from app.core.guards import get_scoped_project_even_if_banned
-from app.core import captcha, signup_guard
+from app.core import captcha, maintenance, signup_guard
 from app.core.client_ip import client_ip as resolve_client_ip
 from app.core.domain import enforce_project_domain, extract_request_domain
 from app.core.rate_limit import check_rate_limit, is_rate_limited, record_attempt
@@ -112,9 +112,16 @@ async def login(
         valid = False
     else:
         valid = verify_password(body.password, user["password"])
+
+    # b27: credenciales invalidas dan siempre el error normal (sin 503 ni pistas). Con credenciales validas y el proyecto en
+    # mantenimiento, un rol que no es admin recibe 503 MAINTENANCE y NO se emite ningun token. El admin entra normal.
     if not valid:
         record_attempt(account_key)
         raise HTTPException(status_code=401, detail="AUTH_INVALID_CREDENTIALS")
+    if user["role"] != maintenance.ADMIN_ROLE:
+        state = await maintenance.get_state(db, project_id)
+        if state is not None and state.enabled:
+            raise maintenance.Block(maintenance.CODE_MAINTENANCE, 503, state.message).to_http_exception()
 
     payload = {
         "sub": user["id"],
@@ -198,6 +205,11 @@ async def register(
         # 3. Validaciones y base de datos
         project_id = await _resolve_project(body.api_key, db, request, "register")
 
+        # b27: todo registro crea un client, y con mantenimiento activo no entra nadie que no sea admin
+        reg_state = await maintenance.get_state(db, project_id)
+        if reg_state is not None and reg_state.enabled:
+            raise maintenance.Block(maintenance.CODE_MAINTENANCE, 503, reg_state.message).to_http_exception()
+
         # El hash va ANTES del INSERT: exito y conflicto gastan el mismo trabajo (sin filtrar por tiempo)
         hashed = await asyncio.to_thread(hash_password, body.password)
         user_id = str(uuid4())
@@ -253,6 +265,11 @@ async def _renew_from_cookie(request: Request, db: aiosqlite.Connection) -> Logi
     if user is None:
         raise HTTPException(status_code=401, detail="AUTH_TOKEN_INVALID")
 
+    # b27: la renovacion emite un token nuevo, asi que respeta el mantenimiento y el corte de sesiones del proyecto
+    block = await maintenance.check_account(db, project_id, user["role"], payload.get("iat"))
+    if block is not None:
+        raise block.to_http_exception()
+
     new_payload = {"sub": user_id, "project_id": project_id, "role": user["role"]}
     new_access_token = create_access_token(new_payload, settings.ACCESS_TOKEN_EXPIRE_MINUTES)
 
@@ -287,15 +304,22 @@ async def session(
     if auth_header and auth_header.lower().startswith("bearer "):
         try:
             payload = decode_token(auth_header[7:].strip())
+        except HTTPException as exc:
+            if exc.detail == "AUTH_SESSION_REVOKED":
+                raise
+        else:
+            # b27: un no admin con el proyecto en mantenimiento o con el token anterior al corte no tiene sesion valida
+            block = await maintenance.check_account(
+                db, payload.get("project_id", ""), payload.get("role", ""), payload.get("iat")
+            )
+            if block is not None:
+                raise block.to_http_exception()
             return SessionResponse(
                 renewed=False,
                 role=payload.get("role", ""),
                 user_id=payload.get("sub", ""),
                 project_id=payload.get("project_id", ""),
             )
-        except HTTPException as exc:
-            if exc.detail == "AUTH_SESSION_REVOKED":
-                raise
 
     renewed = await _renew_from_cookie(request, db)
     return SessionResponse(

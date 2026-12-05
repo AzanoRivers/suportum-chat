@@ -3,6 +3,8 @@ import { apiClient } from '../lib/api'
 import { beginLoad, loadFailed, loadSucceeded } from '../lib/listLoad'
 import { createPageLoader } from '../lib/pageLoader'
 import { createFetchGate } from '../lib/requestSeq'
+import { parseDefaultCurrency } from '../lib/currency'
+import { useCurrencyStore } from './currencyStore'
 import {
   parseAccountsResponse,
   parseWalletEntriesResponse,
@@ -76,8 +78,11 @@ export const useWalletStore = create<WalletState>((set, get) => {
     fetchBalances: () =>
       balancesGate.run(async (isCurrent) => {
         try {
-          const balances = parseWalletResponse(await apiClient.get<unknown>('/api/v1/wallet'))
+          const raw = await apiClient.get<unknown>('/api/v1/wallet')
+          const balances = parseWalletResponse(raw)
           if (!isCurrent() || balances === null) return false
+          // `default_currency` viaja con el wallet: la moneda por defecto del chat se actualiza sin otra peticion.
+          useCurrencyStore.getState().setDefault(parseDefaultCurrency(raw))
           set({ balances, balancesLoaded: true })
           return true
         } catch {

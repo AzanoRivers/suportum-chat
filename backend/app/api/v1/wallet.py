@@ -1,7 +1,7 @@
 """
 Wallet (b26): saldo y movimientos de la cuenta propia, y cuentas del proyecto para el admin.
 
-GET  /wallet                 -> { balances: [{currency, balance, assets, liabilities}], counts: {entries, assets, liabilities} }
+GET  /wallet                 -> { balances: [{currency, balance, assets, liabilities}], default_currency, counts: {entries, assets, liabilities} }
 GET  /wallet/entries         -> { entries, total, limit, offset, totals } (propios; el admin puede pasar ?user_id=)
 GET  /wallet/accounts        -> admin: { accounts, total, limit, offset }
 POST /wallet/transfer        -> admin: 201 { entry, balances, duplicate } (200 si es un reintento con la misma Idempotency-Key)
@@ -20,7 +20,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 
-from app.core import security_events, wallet
+from app.core import currency as currencies, security_events, wallet
 from app.core.client_ip import client_ip
 from app.core.errors import error_response
 from app.core.guards import get_scoped_project, require_role
@@ -88,8 +88,16 @@ async def get_wallet(
 ) -> dict:
     project_id: str = scoped["project"]["id"]
     user_id: str = scoped["user_id"]
+    default_currency = await wallet.project_currency(db, project_id)
+    balances = await wallet.balances(db, project_id, user_id)
+    # b28: la moneda por defecto siempre aparece (primero, aunque sin movimientos); las demas solo si tienen movimientos
+    default_row = next((b for b in balances if b["currency"] == default_currency), None)
+    if default_row is None:
+        default_row = {"currency": default_currency, "balance": 0, "assets": 0, "liabilities": 0}
+    ordered = [default_row] + [b for b in balances if b["currency"] != default_currency]
     return {
-        "balances": await wallet.balances(db, project_id, user_id),
+        "balances": ordered,
+        "default_currency": default_currency,
         "counts": await wallet.wallet_counts(db, project_id, user_id),
     }
 
@@ -284,6 +292,9 @@ async def transfer(
     parsed = _parse_transfer(body)
     if parsed is None:
         return error_response("VALIDATION_ERROR", 400)
+    # b28: moneda bien formada pero fuera de la lista cerrada
+    if not currencies.is_supported(parsed["currency"]):
+        return currencies.not_supported_response()
 
     async def work(conn: aiosqlite.Connection) -> Any:
         return await wallet.apply_transfer(
@@ -293,6 +304,8 @@ async def transfer(
 
     result = await wallet.run_transaction(work)
     if isinstance(result, wallet.TxFail):
+        if result.code == currencies.CODE_NOT_SUPPORTED:
+            return currencies.not_supported_response()
         return error_response(result.code, result.status)
 
     duplicate: bool = result["duplicate"]

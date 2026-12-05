@@ -3,6 +3,7 @@
 // Solo importa tipos del store, asi las pruebas de node la cargan sola.
 import type { Order } from '../store/orderStore'
 import { formatNumericDateTime } from './dateFormat.ts'
+import { formatMinor, isSupportedCurrency, numberToMinor } from './money.ts'
 
 export type OrderStatus = Order['status']
 export type OrderPriority = 'low' | 'normal' | 'high' | 'urgent'
@@ -69,6 +70,11 @@ export function readAmount(details: DetailsLike): OrderAmount | null {
 /** Importe con formato local. Con un codigo de moneda invalido para Intl cae a "importe CODIGO". Nunca lanza. */
 export function formatAmount(value: OrderAmount, locale: string): string {
   const tag = locale === 'es' ? 'es-ES' : 'en-US'
+  // Moneda de la lista cerrada: simbolo y decimales propios (CLP y COP sin decimales), igual que el resto del wallet.
+  if (value.currency && isSupportedCurrency(value.currency)) {
+    const minor = numberToMinor(value.amount, value.currency)
+    if (minor !== null) return formatMinor(minor, value.currency, locale)
+  }
   try {
     if (value.currency) {
       return new Intl.NumberFormat(tag, { style: 'currency', currency: value.currency }).format(value.amount)

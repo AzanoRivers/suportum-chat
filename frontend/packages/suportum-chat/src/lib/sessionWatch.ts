@@ -1,3 +1,5 @@
+import { extractMaintenanceMessage, isMaintenanceResponse } from './maintenance.ts'
+
 // Vigilancia de la sesion. El BACKEND decide cuando vence (GET /api/v1/auth/session): aqui no se calcula ninguna
 // expiracion, solo se decide CUANDO preguntar y como interpretar la respuesta. Puro y sin efectos (sin stores).
 
@@ -48,6 +50,7 @@ export type SessionVerdict =
   | { kind: 'valid' }
   | { kind: 'renewed'; token: string }
   | { kind: 'expired'; code: string }
+  | { kind: 'maintenance'; message: string | null }
   | { kind: 'unknown' }
 
 const DEFAULT_EXPIRED_CODE = 'AUTH_TOKEN_EXPIRED'
@@ -66,6 +69,7 @@ function errorCode(body: unknown): string {
  */
 export function interpretSessionResponse(status: number, body: unknown): SessionVerdict {
   if (status === 401) return { kind: 'expired', code: errorCode(body) }
+  if (isMaintenanceResponse(status, body)) return { kind: 'maintenance', message: extractMaintenanceMessage(body) }
   if (status !== 200 || typeof body !== 'object' || body === null) return { kind: 'unknown' }
   const data = body as { valid?: unknown; renewed?: unknown; access_token?: unknown }
   if (data.valid !== true) return { kind: 'unknown' }

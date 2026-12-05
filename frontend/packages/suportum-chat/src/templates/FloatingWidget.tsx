@@ -11,6 +11,7 @@ import { useDirectSync } from '../hooks/useDirectSync'
 import { useBanState } from '../hooks/useBanState'
 import { useSocketAuth } from '../hooks/useSocketAuth'
 import { useSessionWatch } from '../hooks/useSessionWatch'
+import { useMaintenanceWatch } from '../hooks/useMaintenanceWatch'
 import { useBanStore } from '../store/banStore'
 import { useTicketViewStore } from '../store/ticketViewStore'
 import { useDraftStore } from '../store/draftStore'
@@ -94,6 +95,7 @@ function SuportumChatInner({
   useBanState(apiKey)
   const checkSession = useSessionWatch()
   useSocketAuth(apiKey, checkSession)
+  useMaintenanceWatch(apiUrl, apiKey)
   const hasNewMessages = useWidgetStore((s) => s.hasNewMessages)
 
   // Socket lifecycle: desconectar cuando se pierde el token o el apiKey,

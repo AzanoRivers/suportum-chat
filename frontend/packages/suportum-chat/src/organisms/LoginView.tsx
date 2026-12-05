@@ -13,6 +13,8 @@ import { useProjectBrandingPublic } from '../hooks/useProjectBrandingPublic'
 import { requestAuthAnimation } from '../lib/authAnimation'
 import { retryOnNetworkError } from '../lib/retry'
 import { loginErrorKey } from '../lib/authErrors'
+import { extractMaintenanceMessage, isMaintenanceResponse } from '../lib/maintenance'
+import { loginBlockedByMaintenance } from '../store/maintenanceStore'
 import { useI18n, type Locale } from '../i18n'
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -85,6 +87,11 @@ export function LoginView({ apiUrl, apiKey, onRegister, onClose }: LoginViewProp
       }
 
       if (!res.ok) {
+        // Credenciales validas de un no admin durante el mantenimiento: no inicia sesion y la ventana vuelve a abrirse.
+        if (isMaintenanceResponse(res.status, data)) {
+          loginBlockedByMaintenance(extractMaintenanceMessage(data))
+          return 'done'
+        }
         setFeedback({ type: 'error', message: t(loginErrorKey(data?.error?.code)) })
         return 'done'
       }

@@ -59,7 +59,8 @@ async def db():
     conn.row_factory = aiosqlite.Row
     await conn.executescript(
         """
-        CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT, api_key TEXT, is_active INTEGER DEFAULT 1, domain TEXT, enforce_domain INTEGER DEFAULT 1);
+        CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT, api_key TEXT, is_active INTEGER DEFAULT 1, domain TEXT, enforce_domain INTEGER DEFAULT 1,
+            maintenance_enabled INTEGER NOT NULL DEFAULT 0, maintenance_message TEXT, sessions_valid_after INTEGER NOT NULL DEFAULT 0);
         CREATE TABLE users (
             id TEXT PRIMARY KEY, project_id TEXT, username TEXT, email TEXT, role TEXT, is_active INTEGER DEFAULT 1,
             banned INTEGER NOT NULL DEFAULT 0, banned_until TEXT DEFAULT NULL,

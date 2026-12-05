@@ -186,7 +186,7 @@ export function OrderPaymentStateSection({ order, role }: SectionProps) {
         // Hasta saber lo ya pagado el panel no se monta: prefijaria el monto completo aunque haya pagos parciales.
         list === null && !payments.failed
           ? <p className="exec-note" role="status">{t('common.loading')}</p>
-          : <OrderPaymentPanel order={order} paidSoFar={paid} onPaid={onPaid} />
+          : <OrderPaymentPanel order={order} paidSoFar={paid} lockedCurrency={paid > 0 ? (list?.currency ?? currency) : null} onPaid={onPaid} />
       )}
     </section>
   )

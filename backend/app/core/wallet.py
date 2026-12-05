@@ -24,6 +24,7 @@ from uuid import uuid4
 import aiosqlite
 
 from app.config import settings
+from app.core import currency as currencies
 from app.core.utils import now_iso
 
 logger = logging.getLogger("suportum")
@@ -31,7 +32,7 @@ logger = logging.getLogger("suportum")
 MAX_AMOUNT = 10 ** 12
 MONEY_STATES = ("paid", "partial", "underpaid", "overpaid")
 PAYMENT_ENDPOINT_STATES = MONEY_STATES + ("voided", "held")
-DEFAULT_CURRENCY = "USD"
+DEFAULT_CURRENCY = currencies.DEFAULT_CURRENCY
 CURRENCY_RE = re.compile(r"^[A-Z]{3}$")
 
 KIND_ASSET = "asset"
@@ -230,7 +231,7 @@ async def wallet_counts(db: aiosqlite.Connection, project_id: str, user_id: str)
 
 
 async def project_currency(db: aiosqlite.Connection, project_id: str) -> str:
-    """Moneda por defecto del proyecto (`settings.wallet_currency`, 3 letras mayusculas) o USD."""
+    """Moneda por defecto del proyecto (`settings.wallet_currency`, de la lista cerrada) o USD."""
     async with db.execute("SELECT settings FROM projects WHERE id = ?", (project_id,)) as cursor:
         row = await cursor.fetchone()
     if row is not None and row["settings"]:
@@ -239,7 +240,8 @@ async def project_currency(db: aiosqlite.Connection, project_id: str) -> str:
         except (ValueError, TypeError):
             parsed = {}
         value = parsed.get("wallet_currency") if isinstance(parsed, dict) else None
-        if valid_currency(value):
+        # b28: un valor guardado fuera de la lista (de antes de la lista cerrada) no se usa: cae a USD
+        if currencies.is_supported(value):
             return value
     return DEFAULT_CURRENCY
 
@@ -384,6 +386,9 @@ async def apply_order_payment(
     if currency is not None and declared is not None and currency != declared:
         return TxFail("VALIDATION_ERROR", 400)
     final_currency = declared or currency or default_currency
+    # b28: nunca se mueve dinero en una moneda fuera de la lista (tambien una declarada por una orden anterior a la lista cerrada)
+    if is_money and not currencies.is_supported(final_currency):
+        return TxFail(currencies.CODE_NOT_SUPPORTED, 422)
 
     created_at = now_iso()
     payment_id = str(uuid4())
@@ -480,7 +485,10 @@ async def apply_transfer(
     concept: str,
     idempotency_key: Optional[str],
 ) -> Any:
-    """Movimiento manual del admin a una cuenta ACTIVA del proyecto. Devuelve TxFail o {duplicate, entry_id}."""
+    """
+    Movimiento manual del admin a una cuenta ACTIVA del proyecto. Devuelve TxFail o {duplicate, entry_id}. Un pasivo
+    (retiro) exige saldo suficiente en la moneda del movimiento (`INSUFFICIENT_BALANCE`, 409).
+    """
     if idempotency_key is not None:
         async with conn.execute(
             "SELECT id, user_id, kind, amount, currency, concept FROM wallet_entries"
@@ -502,6 +510,17 @@ async def apply_transfer(
         target = await cursor.fetchone()
     if target is None:
         return TxFail("NOT_FOUND", 404)
+    # b28: un retiro (pasivo) solo sale del saldo de ESA moneda: nunca se compensa con el saldo de otra
+    if kind == KIND_LIABILITY:
+        async with conn.execute(
+            "SELECT COALESCE(SUM(CASE WHEN kind = 'asset' THEN amount END), 0)"
+            " - COALESCE(SUM(CASE WHEN kind = 'liability' THEN amount END), 0) AS balance"
+            " FROM wallet_entries WHERE project_id = ? AND user_id = ? AND currency = ?",
+            (project_id, user_id, currency),
+        ) as cursor:
+            balance_row = await cursor.fetchone()
+        if balance_row is None or int(balance_row["balance"]) < amount:
+            return TxFail("INSUFFICIENT_BALANCE", 409)
     entry_id = await create_entry(
         conn, project_id, user_id, kind, amount, currency, concept, SOURCE_ADMIN, admin_id,
         idempotency_key=idempotency_key,

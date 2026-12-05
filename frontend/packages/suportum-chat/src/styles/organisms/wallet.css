@@ -297,7 +297,7 @@
 .wallet-account-card__none { color: var(--color-text-muted); font-style: italic; }
 .wallet-tag--role { margin-left: auto; }
 
-/* ── Enviar dinero ──────────────────────────────────────────── */
+/* ── Ajustar saldo ──────────────────────────────────────────── */
 .wallet-send { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .wallet-send__field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .wallet-send__chosen { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
@@ -319,7 +319,7 @@
 .pay-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-top: 4px; border-top: 1px solid var(--color-border-subtle); outline: none; }
 .pay-panel__fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
 .pay-panel__fields .pay-field { flex: 2 1 160px; }
-.pay-panel__fields .pay-field--currency { flex: 1 1 90px; }
+.pay-panel__fields .pay-field--currency { flex: 1 1 120px; }
 .pay-panel__error { margin: 0; min-height: 1em; color: var(--color-status-cancelled); font-size: 0.75rem; line-height: 1.3; }
 .pay-panel__error:empty { min-height: 0; }
 .theme-light-clean .pay-panel__error { color: #b91c3c; }

@@ -24,6 +24,7 @@ from app.core.auth import decode_token
 from app.core.client_ip import client_ip_from_environ
 from app.core.domain import enforce_project_domain, extract_environ_domain
 from app.core.project import get_project_by_api_key
+from app.core import maintenance
 from app.core.bans import active_ban, ban_target, is_banned_agent, unban_target
 from app.core.direct_chats import (
     change_status as change_direct_status,
@@ -123,6 +124,13 @@ async def on_connect(namespace: str, sid: str, environ: dict, auth: Optional[dic
 
     user_id: str = payload.get("sub", "")
     role: str = payload.get("role", "client")
+
+    # b27: mantenimiento activo (MAINTENANCE) o token anterior al corte de sesiones (AUTH_SESSION_EXPIRED). El admin entra siempre.
+    # `project` ya trae las columnas de mantenimiento (SELECT *): no hace falta otra consulta
+    block = maintenance.evaluate(maintenance.state_from_row(project), role, payload.get("iat"))
+    if block is not None:
+        await _emit_error(sid, block.code, namespace)
+        return False
 
     # Un agente bloqueado no puede hacer absolutamente nada: no se le une a la sala general. Sigue conectado y por su
     # sala personal le llega su estado de bloqueo (user:ban) para mostrarle el aviso.

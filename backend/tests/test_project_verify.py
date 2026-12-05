@@ -106,7 +106,7 @@ async def test_verify_unknown_api_key_returns_not_found(current_app, test_env):
         )
     assert resp.status_code == 200
     body = resp.json()
-    assert body == {"status": "not_found"}
+    assert body == {"status": "not_found", "maintenance": False}
 
 
 async def test_verify_null_domain_binds_and_returns_ready(current_app, project):
@@ -119,7 +119,7 @@ async def test_verify_null_domain_binds_and_returns_ready(current_app, project):
             headers={"Origin": "https://miempresa.com"},
         )
     assert resp.status_code == 200
-    assert resp.json() == {"status": "ready"}
+    assert resp.json() == {"status": "ready", "maintenance": False}
 
     # Verificar que el bind quedo guardado en DB
     db = await get_db()
@@ -140,7 +140,7 @@ async def test_verify_matching_domain_returns_ready(current_app, project):
             params={"api_key": project},
             headers={"Origin": "https://miempresa.com"},
         )
-        assert first.json() == {"status": "ready"}
+        assert first.json() == {"status": "ready", "maintenance": False}
 
         # Segundo request desde el mismo dominio (puerto/protocolo distinto,
         # se ignoran a proposito): tambien debe ser ready
@@ -150,7 +150,7 @@ async def test_verify_matching_domain_returns_ready(current_app, project):
             headers={"Origin": "http://miempresa.com:8443"},
         )
     assert second.status_code == 200
-    assert second.json() == {"status": "ready"}
+    assert second.json() == {"status": "ready", "maintenance": False}
 
 
 async def test_verify_mismatched_domain_returns_domain_mismatch(current_app, project):
@@ -162,7 +162,7 @@ async def test_verify_mismatched_domain_returns_domain_mismatch(current_app, pro
             params={"api_key": project},
             headers={"Origin": "https://miempresa.com"},
         )
-        assert first.json() == {"status": "ready"}
+        assert first.json() == {"status": "ready", "maintenance": False}
 
         second = await ac.get(
             "/api/v1/projects/verify",
@@ -170,7 +170,7 @@ async def test_verify_mismatched_domain_returns_domain_mismatch(current_app, pro
             headers={"Origin": "https://otro-sitio-robado.com"},
         )
     assert second.status_code == 200
-    assert second.json() == {"status": "domain_mismatch"}
+    assert second.json() == {"status": "domain_mismatch", "maintenance": False}
 
 
 async def test_verify_no_origin_no_referer_against_null_domain_is_fail_closed(
@@ -186,7 +186,7 @@ async def test_verify_no_origin_no_referer_against_null_domain_is_fail_closed(
             params={"api_key": project},
         )
     assert resp.status_code == 200
-    assert resp.json() == {"status": "domain_mismatch"}
+    assert resp.json() == {"status": "domain_mismatch", "maintenance": False}
 
     # El dominio no debe haber quedado bindeado
     db = await get_db()

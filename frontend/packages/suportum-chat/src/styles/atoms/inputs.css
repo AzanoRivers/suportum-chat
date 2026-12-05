@@ -12,6 +12,46 @@
 .field-input:disabled { opacity: 0.4; cursor: not-allowed; }
 .field-error { font-size: 0.875rem; color: var(--color-status-cancelled); }
 
+/* Controles nativos (fecha y lista): el tema manda el color-scheme. Sin el, el navegador pinta el calendario y el icono para fondo
+   claro y sobre el fondo oscuro del widget salen negros. Se declara en el tema (lo heredan todos los campos del shadow) y de nuevo
+   en el propio campo, con fondo y texto desde los tokens. */
+.theme-dark-dragon { color-scheme: dark; }
+.theme-light-clean { color-scheme: light; }
+
+input[type="date"].field-input {
+  color-scheme: dark;
+  min-width: 0;
+  background-color: var(--color-bg-base);
+  color: var(--color-text-primary);
+  /* iOS Safari dibuja el campo de fecha con su propia altura y sin borde de caja: se iguala al resto de campos */
+  -webkit-appearance: none;
+  appearance: none;
+  font-family: inherit;
+}
+.theme-light-clean input[type="date"].field-input { color-scheme: light; }
+input[type="date"].field-input::-webkit-datetime-edit,
+input[type="date"].field-input::-webkit-datetime-edit-fields-wrapper { color: var(--color-text-primary); }
+/* Icono del calendario: visible en los dos temas (color-scheme lo pinta claro en oscuro y oscuro en claro) y tactil */
+input[type="date"].field-input::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  opacity: 0.85;
+}
+@media (hover: hover) {
+  input[type="date"].field-input::-webkit-calendar-picker-indicator:hover { opacity: 1; }
+}
+
+/* Lista de seleccion (moneda): nativa, con los colores del tema para que el desplegable no salga blanco ni negro */
+.field-select {
+  color-scheme: dark;
+  cursor: pointer;
+  background-color: var(--color-bg-base);
+  color: var(--color-text-primary);
+  font-variant-numeric: tabular-nums;
+}
+.theme-light-clean .field-select { color-scheme: light; }
+.field-select option { background-color: var(--color-bg-base); color: var(--color-text-primary); }
+.field-select:disabled { cursor: not-allowed; }
+
 /* PasswordField */
 .pw-wrapper { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .pw-label { font-size: 0.875rem; font-weight: 500; color: var(--color-text-secondary); }

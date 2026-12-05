@@ -212,6 +212,195 @@
 .note-actions { display: flex; align-items: center; gap: 8px; }
 .note-actions__save { flex: 1; width: auto; }
 
+/* ── Color de la nota ─────────────────────────────────────────────
+   Una nota con color publica --note-color (el hex), --note-ink (texto claro u oscuro con contraste AA, calculado en
+   lib/noteColor.ts sobre el fondo ya mezclado) y --note-tint (cuanto color entra en el fondo). Sin color, nada de esto
+   existe y la tarjeta conserva el estilo de siempre. */
+/* Valores de partida (el estilo de una nota con color los pisa con las custom properties que publica JS) */
+.note-card,
+.note-editor {
+  --note-color: var(--color-status-pending);
+  --note-ink: var(--color-text-primary);
+  --note-tint: 30%;
+}
+.note-card--colored {
+  --card-accent: var(--note-color);
+  border-color: color-mix(in srgb, var(--note-color) 55%, var(--color-border-default));
+  background: color-mix(in srgb, var(--note-color) var(--note-tint), var(--color-bg-surface));
+}
+.note-card--colored .note-card__title,
+.note-card--colored .note-card__excerpt,
+.note-card--colored .note-card__date,
+.note-card--colored .note-card__handle { color: var(--note-ink); }
+@media (hover: hover) {
+  /* El fondo no cambia al pasar el cursor (el contraste del texto se calculo sobre el fondo en reposo): solo se aviva un poco */
+  .note-card--colored:hover {
+    background: color-mix(in srgb, var(--note-color) var(--note-tint), var(--color-bg-surface));
+    filter: brightness(1.06);
+  }
+  .note-card--colored .note-card__handle:hover { color: var(--note-ink); }
+}
+
+/* Editor: las tarjetas de seccion toman el color con la misma receta que la tarjeta de la lista */
+.note-editor--colored .settings-section {
+  --card-accent: var(--note-color);
+  border-top-color: var(--note-color);
+  border-color: color-mix(in srgb, var(--note-color) 55%, var(--color-border-default));
+  background: color-mix(in srgb, var(--note-color) var(--note-tint), var(--color-bg-surface));
+}
+.note-editor--colored .settings-section__title,
+.note-editor--colored .settings-section__desc,
+.note-editor--colored .settings-section__icon,
+.note-editor--colored .settings-field__label,
+.note-editor--colored .settings-field__hint,
+.note-editor--colored .note-counter { color: var(--note-ink); }
+
+/* ── Selector de color (molecules/NoteColorPicker) ────────────────
+   Todo el estado llega como custom properties: --picker-hue/-sat/-light (la rueda y la barra), --thumb-x/-y y --bar-pos
+   (los indicadores), --swatch (cada color rapido). touch-action: none solo en la rueda y la barra: el resto sigue haciendo scroll. */
+.color-picker {
+  --picker-hue: 210;
+  --picker-sat: 90%;
+  --picker-light: 55%;
+  --picker-lmin: 15%;
+  --picker-lmax: 85%;
+  --thumb-x: 50%;
+  --thumb-y: 50%;
+  --bar-pos: 50%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.color-wheel {
+  position: relative;
+  flex: none;
+  width: 156px;
+  height: 156px;
+  border-radius: 50%;
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+/* El anillo de tonos es un pseudo-elemento recortado (mascara): el indicador y la vista previa quedan fuera del recorte */
+.color-wheel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    hsl(0 var(--picker-sat) var(--picker-light)),
+    hsl(60 var(--picker-sat) var(--picker-light)),
+    hsl(120 var(--picker-sat) var(--picker-light)),
+    hsl(180 var(--picker-sat) var(--picker-light)),
+    hsl(240 var(--picker-sat) var(--picker-light)),
+    hsl(300 var(--picker-sat) var(--picker-light)),
+    hsl(360 var(--picker-sat) var(--picker-light))
+  );
+  -webkit-mask-image: radial-gradient(circle farthest-side, transparent 0, transparent 54%, #000 55%);
+  mask-image: radial-gradient(circle farthest-side, transparent 0, transparent 54%, #000 55%);
+}
+.color-wheel:focus-visible,
+.color-bar:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.color-wheel--empty::before { opacity: 0.55; }
+.color-wheel--disabled,
+.color-bar--disabled { cursor: default; opacity: 0.5; }
+
+.color-wheel__thumb {
+  position: absolute;
+  left: var(--thumb-x);
+  top: var(--thumb-y);
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: hsl(var(--picker-hue) var(--picker-sat) var(--picker-light));
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+.color-wheel--empty .color-wheel__thumb { background: transparent; }
+
+/* Vista previa en vivo: circulo del centro con el color y un "Aa" en su texto */
+.color-wheel__preview {
+  position: absolute;
+  inset: 27%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 2px solid var(--color-border-strong);
+  background: var(--note-color, transparent);
+  color: var(--note-ink, var(--color-text-muted));
+  pointer-events: none;
+}
+.color-wheel--empty .color-wheel__preview { border-style: dashed; }
+.color-wheel__sample { font-size: 1rem; font-weight: 700; line-height: 1; }
+
+/* Barra de luminosidad: del oscuro al claro del tono elegido */
+.color-bar {
+  position: relative;
+  flex: none;
+  width: 100%;
+  max-width: 260px;
+  height: 28px;
+  border-radius: 14px;
+  border: 1px solid var(--color-border-strong);
+  background: linear-gradient(
+    90deg,
+    hsl(var(--picker-hue) var(--picker-sat) var(--picker-lmin)),
+    hsl(var(--picker-hue) var(--picker-sat) 50%),
+    hsl(var(--picker-hue) var(--picker-sat) var(--picker-lmax))
+  );
+  cursor: pointer;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.color-bar__thumb {
+  position: absolute;
+  left: var(--bar-pos);
+  top: 50%;
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+  border-radius: 50%;
+  border: 3px solid #fff;
+  background: hsl(var(--picker-hue) var(--picker-sat) var(--picker-light));
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+/* Colores rapidos y Sin color */
+.color-quick { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; width: 100%; }
+.color-quick__swatch {
+  --swatch: transparent;
+  position: relative;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid var(--color-border-strong);
+  background: var(--swatch);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+/* Area tactil de 44px sin cambiar el aspecto (28px visibles) */
+.color-quick__swatch::before { content: ''; position: absolute; inset: -8px; }
+.color-quick__swatch[aria-pressed="true"] { border-color: var(--color-text-primary); box-shadow: 0 0 0 2px var(--color-accent); }
+.color-quick__swatch:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.color-quick__swatch:disabled { cursor: default; opacity: 0.5; }
+.color-quick__none { flex: none; }
+
 @media (prefers-reduced-motion: reduce) {
   .note-card,
   .notes-grid--dragging .note-card--shifting,

@@ -1,0 +1,93 @@
+/* ── Ventana de mantenimiento y franja (f28) ────────────────────────
+   Ventana modal que se superpone al login: cubre el cuerpo del widget (.widget-shell__body es position: relative) con un velo
+   y la tarjeta holograma (atoms/holo-frame.css) flotando al centro. Entra con el glitch del proyecto. Mobile first: textos y
+   boton >= 16px / 44px, alto con dvh. */
+.maintenance-dialog {
+  position: absolute;
+  inset: 0;
+  z-index: 41;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-height: 100vh;
+  max-height: 100dvh;
+  padding: 1.5rem;
+  overflow-y: auto;
+  background-color: var(--color-bg-overlay);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+/* ── Tarjeta ─────────────────────────────────────────────────────── */
+.maintenance-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+}
+.maintenance-card__icon { color: var(--color-accent); }
+.maintenance-card__title {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 1.25rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--color-accent);
+}
+.maintenance-card__body {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.45;
+  color: var(--color-text-secondary);
+}
+.maintenance-card__message {
+  width: 100%;
+  margin: 0.25rem 0 0;
+  padding: 0.625rem 0.75rem;
+  text-align: left;
+  border-radius: var(--radius-sm);
+  border-left: 2px solid var(--color-accent);
+  background-color: color-mix(in srgb, var(--color-bg-base) 55%, transparent);
+}
+.maintenance-card__message-label {
+  margin-bottom: 0.25rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+.maintenance-card__message-text {
+  margin: 0;
+  font-size: 1rem;
+  line-height: 1.4;
+  color: var(--color-text-primary);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+/* Boton Ok: atomo Button. Touch target >= 44px y texto >= 16px. */
+.maintenance-card__ok {
+  min-width: 7rem;
+  min-height: 2.75rem;
+  margin-top: 0.5rem;
+  font-size: 1rem;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+
+/* ── Franja del admin ────────────────────────────────────────────── */
+.maintenance-strip {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.75rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: var(--color-status-cancelled);
+  background-color: color-mix(in srgb, var(--color-status-cancelled) 12%, var(--color-bg-surface));
+  border-bottom: 1px solid color-mix(in srgb, var(--color-status-cancelled) 35%, transparent);
+}
+.maintenance-strip__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

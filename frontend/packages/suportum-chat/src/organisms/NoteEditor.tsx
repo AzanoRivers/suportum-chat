@@ -1,10 +1,11 @@
-import { useCallback, useMemo, useState, type FormEvent } from 'react'
-import { ArrowDown, ArrowUp, StickyNote, Trash2 } from 'lucide-react'
+import { useCallback, useMemo, useState, type CSSProperties, type FormEvent } from 'react'
+import { ArrowDown, ArrowUp, Palette, StickyNote, Trash2 } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { Input } from '../atoms/Input'
 import { Spinner } from '../atoms/Spinner'
 import { ConfirmDialog } from '../molecules/ConfirmDialog'
+import { NoteColorPicker } from '../molecules/NoteColorPicker'
 import { SettingsField } from '../molecules/SettingsField'
 import { SettingsFrame } from '../molecules/SettingsFrame'
 import { SettingsSection } from '../molecules/SettingsSection'
@@ -12,6 +13,8 @@ import { activeElementOf } from '../lib/domScope'
 import type { ConfirmOutcome } from '../lib/confirmDialog'
 import { createNote, deleteNote, moveNote, updateNote } from '../lib/notesApi'
 import { NOTE_BODY_MAX, NOTE_TITLE_MAX, counterWarn, positionLabel, validateNote } from '../lib/notes'
+import { noteColorVars } from '../lib/noteColor'
+import { useTheme } from '../providers/ThemeProvider'
 import { useNoteStore } from '../store/noteStore'
 import { fillTemplate } from '../lib/template'
 
@@ -26,6 +29,7 @@ interface NoteEditorProps {
 // botones Subir y Bajar (alternativa por teclado al arrastre, con aviso aria-live de la nueva posicion). Texto plano.
 export function NoteEditor({ noteId, onDone }: NoteEditorProps) {
   const { t } = useI18n()
+  const { theme } = useTheme()
   const notes = useNoteStore((s) => s.notes)
   const ordering = useNoteStore((s) => s.ordering)
   const index = noteId === null ? -1 : notes.findIndex((n) => n.id === noteId)
@@ -33,6 +37,7 @@ export function NoteEditor({ noteId, onDone }: NoteEditorProps) {
 
   const [title, setTitle] = useState(note?.title ?? '')
   const [body, setBody] = useState(note?.body ?? '')
+  const [color, setColor] = useState<string | null>(note?.color ?? null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState<{ opener: HTMLElement | null } | null>(null)
@@ -54,7 +59,9 @@ export function NoteEditor({ noteId, onDone }: NoteEditorProps) {
     }
     setError(null)
     setSaving(true)
-    const result = note ? await updateNote(note.id, checked.title, checked.body) : await createNote(checked.title, checked.body)
+    const result = note
+      ? await updateNote(note.id, checked.title, checked.body, color)
+      : await createNote(checked.title, checked.body, color)
     setSaving(false)
     if (!result.ok) {
       setError(errorText(result.code))
@@ -76,10 +83,17 @@ export function NoteEditor({ noteId, onDone }: NoteEditorProps) {
 
   const feedback = useMemo<Feedback | null>(() => (error ? { type: 'error', message: error } : null), [error])
   const position = note ? positionLabel(index, notes.length) : null
+  // Vista previa en vivo: el editor toma el color elegido (fondo suave, borde y texto con contraste AA) antes de guardar.
+  const colorVars = noteColorVars(color, theme)
 
   return (
     <SettingsFrame title={t(note ? 'notes.edit' : 'notes.new')}>
-      <form className="settings__form" onSubmit={(e) => { void submit(e) }} noValidate>
+      <form
+        className={['settings__form', 'note-editor', colorVars ? 'note-editor--colored' : ''].filter(Boolean).join(' ')}
+        style={colorVars ? (colorVars as CSSProperties) : undefined}
+        onSubmit={(e) => { void submit(e) }}
+        noValidate
+      >
         <SettingsSection title={t('notes.sectionTitle')} description={t('notes.sectionDescription')} icon={StickyNote}>
           <SettingsField label={t('notes.titleLabel')} htmlFor="note-title">
             <Input
@@ -108,6 +122,10 @@ export function NoteEditor({ noteId, onDone }: NoteEditorProps) {
               {body.length}/{NOTE_BODY_MAX}
             </span>
           </SettingsField>
+        </SettingsSection>
+
+        <SettingsSection title={t('notes.color.title')} description={t('notes.color.description')} icon={Palette}>
+          <NoteColorPicker value={color} onChange={(next) => { setColor(next); setError(null) }} disabled={saving} />
         </SettingsSection>
 
         {note && position && (

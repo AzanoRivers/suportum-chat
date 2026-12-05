@@ -4,6 +4,7 @@ import { WalletAccounts } from './WalletAccounts'
 import { useI18n } from '../i18n'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { ChoiceGroup } from '../molecules/ChoiceGroup'
+import { CurrencySelect } from '../molecules/CurrencySelect'
 import { ConfirmDialog } from '../molecules/ConfirmDialog'
 import { SettingsFrame } from '../molecules/SettingsFrame'
 import { SettingsSection } from '../molecules/SettingsSection'
@@ -11,15 +12,11 @@ import { sendTransfer } from '../hooks/useWallet'
 import { activeElementOf } from '../lib/domScope'
 import type { ConfirmOutcome } from '../lib/confirmDialog'
 import { formatMinor, normalizeCurrency } from '../lib/money'
+import { initialCurrency } from '../lib/currency'
+import { useProjectCurrency } from '../hooks/useProjectCurrency'
 import { newIdempotencyKey } from '../lib/orderPaymentFlow'
-import {
-  TRANSFER_CONCEPT_MAX,
-  buildTransfer,
-  defaultTransferCurrency,
-  type TransferRequest,
-} from '../lib/walletTransfer'
-import type { WalletAccount, WalletKind } from '../lib/walletQuery'
-import { useWalletStore } from '../store/walletStore'
+import { TRANSFER_CONCEPT_MAX, buildTransfer, type TransferRequest } from '../lib/walletTransfer'
+import { balanceIn, type WalletAccount, type WalletKind } from '../lib/walletQuery'
 import { fillTemplate } from '../lib/template'
 
 interface WalletSendProps {
@@ -34,18 +31,20 @@ interface Pending {
   opener: HTMLElement | null
 }
 
-// "Enviar dinero" (solo admin): cuenta destino, tipo (Activo suma, Pasivo resta), monto, moneda y concepto obligatorio. Antes
+// "Ajustar saldo" (solo admin): cuenta destino, tipo (Añadir suma, Quitar resta), monto, moneda y concepto obligatorio. Antes
 // de enviar se muestra un resumen en un dialogo de confirmacion. Cada envio lleva su Idempotency-Key (un reintento dentro del
 // mismo dialogo la reutiliza). El monto se convierte a unidades menores sin floats (lib/money.ts).
 export function WalletSend({ onDone }: WalletSendProps) {
   const { t, locale } = useI18n()
   const rootRef = useRef<HTMLDivElement>(null)
-  const ownBalances = useWalletStore((s) => s.balances)
+  const { defaultCurrency, supported } = useProjectCurrency()
   const [account, setAccount] = useState<WalletAccount | null>(null)
   const [picking, setPicking] = useState(false)
   const [kind, setKind] = useState<WalletKind>('asset')
   const [amountText, setAmountText] = useState('')
-  const [currencyText, setCurrencyText] = useState(() => defaultTransferCurrency(ownBalances.map((b) => b.currency)))
+  // null = la moneda por defecto del chat (aunque llegue despues de montar); al elegir una, esa manda.
+  const [chosenCurrency, setChosenCurrency] = useState<string | null>(null)
+  const currencyText = chosenCurrency ?? initialCurrency(defaultCurrency, supported)
   const [concept, setConcept] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
@@ -60,11 +59,21 @@ export function WalletSend({ onDone }: WalletSendProps) {
 
   const review = () => {
     setFeedback(null)
-    const built = buildTransfer({ userId: account?.id ?? null, kind, amountText, currencyText, concept })
+    const built = buildTransfer({
+      userId: account?.id ?? null,
+      kind,
+      amountText,
+      currencyText,
+      concept,
+      supported,
+      balances: account?.balances,
+    })
     if (!built.ok) {
       const key = built.error === 'accountRequired' || built.error === 'conceptRequired' || built.error === 'conceptTooLong'
         ? `wallet.send.errors.${built.error}`
-        : `money.errors.${built.error}`
+        : built.error === 'insufficientBalance'
+          ? 'wallet.send.errors.insufficientBalance'
+          : `money.errors.${built.error}`
       setError(t(key))
       return
     }
@@ -160,14 +169,19 @@ export function WalletSend({ onDone }: WalletSendProps) {
             </label>
             <label className="pay-field pay-field--currency">
               <span className="pay-field__label">{t('wallet.send.currency')}</span>
-              <input
-                type="text"
-                autoComplete="off"
-                maxLength={3}
-                className="field-input pay-field__input pay-field__input--code"
+              <CurrencySelect
                 value={currencyText}
-                onChange={(e) => { setCurrencyText(e.target.value.toUpperCase()); setError(null) }}
+                supported={supported}
+                onChange={(code) => { setChosenCurrency(code); setError(null) }}
               />
+              {account !== null && currency !== null && (
+                <span className="pay-field__hint">
+                  {fillTemplate(t('wallet.send.balanceIn'), {
+                    currency,
+                    amount: formatMinor(balanceIn(account.balances, currency), currency, locale),
+                  })}
+                </span>
+              )}
             </label>
           </div>
 

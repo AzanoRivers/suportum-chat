@@ -1,6 +1,8 @@
 // Logica pura de las notas personales: lectura defensiva de la API, validacion de titulo y cuerpo, extracto de la tarjeta y
 // contadores. Texto plano siempre: nada se interpreta como HTML. Ninguna funcion lanza. Sin textos (i18n fuera).
 
+import { normalizeHex } from './noteColor.ts'
+
 export const NOTE_TITLE_MAX = 100
 export const NOTE_BODY_MAX = 5000
 export const MAX_NOTES = 200
@@ -14,6 +16,8 @@ export interface Note {
   title: string
   body: string
   position: number
+  /** Color de la nota (`#rrggbb` en minusculas) o null si no tiene (las notas viejas). */
+  color: string | null
   createdAt: string
   updatedAt: string
 }
@@ -34,6 +38,8 @@ export function parseNote(raw: unknown): Note | null {
     title,
     body: typeof r.body === 'string' ? r.body : '',
     position: typeof r.position === 'number' && Number.isFinite(r.position) ? r.position : 0,
+    // Cualquier cosa que no sea un `#rrggbb` valido se ignora (la nota queda sin color): nunca llega CSS crudo a un estilo.
+    color: normalizeHex(r.color),
     createdAt: typeof r.created_at === 'string' ? r.created_at : '',
     updatedAt: typeof r.updated_at === 'string' ? r.updated_at : '',
   }

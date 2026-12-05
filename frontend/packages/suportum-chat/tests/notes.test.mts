@@ -24,7 +24,7 @@ const raw = (id: string, title: string, position: number) => ({
 
 test('parseNote convierte snake_case y rechaza entradas sin id o titulo', () => {
   assert.deepEqual(parseNote(raw('n1', 'Hola', 2)), {
-    id: 'n1', title: 'Hola', body: 'cuerpo', position: 2, createdAt: '2026-12-04T10:00:00Z', updatedAt: '2026-12-04T10:00:00Z',
+    id: 'n1', title: 'Hola', body: 'cuerpo', position: 2, color: null, createdAt: '2026-12-04T10:00:00Z', updatedAt: '2026-12-04T10:00:00Z',
   })
   for (const bad of [null, undefined, 'x', 5, [], {}, { id: 'n1' }, { title: 'x' }, { id: '', title: 'x' }, { id: 'n', title: '' }]) {
     assert.equal(parseNote(bad), null)
@@ -123,4 +123,13 @@ test('la app Notas tiene sus textos en es y en con las mismas claves', () => {
   // la etiqueta del icono es corta (regla del home: pocos px utiles)
   assert.ok((en as unknown as { notes: { title: string } }).notes.title.length <= 8)
   assert.ok((es as unknown as { notes: { title: string } }).notes.title.length <= 8)
+})
+
+test('parseNote lee el color #rrggbb, lo pasa a minusculas y descarta todo lo demas', () => {
+  assert.equal(parseNote({ ...raw('n1', 'T', 0), color: '#FFAA00' })?.color, '#ffaa00')
+  assert.equal(parseNote({ ...raw('n1', 'T', 0), color: '#ffaa00' })?.color, '#ffaa00')
+  assert.equal(parseNote(raw('n1', 'T', 0))?.color, null)
+  for (const bad of [null, 'red', '#fff', '#ffaa00ff', 'javascript:alert(1)', 'rgb(1,2,3)', 5, {}, 'url(x)']) {
+    assert.equal(parseNote({ ...raw('n1', 'T', 0), color: bad })?.color, null, String(bad))
+  }
 })

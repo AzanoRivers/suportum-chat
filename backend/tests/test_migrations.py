@@ -128,3 +128,27 @@ async def test_skip_if_header_skips_script_only_when_query_returns_a_row(conn):
     assert await database._already_applied(conn, "-- skip-if: SELECT 1\nDROP TABLE x;") is True
     assert await database._already_applied(conn, "-- skip-if: SELECT 1 WHERE 0\nDROP TABLE x;") is False
     assert await database._already_applied(conn, "CREATE TABLE a(b);") is False
+
+
+async def test_maintenance_and_note_color_columns_are_added_to_an_existing_database(conn):
+    # b27 y b29: una base que ya tenia hasta la 017 recibe las columnas nuevas y conserva sus datos
+    await _apply_until(conn, "017_wallet.sql")
+    assert "sessions_valid_after" not in await _columns(conn, "projects")
+    assert "color" not in await _columns(conn, "notes")
+    await conn.execute("INSERT INTO projects (id, name, slug, api_key) VALUES ('p1', 'P', 'p', 'k')")
+    await conn.execute("INSERT INTO users (id, project_id, email, username, password, role) VALUES ('u1', 'p1', 'a@x.com', 'a', 'x', 'client')")
+    await conn.execute(
+        "INSERT INTO notes (id, project_id, user_id, title, body, position, created_at, updated_at)"
+        " VALUES ('n1', 'p1', 'u1', 'T', '', 0, 'x', 'x')"
+    )
+    await conn.commit()
+
+    await database.run_migrations()
+    await database.run_migrations()  # idempotente
+
+    assert {"maintenance_enabled", "maintenance_message", "sessions_valid_after"} <= set(await _columns(conn, "projects"))
+    assert "color" in await _columns(conn, "notes")
+    async with conn.execute("SELECT maintenance_enabled, maintenance_message, sessions_valid_after FROM projects") as cur:
+        assert [tuple(r) for r in await cur.fetchall()] == [(0, None, 0)]
+    async with conn.execute("SELECT id, color FROM notes") as cur:
+        assert [tuple(r) for r in await cur.fetchall()] == [("n1", None)]

@@ -1,6 +1,8 @@
 import { io, Socket } from 'socket.io-client'
 import { useAuthStore } from '../store/authStore'
 import { loseSession } from '../store/sessionNoticeStore'
+import { enterMaintenance } from '../store/maintenanceStore'
+import { isMaintenanceSocketError } from './maintenance'
 import { getBaseUrl } from './config'
 import { shouldRecreateSocket } from './socketKey'
 
@@ -28,6 +30,12 @@ export function getSocket(token: string, apiKey: string): Socket {
     })
 
     globalSocket.on('connect_error', (err) => {
+      // Handshake rechazado por mantenimiento: sin reintentos, se muestra la pagina y se cierra la sesion local.
+      if (isMaintenanceSocketError(err)) {
+        enterMaintenance()
+        globalSocket?.disconnect()
+        return
+      }
       try {
         const data = JSON.parse(err.message)
         if (['AUTH_TOKEN_INVALID', 'AUTH_TOKEN_EXPIRED', 'AUTH_SESSION_REVOKED', 'FORBIDDEN'].includes(data.code)) {

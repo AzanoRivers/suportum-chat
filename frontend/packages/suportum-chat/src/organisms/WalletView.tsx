@@ -19,13 +19,15 @@ import { appliedWalletFilterCount, currenciesOf, type WalletEntry } from '../lib
 import { useAuthStore } from '../store/authStore'
 import { useWalletStore } from '../store/walletStore'
 import { useWalletViewStore } from '../store/walletViewStore'
+import { useCurrencyStore } from '../store/currencyStore'
+import { orderedBalances } from '../lib/currency'
 
 interface WalletViewProps {
   apiUrl: string
   apiKey: string
   /** Solo admin: abre el selector de cuenta. */
   onOpenAccounts?: () => void
-  /** Solo admin: abre "Enviar dinero". */
+  /** Solo admin: abre "Ajustar saldo". */
   onOpenSend?: () => void
   /** Abre el detalle de la orden de un movimiento (en la app de Ordenes). */
   onOpenOrder: (orderId: string) => void
@@ -98,7 +100,12 @@ function WalletContent({ apiUrl, apiKey, onOpenAccounts, onOpenSend, onOpenOrder
   const viewingOther = isAdmin && accountId !== null && accountId !== userId
   // Nombre y saldos de la cuenta mirada vienen de su copia propia, no de la lista compartida (que cambian las busquedas).
   const viewed = viewingOther && viewedAccount !== null && viewedAccount.id === accountId ? viewedAccount : null
-  const balances = viewingOther ? (viewed?.balances ?? []) : ownBalances
+  const rawBalances = viewingOther ? (viewed?.balances ?? []) : ownBalances
+  // Una tarjeta por moneda: la por defecto del chat siempre primero, las demas en el orden del servidor. Nunca se suman entre si.
+  const balancesLoaded = useWalletStore((s) => s.balancesLoaded)
+  const defaultCurrency = useCurrencyStore((s) => s.defaultCurrency)
+  const knownDefault = (viewingOther ? viewed !== null : balancesLoaded) ? defaultCurrency : null
+  const balances = useMemo(() => orderedBalances(rawBalances, knownDefault), [rawBalances, knownDefault])
   const currencies = useMemo(() => currenciesOf(balances, currency), [balances, currency])
   const fresh = useFreshIds(entries, shownQuery)
 

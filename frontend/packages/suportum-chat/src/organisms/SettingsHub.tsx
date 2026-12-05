@@ -1,5 +1,5 @@
 import { useCallback, useState, type CSSProperties, type ReactNode } from 'react'
-import { Bell, Building2, KeyRound, Palette, Plug, UserRound } from 'lucide-react'
+import { Bell, Building2, Coins, KeyRound, Palette, Plug, TriangleAlert, UserRound } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { SlideStack } from './SlideStack'
@@ -7,6 +7,8 @@ import { ProfilePanel } from './ProfilePanel'
 import { PersonalAppearanceScreen, ChatNotificationsScreen } from './PersonalScreens'
 import {
   ProjectAppearanceScreen,
+  ProjectCurrencyScreen,
+  ProjectDangerScreen,
   ProjectIdentityScreen,
   ProjectIntegrationsScreen,
   ProjectKeyScreen,
@@ -31,8 +33,10 @@ const SCREENS: Record<SettingsScreenId, ScreenDef> = {
   key: { icon: KeyRound, color: '#4FC3FF', render: (apiUrl) => <ProjectKeyScreen apiUrl={apiUrl} /> },
   appearance: { icon: Palette, color: '#C084FC', render: (apiUrl) => <ProjectAppearanceScreen apiUrl={apiUrl} /> },
   identity: { icon: Building2, color: '#FFC857', render: (apiUrl) => <ProjectIdentityScreen apiUrl={apiUrl} /> },
+  currency: { icon: Coins, color: '#34D399', render: (apiUrl) => <ProjectCurrencyScreen apiUrl={apiUrl} /> },
   integrations: { icon: Plug, color: '#00F5B0', render: (apiUrl) => <ProjectIntegrationsScreen apiUrl={apiUrl} /> },
   account: { icon: UserRound, color: '#38BDF8', render: (apiUrl) => <ProfilePanel apiUrl={apiUrl} /> },
+  danger: { icon: TriangleAlert, color: '#FF5A7A', render: (apiUrl) => <ProjectDangerScreen apiUrl={apiUrl} /> },
   personalAppearance: { icon: Palette, color: '#C084FC', render: () => <PersonalAppearanceScreen /> },
   chat: { icon: Bell, color: '#FF69B4', render: () => <ChatNotificationsScreen /> },
   profile: { icon: UserRound, color: '#38BDF8', render: (apiUrl) => <ProfilePanel apiUrl={apiUrl} /> },

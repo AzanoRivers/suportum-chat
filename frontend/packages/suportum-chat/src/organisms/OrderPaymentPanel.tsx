@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useI18n } from '../i18n'
 import { ChoiceGroup } from '../molecules/ChoiceGroup'
+import { CurrencySelect } from '../molecules/CurrencySelect'
 import { ConfirmDialog } from '../molecules/ConfirmDialog'
 import { recordOrderPayment } from '../hooks/useOrderPayments'
 import { activeElementOf } from '../lib/domScope'
 import type { ConfirmOutcome } from '../lib/confirmDialog'
 import { formatMinor, minorToDecimalString, normalizeCurrency } from '../lib/money'
+import { initialCurrency } from '../lib/currency'
+import { useProjectCurrency } from '../hooks/useProjectCurrency'
 import { fillTemplate } from '../lib/template'
 import { readAmount } from '../lib/orderDetails'
 import {
@@ -27,6 +30,11 @@ interface OrderPaymentPanelProps {
   order: Order
   /** Lo que ya se pago (unidades menores), para prefijar el monto con lo que falta. */
   paidSoFar: number
+  /**
+   * Moneda de los pagos vigentes, si los hay: el selector queda fijo en ella (una orden pagada en una moneda no recibe pagos en
+   * otra mientras tenga pagos vigentes; el servidor tambien lo impone). Null: la moneda se puede elegir.
+   */
+  lockedCurrency?: string | null
   /** Un pago quedo registrado: el aviso y el foco los maneja quien monta el panel (el panel desaparece si la orden se cierra). */
   onPaid: () => void
 }
@@ -42,7 +50,7 @@ interface Pending {
 // Panel de pago de la orden (solo admin): elegir la accion, el monto con su moneda, una nota, y ver quien recibe y quien paga
 // antes de confirmar. Anulado y Retenido solo piden confirmacion. Nada se envia sin pasar por el dialogo de confirmacion, y cada
 // envio lleva su Idempotency-Key (un reintento dentro del mismo dialogo la reutiliza).
-export function OrderPaymentPanel({ order, paidSoFar, onPaid }: OrderPaymentPanelProps) {
+export function OrderPaymentPanel({ order, paidSoFar, lockedCurrency = null, onPaid }: OrderPaymentPanelProps) {
   const { t, locale } = useI18n()
   const rootRef = useRef<HTMLDivElement>(null)
   const mounted = useRef(true)
@@ -59,7 +67,10 @@ export function OrderPaymentPanel({ order, paidSoFar, onPaid }: OrderPaymentPane
 
   const [choice, setChoice] = useState<PayChoice>('paid')
   const [amountText, setAmountText] = useState('')
-  const [currencyText, setCurrencyText] = useState(orderCurrency ?? '')
+  const { defaultCurrency, supported } = useProjectCurrency()
+  // Moneda del pago: la fija de los pagos vigentes, si no la elegida, si no la de la orden, si no la por defecto del chat.
+  const [chosenCurrency, setChosenCurrency] = useState<string | null>(null)
+  const currencyText = lockedCurrency ?? chosenCurrency ?? orderCurrency ?? initialCurrency(defaultCurrency, supported)
   const [note, setNote] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
@@ -206,16 +217,15 @@ export function OrderPaymentPanel({ order, paidSoFar, onPaid }: OrderPaymentPane
           </label>
           <label className="pay-field pay-field--currency">
             <span className="pay-field__label">{t('orders.payFlow.currencyLabel')}</span>
-            <input
-              type="text"
-              autoComplete="off"
-              maxLength={3}
-              className="field-input pay-field__input pay-field__input--code"
+            <CurrencySelect
               value={currencyText}
-              placeholder={orderCurrency ?? ''}
-              onChange={(e) => { setCurrencyText(e.target.value.toUpperCase()); setError(null) }}
+              supported={supported}
+              disabled={lockedCurrency !== null}
+              onChange={(code) => { setChosenCurrency(code); setError(null) }}
             />
-            <span className="pay-field__hint">{t('orders.payFlow.currencyHint')}</span>
+            <span className="pay-field__hint">
+              {t(lockedCurrency !== null ? 'orders.payFlow.currencyLocked' : 'orders.payFlow.currencyHint')}
+            </span>
           </label>
         </div>
       )}

@@ -6,8 +6,8 @@ interface SettingsSectionProps {
   /** Descripcion corta bajo el titulo. */
   description?: string
   icon?: LucideIcon
-  /** critical: lo importante (clave, dominio) con borde superior de acento. default: seccion comun. */
-  tone?: 'default' | 'critical'
+  /** critical: lo importante (clave, dominio) con borde superior de acento. danger: acciones de riesgo, en rojo. default: seccion comun. */
+  tone?: 'default' | 'critical' | 'danger'
   children: ReactNode
 }
 
@@ -17,7 +17,7 @@ export function SettingsSection({ title, description, icon: Icon, tone = 'defaul
   const titleId = useId()
   return (
     <section
-      className={['settings-section', tone === 'critical' ? 'settings-section--critical' : ''].filter(Boolean).join(' ')}
+      className={['settings-section', tone === 'critical' ? 'settings-section--critical' : '', tone === 'danger' ? 'settings-section--danger' : ''].filter(Boolean).join(' ')}
       aria-labelledby={titleId}
     >
       <header className="settings-section__head">

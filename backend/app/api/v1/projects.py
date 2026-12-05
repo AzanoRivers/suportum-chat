@@ -1,6 +1,11 @@
 """
 Endpoints de gestion del proyecto para Suportum.
 
+GET    /projects/verify             -> estado de la api_key (publico)
+GET    /projects/maintenance-status -> { maintenance, message } (publico, b27)
+PUT    /projects/maintenance        -> activa o apaga el mantenimiento (admin, b27)
+GET    /projects/currency           -> { default, supported } (cualquier rol, b28)
+PUT    /projects/currency           -> cambia la moneda por defecto (admin, b28)
 GET    /projects/me            -> datos del proyecto (admin)
 PATCH  /projects/me            -> actualiza name y/o settings (admin)
 POST   /projects/me/rotate-key -> rota el api_key (admin)
@@ -17,15 +22,22 @@ from typing import Any, Dict, Optional
 
 import aiosqlite
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
-from pydantic import BaseModel, StrictBool
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 
 from app.config import settings
 from app.core.client_ip import client_ip as resolve_client_ip
+from app.core import currency as currencies, maintenance, wallet
 from app.core.domain import domain_allowed, domain_enforced, extract_request_domain
 from app.core.errors import error_response
-from app.core.guards import require_admin
+from app.core.guards import get_scoped_project, require_admin
 from app.core.rate_limit import check_rate_limit
-from app.core.security_events import KIND_PROJECT_DOMAIN_POLICY_CHANGED, KIND_PROJECT_KEY_ROTATED, record_event
+from app.core.security_events import (
+    KIND_CURRENCY_CHANGED,
+    KIND_MAINTENANCE_CHANGED,
+    KIND_PROJECT_DOMAIN_POLICY_CHANGED,
+    KIND_PROJECT_KEY_ROTATED,
+    record_event,
+)
 from app.core.upload import (
     ALLOWED_MIMES,
     compress_to_webp,
@@ -34,6 +46,7 @@ from app.core.upload import (
 )
 from app.core.utils import now_iso
 from app.database import get_db
+from app.sockets.server import sio
 from app.models.setup import ProjectVerifyResponse
 
 logger = logging.getLogger("suportum")
@@ -139,7 +152,7 @@ async def verify_project(
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
 
     async with db.execute(
-        "SELECT id, domain, enforce_domain FROM projects WHERE api_key = ? AND is_active = 1",
+        "SELECT id, domain, enforce_domain, maintenance_enabled FROM projects WHERE api_key = ? AND is_active = 1",
         (api_key,),
     ) as cursor:
         project = await cursor.fetchone()
@@ -147,12 +160,14 @@ async def verify_project(
     if project is None:
         return ProjectVerifyResponse(status="not_found")
 
+    in_maintenance = bool(project["maintenance_enabled"])
+
     request_domain = extract_request_domain(request)
     project_data = dict(project)
 
     # enforce_domain = 0: solo vale la api_key. No se compara ni se enlaza dominio (no se escribe `domain`).
     if not domain_enforced(project_data):
-        return ProjectVerifyResponse(status="ready")
+        return ProjectVerifyResponse(status="ready", maintenance=in_maintenance)
 
     if project["domain"] is None:
         # Primera vez que se ve esta key con un dominio resuelto: bindear.
@@ -165,12 +180,180 @@ async def verify_project(
             (request_domain, now_iso(), project["id"]),
         )
         await db.commit()
-        return ProjectVerifyResponse(status="ready")
+        return ProjectVerifyResponse(status="ready", maintenance=in_maintenance)
 
     if domain_allowed(project_data, request_domain):
-        return ProjectVerifyResponse(status="ready")
+        return ProjectVerifyResponse(status="ready", maintenance=in_maintenance)
 
     return ProjectVerifyResponse(status="domain_mismatch")
+
+
+# ---------------------------------------------------------------------------
+# b27: modo mantenimiento
+# ---------------------------------------------------------------------------
+
+MAINTENANCE_STATUS_MAX_PER_MINUTE = 60
+_MAINTENANCE_CONTROL_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+class MaintenanceBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: StrictBool
+    message: Optional[StrictStr] = None
+
+
+def _maintenance_view(state: maintenance.State) -> dict:
+    return {"maintenance": state.enabled, "message": state.message if state.enabled else None}
+
+
+@router.get("/maintenance-status")
+async def maintenance_status(
+    api_key: str,
+    request: Request,
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """
+    Publico (sin JWT). Pide `api_key` y valida el dominio igual que /projects/verify, pero sin enlazar nunca el dominio. Una key
+    invalida, un proyecto inactivo y un dominio que no corresponde dan la MISMA respuesta que un proyecto sin mantenimiento
+    (`{maintenance: false, message: null}`): nada mas se revela y el texto del admin nunca sale a un origen ajeno.
+    """
+    client_ip = resolve_client_ip(request)
+    if not check_rate_limit(f"maintenance_status:{client_ip}", MAINTENANCE_STATUS_MAX_PER_MINUTE, 60):
+        raise HTTPException(status_code=429, detail="RATE_LIMITED")
+
+    async with db.execute(
+        "SELECT id, domain, enforce_domain, maintenance_enabled, maintenance_message, sessions_valid_after"
+        " FROM projects WHERE api_key = ? AND is_active = 1",
+        (api_key,),
+    ) as cursor:
+        row = await cursor.fetchone()
+
+    generic = {"maintenance": False, "message": None}
+    if row is None:
+        return generic
+    if not domain_allowed(dict(row), extract_request_domain(request)):
+        return generic
+    return _maintenance_view(maintenance.state_from_row(row))
+
+
+@router.put("/maintenance")
+async def set_maintenance(
+    body: MaintenanceBody,
+    request: Request,
+    scoped: dict = require_admin,
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """
+    Activa o apaga el mantenimiento (solo admin). Activar guarda el texto opcional (max 200), fija `sessions_valid_after = ahora`
+    (los tokens de client y agent de antes quedan vencidos) y desconecta ya los sockets de no admin del proyecto. Desactivar borra
+    el texto, no toca `sessions_valid_after` y avisa a los admin conectados con `maintenance:ended`.
+    """
+    project_id: str = scoped["project"]["id"]
+
+    message: Optional[str] = None
+    if body.enabled and body.message is not None:
+        message = body.message.strip()
+        if len(message) > maintenance.MESSAGE_MAX or _MAINTENANCE_CONTROL_RE.search(message):
+            return error_response("VALIDATION_ERROR", 422)
+        message = message or None
+
+    async with db.execute("SELECT api_key FROM projects WHERE id = ? AND is_active = 1", (project_id,)) as cursor:
+        project_row = await cursor.fetchone()
+    if project_row is None:
+        return error_response("NOT_FOUND", 404)
+    namespace = "/" + project_row["api_key"]
+
+    state = await maintenance.apply_change(db, project_id, body.enabled, message)
+
+    # Sin el texto del mensaje: es contenido libre del admin
+    await record_event(
+        db,
+        KIND_MAINTENANCE_CHANGED,
+        "info",
+        {"user_id": scoped["user_id"], "enabled": state.enabled},
+        project_id=project_id,
+        ip=resolve_client_ip(request),
+    )
+    logger.info("maintenance_changed project=%s user=%s enabled=%s", project_id, scoped["user_id"], state.enabled)
+
+    if state.enabled:
+        await maintenance.disconnect_non_admin(sio, namespace)
+    else:
+        await maintenance.notify_ended(sio, namespace)
+    return _maintenance_view(state)
+
+
+# ---------------------------------------------------------------------------
+# b28: moneda del chat
+# ---------------------------------------------------------------------------
+
+class CurrencyBody(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    default: Any = None
+
+
+def _currency_view(default: str) -> dict:
+    return {
+        "default": default,
+        "supported": currencies.supported_currencies(),
+        "decimals": dict(currencies.CURRENCY_DECIMALS),
+    }
+
+
+@router.get("/currency")
+async def get_currency(
+    scoped: dict = Depends(get_scoped_project),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict:
+    """Moneda por defecto del chat y lista cerrada de monedas aceptadas (cualquier rol). `decimals` por moneda es informativo."""
+    return _currency_view(await wallet.project_currency(db, scoped["project"]["id"]))
+
+
+@router.put("/currency")
+async def set_currency(
+    body: CurrencyBody,
+    request: Request,
+    scoped: dict = require_admin,
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """
+    Cambia la moneda por defecto (solo admin), guardada en `settings.wallet_currency`. No convierte ni toca ordenes ni saldos
+    existentes. Una moneda fuera de la lista responde 422 CURRENCY_NOT_SUPPORTED con `supported`.
+    """
+    project_id: str = scoped["project"]["id"]
+    if not isinstance(body.default, str):
+        return error_response("VALIDATION_ERROR", 400)
+    if not currencies.is_supported(body.default):
+        return currencies.not_supported_response()
+
+    async with db.execute("SELECT settings FROM projects WHERE id = ? AND is_active = 1", (project_id,)) as cursor:
+        row = await cursor.fetchone()
+    if row is None:
+        return error_response("NOT_FOUND", 404)
+    try:
+        current = json.loads(row["settings"] or "{}")
+    except (ValueError, TypeError):
+        current = {}
+    if not isinstance(current, dict):
+        current = {}
+    previous = await wallet.project_currency(db, project_id)
+    current["wallet_currency"] = body.default
+    await db.execute(
+        "UPDATE projects SET settings = ?, updated_at = ? WHERE id = ?",
+        (json.dumps(current), now_iso(), project_id),
+    )
+    await db.commit()
+
+    await record_event(
+        db,
+        KIND_CURRENCY_CHANGED,
+        "info",
+        {"user_id": scoped["user_id"], "from": previous, "to": body.default},
+        project_id=project_id,
+        ip=resolve_client_ip(request),
+    )
+    logger.info("currency_changed project=%s user=%s to=%s", project_id, scoped["user_id"], body.default)
+    return _currency_view(body.default)
 
 
 # ---------------------------------------------------------------------------
@@ -222,6 +405,9 @@ async def update_project_me(
             update_fields["name"] = stripped
 
     if body.settings is not None:
+        # b28: la moneda por defecto solo se cambia con un valor de la lista cerrada (tambien por esta via)
+        if "wallet_currency" in body.settings and not currencies.is_supported(body.settings["wallet_currency"]):
+            return currencies.not_supported_response()
         try:
             existing = json.loads(project.get("settings") or "{}")
         except (ValueError, TypeError):

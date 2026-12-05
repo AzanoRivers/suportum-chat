@@ -570,6 +570,8 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <tr><td><code>AUTH_TOKEN_EXPIRED</code></td><td>401</td><td>Access token past expiry (also on an open socket: renew it with <code>auth:refresh</code>)</td></tr>
           <tr><td><code>AUTH_REFRESH_EXPIRED</code></td><td>401</td><td>Refresh cookie absent or expired</td></tr>
           <tr><td><code>AUTH_SESSION_REVOKED</code></td><td>401</td><td>Token issued before <code>SESSIONS_VALID_AFTER</code>: all sessions were revoked, log in again</td></tr>
+          <tr><td><code>AUTH_SESSION_EXPIRED</code></td><td>401</td><td>Non admin token issued before the project maintenance cut: log in again</td></tr>
+          <tr><td><code>MAINTENANCE</code></td><td>503</td><td>The project is in maintenance mode and the caller is a client or agent. The body also carries the optional admin <code>message</code></td></tr>
           <tr><td><code>AUTH_INVALID_CREDENTIALS</code></td><td>401</td><td>Wrong email, password, or api_key</td></tr>
           <tr><td><code>FORBIDDEN</code></td><td>403</td><td>User lacks required role</td></tr>
           <tr><td><code>FORBIDDEN_ROOM</code></td><td>403</td><td>User not allowed in that room (a direct chat is only for its two participants; it does not reveal whether it exists)</td></tr>
@@ -1179,6 +1181,8 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <tr><td><code>AUTH_TOKEN_EXPIRED</code></td><td>401</td><td>Access token vencido (tambi&eacute;n en un socket abierto: renovarlo con <code>auth:refresh</code>)</td></tr>
           <tr><td><code>AUTH_REFRESH_EXPIRED</code></td><td>401</td><td>Cookie de refresh ausente o vencida</td></tr>
           <tr><td><code>AUTH_SESSION_REVOKED</code></td><td>401</td><td>Token emitido antes de <code>SESSIONS_VALID_AFTER</code>: todas las sesiones fueron revocadas, volver a iniciar sesi&oacute;n</td></tr>
+          <tr><td><code>AUTH_SESSION_EXPIRED</code></td><td>401</td><td>Token de no admin emitido antes del corte de mantenimiento del proyecto: volver a iniciar sesi&oacute;n</td></tr>
+          <tr><td><code>MAINTENANCE</code></td><td>503</td><td>El proyecto est&aacute; en modo mantenimiento y quien llama es client o agent. El cuerpo tambi&eacute;n lleva el <code>message</code> opcional del admin</td></tr>
           <tr><td><code>AUTH_INVALID_CREDENTIALS</code></td><td>401</td><td>Email, password o api_key incorrectos</td></tr>
           <tr><td><code>FORBIDDEN</code></td><td>403</td><td>Usuario sin el rol requerido</td></tr>
           <tr><td><code>FORBIDDEN_ROOM</code></td><td>403</td><td>Usuario no tiene acceso a esa sala (un chat directo es solo de sus dos participantes; no revela si existe)</td></tr>

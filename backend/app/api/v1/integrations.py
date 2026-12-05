@@ -39,7 +39,7 @@ from app.api.v1.orders import (
     _row_to_order,
     order_reference,
 )
-from app.core import security_events
+from app.core import currency as currencies, security_events
 from app.core.orders_scope import (
     MAX_LOOKUP_ROWS,
     count_orders_with_payment_id,
@@ -423,6 +423,10 @@ async def create_intake_order(
 
     if body.details is not None and not _details_shape_ok(body.details):
         return error_response("VALIDATION_ERROR", 400)
+
+    # b28: moneda bien formada pero fuera de la lista cerrada
+    if not currencies.is_supported(body.payment.currency):
+        return currencies.not_supported_response()
 
     if body.payment.status != "paid":
         return error_response(PAYMENT_NOT_CONFIRMED, 422)

@@ -1,5 +1,6 @@
 import { useAuthStore } from './authStore'
 import { useChatStore } from './chatStore'
+import { useCurrencyStore } from './currencyStore'
 import { useInboxStore } from './inboxStore'
 import { useInboxViewStore } from './inboxViewStore'
 import { useNoteStore } from './noteStore'
@@ -30,6 +31,8 @@ function resetStaffStores(): void {
   useNoteStore.getState().reset()
   // El wallet (saldos y movimientos) es del usuario: se descarta con la sesion y al cambiar de dueno.
   useWalletStore.getState().reset()
+  // La moneda del chat es del proyecto de la sesion que cierra.
+  useCurrencyStore.getState().reset()
 }
 
 /** Logout: descarta todas las listas (tickets, pedidos, usuarios, chats de Soporte, Buzon), las vistas de Usuarios, Ordenes y Buzon y olvida al dueno. */

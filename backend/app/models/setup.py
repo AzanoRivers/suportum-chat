@@ -50,6 +50,8 @@ class SetupCreateResponse(BaseModel):
 
 class ProjectVerifyResponse(BaseModel):
     status: Literal["not_found", "ready", "domain_mismatch"]
+    # b27: solo es True con status "ready" y el proyecto en mantenimiento (el texto del admin va en /projects/maintenance-status)
+    maintenance: bool = False
 
 
 class HealthResponse(BaseModel):

@@ -1,11 +1,12 @@
 # Sesion Activa
 
-> Sesion 2026-12-05: cierre de b24 a b26 / f25 a f27 y T5 (dominio en todo).
-
-## Estado
-- Commit unico de b24 a b26, f25 a f27 y T5 (sin push) tras la revision completa y sus correcciones.
-- Pendiente de producto: sistema de puntuacion de clientes y gestores (dinero recibido, tiempo gastado, satisfaccion).
+> Sesion 2026-12-05 (parte 2): ajustes b27 a b29 / f28 a f30.
 
 ## Plan
-- Siguiente: definir y especificar la puntuacion cuando el usuario lo indique.
-- Prohibido tocar `backend/.env`, `backend/data/suportum.db` (salvo seed pedido), `backend/uploads` y los servidores del usuario.
+- b27/f28 Danger zone y modo mantenimiento (migracion 018).
+- b28/f29 Moneda del chat, multi moneda, calendarios del Wallet en negro.
+- b29/f30 Color de notas con circulo cromatico (migracion 019).
+- Decisiones del usuario: sesiones de no admin se vencen de verdad; mensaje opcional; lista cerrada de monedas sin
+  convertir; moneda invalida 422; color en tarjeta y editor, notas viejas sin color.
+- Implementers: uno backend (b27, b28, b29 en orden) y uno frontend (f28, f29, f30) en paralelo. Sin reviewers por
+  iniciativa propia. Sin arrancar servidores ni navegador.

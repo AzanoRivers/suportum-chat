@@ -563,15 +563,16 @@ _GUIDE_AI = {
                 "Personal notes. Each account (admin, agent or client) only sees and edits its own, not even the admin sees others. "
                 "Plain text (render as text, never HTML). Title 1 to 100 chars, body up to 5000, max 200 notes per account. "
                 "Writes limited to 120 per minute per user (429 RATE_LIMITED, Retry-After 60). Unknown body fields are rejected "
-                "(400 VALIDATION_ERROR). A note of another account or project is 404 NOT_FOUND."
+                "(400 VALIDATION_ERROR). A note of another account or project is 404 NOT_FOUND. The optional color is exactly #RRGGBB (stored lowercase), null or absent "
+                "means no color, anything else is 422 NOTE_COLOR_INVALID (never CSS, names or rgb())."
             ),
-            "Note": {"id": "string", "title": "string", "body": "string", "position": "integer, 0 based", "created_at": "ISO 8601", "updated_at": "ISO 8601"},
+            "Note": {"id": "string", "title": "string", "body": "string", "color": "#rrggbb | null", "position": "integer, 0 based", "created_at": "ISO 8601", "updated_at": "ISO 8601"},
             "endpoints": [
                 {"method": "GET", "path": "/api/v1/notes", "auth": "Bearer", "response": {"notes": "Note[] ordered by position"}},
-                {"method": "POST", "path": "/api/v1/notes", "auth": "Bearer", "body": {"title": "string (required)", "body": "string (optional)"},
-                 "response": "201 { note }, added at the END", "errors": ["VALIDATION_ERROR (400)", "NOTES_LIMIT (409)", "RATE_LIMITED (429)"]},
-                {"method": "PATCH", "path": "/api/v1/notes/{id}", "auth": "Bearer", "body": {"title": "string (optional)", "body": "string (optional)"},
-                 "description": "At least one field.", "response": {"note": "Note"}},
+                {"method": "POST", "path": "/api/v1/notes", "auth": "Bearer", "body": {"title": "string (required)", "body": "string (optional)", "color": "#RRGGBB (optional)"},
+                 "response": "201 { note }, added at the END", "errors": ["VALIDATION_ERROR (400)", "NOTE_COLOR_INVALID (422)", "NOTES_LIMIT (409)", "RATE_LIMITED (429)"]},
+                {"method": "PATCH", "path": "/api/v1/notes/{id}", "auth": "Bearer", "body": {"title": "string (optional)", "body": "string (optional)", "color": "#RRGGBB or null to remove (optional)"},
+                 "description": "At least one field.", "response": {"note": "Note"}, "errors": ["NOTE_COLOR_INVALID (422)"]},
                 {"method": "DELETE", "path": "/api/v1/notes/{id}", "auth": "Bearer", "response": "204 without body"},
                 {"method": "PUT", "path": "/api/v1/notes/order", "auth": "Bearer", "body": {"ids": "string[] (EXACTLY the ids of all your notes, none missing, extra or repeated)"},
                  "response": {"notes": "Note[] in the new order, positions 0 to n-1"}, "errors": ["VALIDATION_ERROR (400, nothing changes)"]},
@@ -595,7 +596,7 @@ _GUIDE_AI = {
             "Balance": {"currency": "string", "balance": "integer, can be negative", "assets": "integer", "liabilities": "integer"},
             "endpoints": [
                 {"method": "GET", "path": "/api/v1/wallet", "auth": "Bearer",
-                 "response": {"balances": "Balance[] (empty without movements)", "counts": "{ entries, assets, liabilities }"}},
+                 "response": {"balances": "Balance[] (the project default currency first, always present, zeros without movements; other currencies only with movements)", "default_currency": "string", "counts": "{ entries, assets, liabilities }"}},
                 {"method": "GET", "path": "/api/v1/wallet/entries", "auth": "Bearer",
                  "query_params": {
                      "kind": "asset | liability", "currency": "3 capital letters", "order_id": "string",
@@ -758,6 +759,8 @@ _GUIDE_AI = {
         "AUTH_TOKEN_EXPIRED":         {"http": 401, "trigger": "Access token past expiry (also on an open socket: renew with auth:refresh)"},
         "AUTH_REFRESH_EXPIRED":       {"http": 401, "trigger": "Refresh cookie absent or expired"},
         "AUTH_SESSION_REVOKED":       {"http": 401, "trigger": "Token issued before SESSIONS_VALID_AFTER (all sessions revoked)"},
+        "AUTH_SESSION_EXPIRED":       {"http": 401, "trigger": "Non admin token issued before the project maintenance cut (sessions_valid_after), or without iat once a cut exists", "solution": "Log in again"},
+        "MAINTENANCE":                {"http": 503, "trigger": "The project is in maintenance mode and the caller is a client or agent (login, register, refresh, session, REST, socket handshake). The body carries the optional admin message", "solution": "Show the maintenance page and poll GET /api/v1/projects/maintenance-status"},
         "AUTH_INVALID_CREDENTIALS":   {"http": 401, "trigger": "Wrong email, password, or api_key"},
         "FORBIDDEN":                  {"http": 403, "trigger": "User lacks required role"},
         "FORBIDDEN_ROOM":             {"http": 403, "trigger": "User not allowed in that room (a direct chat is only for its two participants)"},
@@ -792,6 +795,9 @@ _GUIDE_AI = {
         "IDEMPOTENCY_CONFLICT":       {"http": 409, "trigger": "Order intake: same Idempotency-Key with a different body", "solution": "Use a new Idempotency-Key for a new request"},
         "LIMIT_REACHED":              {"http": 409, "trigger": "Maximum of 5 active server keys per project", "solution": "Revoke an unused key"},
         "NOTES_LIMIT":                {"http": 409, "trigger": "The account already has 200 notes", "solution": "Delete a note"},
+        "NOTE_COLOR_INVALID":         {"http": 422, "trigger": "Note color is not exactly #RRGGBB", "solution": "Send a 6 digit hex color or null"},
+        "CURRENCY_NOT_SUPPORTED":     {"http": 422, "trigger": "A well formed currency code outside the closed list (USD, EUR, GBP, MXN, COP, CAD, AUD, BRL, ARS, CLP, PEN). The body carries supported", "solution": "Use one of the supported codes from GET /api/v1/projects/currency"},
+        "INSUFFICIENT_BALANCE":       {"http": 409, "trigger": "Wallet transfer of kind liability: the target balance in that currency is lower than the amount", "solution": "Use a smaller amount or the currency the account holds"},
         "NO_AGENT":                   {"http": 409, "trigger": "Order payment: the order has no agent yet", "solution": "Assign an agent first"},
         "ALREADY_SETTLED":            {"http": 409, "trigger": "Order payment: there is a live paid payment (after the last voided), or held on a settled order"},
         "ORDER_CANCELLED":            {"http": 409, "trigger": "Order payment: a cancelled order cannot be paid"},

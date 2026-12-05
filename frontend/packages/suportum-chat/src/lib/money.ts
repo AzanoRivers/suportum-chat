@@ -11,15 +11,66 @@ export function normalizeCurrency(value: unknown): string | null {
   return /^[A-Z]{3}$/.test(code) ? code : null
 }
 
+export interface CurrencyInfo {
+  /** Codigo ISO 4217 en mayusculas. */
+  code: string
+  /** Simbolo que se antepone al importe. Las monedas que comparten "$" llevan un prefijo para distinguirlas. */
+  symbol: string
+  /** Decimales de la unidad menor (0 = sin centavos). */
+  decimals: number
+}
+
+/**
+ * Lista cerrada de monedas del chat (f29). UNICA fuente de verdad en el frontend, alineada con la constante del backend
+ * (`GET /projects/currency` devuelve `supported` con estos mismos codigos): simbolo y decimales por moneda. CLP y COP no tienen
+ * decimales. Al agregar o quitar una moneda hay que cambiar tambien el backend (ver backend/features/28-feature-multi-currency.md).
+ */
+export const SUPPORTED_CURRENCIES: readonly CurrencyInfo[] = [
+  { code: 'USD', symbol: '$', decimals: 2 },
+  { code: 'EUR', symbol: '€', decimals: 2 },
+  { code: 'GBP', symbol: '£', decimals: 2 },
+  { code: 'MXN', symbol: 'MX$', decimals: 2 },
+  { code: 'COP', symbol: 'COL$', decimals: 0 },
+  { code: 'CAD', symbol: 'CA$', decimals: 2 },
+  { code: 'AUD', symbol: 'A$', decimals: 2 },
+  { code: 'BRL', symbol: 'R$', decimals: 2 },
+  { code: 'ARS', symbol: 'AR$', decimals: 2 },
+  { code: 'CLP', symbol: 'CL$', decimals: 0 },
+  { code: 'PEN', symbol: 'S/', decimals: 2 },
+]
+
+/** Moneda por defecto del proyecto mientras el admin no elija otra. */
+export const DEFAULT_CURRENCY = 'USD'
+
+const BY_CODE: ReadonlyMap<string, CurrencyInfo> = new Map(SUPPORTED_CURRENCIES.map((c) => [c.code, c]))
+
+/** Datos de una moneda de la lista cerrada, o null si el codigo no esta (o no es un codigo valido). */
+export function currencyInfo(currency: unknown): CurrencyInfo | null {
+  const code = normalizeCurrency(currency)
+  return code === null ? null : (BY_CODE.get(code) ?? null)
+}
+
+export function isSupportedCurrency(currency: unknown): boolean {
+  return currencyInfo(currency) !== null
+}
+
+/** Etiqueta para selectores: "$ USD", "MX$ MXN". Un codigo fuera de la lista se muestra solo. */
+export function currencyLabel(currency: string): string {
+  const info = currencyInfo(currency)
+  return info ? `${info.symbol} ${info.code}` : currency
+}
+
 const decimalsCache = new Map<string, number>()
 
 /**
- * Decimales de la moneda (0 para JPY o CLP, 2 para USD, 3 para KWD...). Se lee de Intl, que conoce el estandar ISO 4217;
- * si Intl no reconoce el codigo cae a 2.
+ * Decimales de la moneda. Para la lista cerrada manda la tabla propia (CLP y COP sin decimales, igual que el backend); para el
+ * resto se lee de Intl (0 para JPY, 3 para KWD...) y si Intl no reconoce el codigo cae a 2.
  */
 export function currencyDecimals(currency: string | null): number {
   const code = normalizeCurrency(currency)
   if (code === null) return 2
+  const known = BY_CODE.get(code)
+  if (known) return known.decimals
   const cached = decimalsCache.get(code)
   if (cached !== undefined) return cached
   let digits = 2
@@ -101,12 +152,20 @@ export function minorToDecimalString(minor: number, currency: string | null): st
   return negative ? `-${text}` : text
 }
 
-/** Unidades menores con formato local y simbolo ("$1,234.50"). Un codigo que Intl no conoce cae a "1234.50 CODIGO". */
+/**
+ * Unidades menores con formato local y simbolo ("$1,234.50", "CL$1.500"). Las monedas de la lista cerrada usan su simbolo y sus
+ * decimales; las demas pasan por Intl, y un codigo que Intl no conoce cae a "1234.50 CODIGO".
+ */
 export function formatMinor(minor: number, currency: string | null, locale: string): string {
   const tag = locale === 'es' ? 'es-ES' : 'en-US'
   const code = normalizeCurrency(currency)
   const decimals = currencyDecimals(code)
   const value = Number(minorToDecimalString(minor, code))
+  const info = currencyInfo(code)
+  if (info !== null) {
+    const digits = new Intl.NumberFormat(tag, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(Math.abs(value))
+    return `${value < 0 ? '-' : ''}${info.symbol}${digits}`
+  }
   try {
     if (code !== null) return new Intl.NumberFormat(tag, { style: 'currency', currency: code }).format(value)
     return new Intl.NumberFormat(tag, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(value)

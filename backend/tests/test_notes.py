@@ -41,7 +41,7 @@ async def test_crud_and_exact_shape(world):
     created = await _create(world, title="  Primera  ", body="hola")
     assert created.status_code == 201, created.text
     note = created.json()["note"]
-    assert set(note) == {"id", "title", "body", "position", "created_at", "updated_at"}
+    assert set(note) == {"id", "title", "body", "color", "position", "created_at", "updated_at"}
     assert note["title"] == "Primera" and note["body"] == "hola" and note["position"] == 0
 
     patched = await world.ac.patch(URL + "/" + note["id"], json={"body": "nuevo"}, headers=H(world, "client_ana"))

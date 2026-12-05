@@ -676,3 +676,11 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 - Decisiones del usuario: estado de pago solo admin; repagar tras anular; puntuacion de clientes y gestores queda pendiente.
 - Verificacion: backend 3663 tests, frontend 926 tests, typecheck, build y audit-css limpios, sin em dash. Sin reviewer light por limite de cuota del usuario.
 - Pendiente: puntuacion (3.7), ajustar `log_format` de Nginx y restringir el origen a Cloudflare en el VPS, `pnpm smoke:consumer`.
+
+### Sesion 2026-12-05 (octava parte): mantenimiento, multi moneda, color de notas
+
+- b27/f28 modo mantenimiento (migracion 018): Danger zone solo admin con mensaje opcional y confirmacion por nombre del proyecto; client y agent se vencen de verdad (`sessions_valid_after`), admin entra siempre; en el cliente es una ventana holograma cyberpunk con boton Ok superpuesta al login, que reaparece al intentar entrar como no admin o al ser expulsado.
+- b28/f29 moneda: lista cerrada de 11 monedas sin conversion, moneda por defecto editable por el admin, saldo y totales por moneda en Wallet, orden con su propia moneda, 422 `CURRENCY_NOT_SUPPORTED`; calendarios del filtro de Wallet corregidos con `color-scheme` y tokens.
+- b29/f30 color de notas (migracion 019): hex `#rrggbb` validado, circulo cromatico con luminosidad y colores rapidos, contraste AA automatico.
+- "Enviar dinero" del admin pasa a "Ajustar saldo" (Añadir saldo y Quitar saldo).
+- Verificacion: backend 3776 tests, frontend 978 tests, typecheck, build y audit-css limpios, sin em dash. Sin reviewers por indicacion del usuario.

@@ -132,7 +132,7 @@ async def test_paid_on_completed_settles_and_moves_money(world, emit):
 
     assert await _balance(world, "agent_a") == [{"currency": "USD", "balance": 5000, "assets": 5000, "liabilities": 0}]
     assert await _balance(world, "client_ana") == [{"currency": "USD", "balance": -5000, "assets": 0, "liabilities": 5000}]
-    assert await _balance(world, "admin_a") == []
+    assert await _balance(world, "admin_a") == [{"currency": "USD", "balance": 0, "assets": 0, "liabilities": 0}]  # solo la moneda por defecto, en ceros
     own = (await world.ac.get(WALLET, headers=H(world, "agent_a"))).json()
     assert own["counts"] == {"entries": 1, "assets": 1, "liabilities": 0}
     row = (await world.sql("SELECT status, payment_state FROM orders"))[0]
@@ -389,7 +389,7 @@ async def test_payment_is_isolated_between_projects(world, emit):
     # mismo id de orden en otro proyecto: el movimiento queda en el suyo
     await _order(world, OID2, project="proj-b", agent="agent_b", client="client_b")
     assert (await _pay(world, {"state": "paid", "amount": 5}, user="admin_b", order_id=OID2)).status_code == 201
-    assert await _balance(world, "agent_a") == []
+    assert await _balance(world, "agent_a") == [{"currency": "USD", "balance": 0, "assets": 0, "liabilities": 0}]
     assert (await _balance(world, "agent_b"))[0]["balance"] == 5
     rows = await world.sql("SELECT DISTINCT project_id FROM wallet_entries")
     assert [r["project_id"] for r in rows] == ["proj-b"]
@@ -698,9 +698,12 @@ async def test_admin_transfer_adds_an_asset_and_a_liability(world, emit):
     assert entry["concept"] == "Bono de mayo" and entry["created_by"] == "admin_a" and entry["order_id"] is None
     assert entry["user_id"] == "agent_a" and entry["currency"] == "USD"
     assert data["balances"] == [{"currency": "USD", "balance": 2500, "assets": 2500, "liabilities": 0}]
-    out = await _transfer(world, {**TRANSFER, "kind": "liability", "amount": 4000, "concept": "Retiro"})
-    assert out.json()["balances"] == [{"currency": "USD", "balance": -1500, "assets": 2500, "liabilities": 4000}]
-    assert (await _balance(world, "agent_a"))[0]["balance"] == -1500
+    out = await _transfer(world, {**TRANSFER, "kind": "liability", "amount": 1000, "concept": "Retiro"})
+    assert out.json()["balances"] == [{"currency": "USD", "balance": 1500, "assets": 2500, "liabilities": 1000}]
+    assert (await _balance(world, "agent_a"))[0]["balance"] == 1500
+    # b28: un retiro nunca supera el saldo de su moneda
+    over = await _transfer(world, {**TRANSFER, "kind": "liability", "amount": 1501, "concept": "Retiro"})
+    assert over.status_code == 409 and over.json() == {"error": {"code": "INSUFFICIENT_BALANCE"}}
     assert len(await world.sql("SELECT * FROM order_payments")) == 0
 
 

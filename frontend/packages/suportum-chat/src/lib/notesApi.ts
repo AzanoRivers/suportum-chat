@@ -46,9 +46,10 @@ function readNote(res: unknown): Note | null {
   return parseNote(record.note ?? record)
 }
 
-export async function createNote(title: string, body: string): Promise<NoteResult> {
+export async function createNote(title: string, body: string, color: string | null = null): Promise<NoteResult> {
   try {
-    const note = readNote(await apiClient.post<unknown>(BASE, { title, body }))
+    // Sin color se omite el campo (ausente y null significan lo mismo para el servidor).
+    const note = readNote(await apiClient.post<unknown>(BASE, { title, body, ...(color !== null ? { color } : {}) }))
     if (!note) return { ok: false, code: 'INTERNAL_ERROR' }
     useNoteStore.getState().upsertNote(note)
     confirmedIds = [...confirmedIds.filter((id) => id !== note.id), note.id]
@@ -58,15 +59,26 @@ export async function createNote(title: string, body: string): Promise<NoteResul
   }
 }
 
-export async function updateNote(id: string, title: string, body: string): Promise<NoteResult> {
+/**
+ * Guarda los cambios de una nota. Optimista: la tarjeta cambia al instante (titulo, texto y color) y, si el servidor rechaza el
+ * cambio, vuelve a como estaba y el llamador muestra el error. `color: null` quita el color (se envia explicito en el PATCH).
+ */
+export async function updateNote(id: string, title: string, body: string, color: string | null = null): Promise<NoteResult> {
+  const store = useNoteStore.getState()
+  const previous = store.notes.find((n) => n.id === id)
+  if (previous) store.upsertNote({ ...previous, title, body, color })
   try {
-    const res = await apiClient.patch<unknown>(`${BASE}/${encodeURIComponent(id)}`, { title, body })
-    const current = useNoteStore.getState().notes.find((n) => n.id === id)
-    const note = readNote(res) ?? (current ? { ...current, title, body } : null)
-    if (!note) return { ok: false, code: 'INTERNAL_ERROR' }
+    const res = await apiClient.patch<unknown>(`${BASE}/${encodeURIComponent(id)}`, { title, body, color })
+    const note = readNote(res) ?? (previous ? { ...previous, title, body, color } : null)
+    if (!note) {
+      if (previous) useNoteStore.getState().upsertNote(previous)
+      return { ok: false, code: 'INTERNAL_ERROR' }
+    }
     useNoteStore.getState().upsertNote(note)
     return { ok: true, note }
   } catch (err) {
+    // Vuelta atras solo si la nota sigue existiendo en la misma sesion (no se borro ni se cerro sesion mientras tanto).
+    if (previous && useNoteStore.getState().notes.some((n) => n.id === id)) useNoteStore.getState().upsertNote(previous)
     return { ok: false, code: codeOf(err) }
   }
 }

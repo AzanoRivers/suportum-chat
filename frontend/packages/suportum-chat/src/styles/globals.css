@@ -12,6 +12,7 @@
 @import './atoms/notify-dot.css';
 @import './atoms/status-accent.css';
 @import './atoms/copy-button.css';
+@import './atoms/holo-frame.css';
 @import './molecules/forms.css';
 @import './molecules/badges.css';
 @import './molecules/step-indicator.css';
@@ -54,6 +55,8 @@
 @import './organisms/chat-panel.css';
 @import './organisms/setup.css';
 @import './organisms/session-notice.css';
+@import './organisms/maintenance.css';
+@import './organisms/danger-zone.css';
 @import './templates/widget-shell.css';
 @import './templates/os-shell.css';
 @import './templates/floating-widget.css';

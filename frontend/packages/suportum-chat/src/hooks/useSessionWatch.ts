@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { useWidgetStore } from '../store/widgetStore'
 import { loseSession, useSessionNoticeStore } from '../store/sessionNoticeStore'
+import { enterMaintenance } from '../store/maintenanceStore'
 import { getBaseUrl } from '../lib/config'
 import { createFetchGate } from '../lib/requestSeq'
 import { shouldClearSession } from '../lib/sessionExpiry'
@@ -69,6 +70,7 @@ export function useSessionWatch(): CheckSession {
       kind = verdict.kind
       if (verdict.kind === 'renewed') useAuthStore.getState().renewToken(verdict.token)
       else if (verdict.kind === 'expired') loseSession()
+      else if (verdict.kind === 'maintenance') enterMaintenance(verdict.message)
       return true
     })
     return kind

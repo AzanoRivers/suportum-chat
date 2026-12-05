@@ -2,6 +2,8 @@
 // Regla critica: el cliente no distingue ni revela el motivo de un bloqueo. Todo 429 es "blocked", y de la
 // cabecera Retry-After solo se usa un valor interno acotado. Aqui no se escribe NADA a consola.
 import { parseChallenge, type CaptchaChallenge } from './captchaMachine.ts'
+import { extractMaintenanceMessage, isMaintenanceResponse } from './maintenance.ts'
+import { loginBlockedByMaintenance } from '../store/maintenanceStore.ts'
 
 export const RETRY_AFTER_MIN_S = 30
 export const RETRY_AFTER_MAX_S = 300
@@ -147,6 +149,8 @@ export async function submitRegister(apiUrl: string, payload: Record<string, unk
       const session = parseSession(body)
       return session ? { kind: 'success', session } : { kind: 'service' }
     }
+    // Registro durante el mantenimiento: la ventana de mantenimiento se abre sobre el formulario.
+    if (isMaintenanceResponse(res.status, body)) loginBlockedByMaintenance(extractMaintenanceMessage(body))
     return classifyRegisterFailure(res.status, body, res.headers.get('Retry-After'))
   } catch {
     return { kind: 'network' }

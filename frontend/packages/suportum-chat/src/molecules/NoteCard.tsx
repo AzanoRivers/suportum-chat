@@ -1,6 +1,8 @@
 import { useEffect, useRef, type CSSProperties, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type Ref } from 'react'
 import { GripVertical } from 'lucide-react'
 import { useI18n } from '../i18n'
+import { useTheme } from '../providers/ThemeProvider'
+import { noteColorVars } from '../lib/noteColor'
 import { excerpt, type Note } from '../lib/notes'
 import { formatChatDate } from '../lib/dateFormat'
 import type { Offset } from '../lib/noteOrder'
@@ -24,12 +26,14 @@ interface NoteCardProps {
   consumeDragClick: () => boolean
 }
 
-// Microtarjeta de una nota: titulo, extracto del cuerpo (texto plano, nunca HTML), fecha de creacion y asa de arrastre. Mismo
+// Microtarjeta de una nota: titulo, extracto del cuerpo (texto plano, nunca HTML), fecha de creacion y asa de arrastre. Con color,
+// el fondo suave y el borde llevan ese color (--note-color) y el texto es claro u oscuro con contraste AA. Mismo
 // lenguaje que las tarjetas de Ordenes. Tocar el cuerpo abre el editor; el asa arrastra (o, con el teclado, flechas mueven).
 export function NoteCard({
   note, lifted, dragging, offset, focusHandle, cardRef, onOpen, onPointerDown, onKeyMove, consumeDragClick,
 }: NoteCardProps) {
   const { t, locale } = useI18n()
+  const { theme } = useTheme()
   const handleRef = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
@@ -47,10 +51,13 @@ export function NoteCard({
     }
   }
 
-  // Posicion del arrastre solo como custom properties (el CSS aplica el transform).
-  const vars = offset ? ({ '--note-dx': `${offset.dx}px`, '--note-dy': `${offset.dy}px` } as CSSProperties) : undefined
+  // Posicion del arrastre y color de la nota solo como custom properties (el CSS aplica el transform, el fondo y el borde).
+  const colorVars = noteColorVars(note.color, theme)
+  const dragVars = offset ? { '--note-dx': `${offset.dx}px`, '--note-dy': `${offset.dy}px` } : null
+  const vars = colorVars || dragVars ? ({ ...colorVars, ...dragVars } as CSSProperties) : undefined
   const cls = [
     'note-card',
+    colorVars ? 'note-card--colored' : '',
     lifted ? 'note-card--lifted' : '',
     dragging && !lifted ? 'note-card--shifting' : '',
   ].filter(Boolean).join(' ')

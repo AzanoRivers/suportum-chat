@@ -23,7 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core import rate_limit, security_events, wallet
+from app.core import currency as currencies, rate_limit, security_events, wallet
 from app.core.bans import active_ban
 from app.core.client_ip import client_ip
 from app.core.guards import get_scoped_project, require_role
@@ -127,6 +127,13 @@ class PatchOrderRequest(BaseModel):
     estimated_at: Optional[Any] = None
     extra_details: Optional[Any] = None
     payment_state: Optional[Any] = None
+
+
+def _details_currency_supported(details: Optional[Dict[str, Any]]) -> bool:
+    """b28: `details.currency`, si viene (y no es null), debe ser un codigo de la lista cerrada. Sin moneda siempre vale."""
+    if not isinstance(details, dict) or details.get("currency") is None:
+        return True
+    return currencies.is_supported(details.get("currency"))
 
 
 def _preserve_locked_details(original_raw: Optional[str], incoming: Dict[str, Any]) -> Dict[str, Any]:
@@ -270,6 +277,8 @@ async def create_order(
 
     details_str: Optional[str] = None
     if body.details is not None:
+        if not _details_currency_supported(body.details):
+            return currencies.not_supported_response()
         details_str = json.dumps(body.details)
         if len(details_str.encode("utf-8")) > DETAILS_MAX_BYTES:
             return error_response("UPLOAD_TOO_LARGE", 413)
@@ -800,6 +809,8 @@ async def patch_order(
         if role == "client":
             return error_response("FORBIDDEN", 403)
         new_details = _preserve_locked_details(current_row["details"], new_details)
+    elif new_details is not None and not _details_currency_supported(new_details):
+        return currencies.not_supported_response()
 
     # Validar transicion de estado si se solicita
     if new_status is not None:
@@ -1031,6 +1042,9 @@ async def pay_order(
     parsed = _parse_payment_body(body)
     if parsed is None:
         return error_response("VALIDATION_ERROR", 400)
+    # b28: moneda bien formada pero fuera de la lista cerrada
+    if parsed["currency"] is not None and not currencies.is_supported(parsed["currency"]):
+        return currencies.not_supported_response()
 
     default_currency = await wallet.project_currency(db, project_id)
 
@@ -1042,6 +1056,8 @@ async def pay_order(
 
     result = await wallet.run_transaction(work)
     if isinstance(result, wallet.TxFail):
+        if result.code == currencies.CODE_NOT_SUPPORTED:
+            return currencies.not_supported_response()
         return error_response(result.code, result.status)
 
     duplicate: bool = result["duplicate"]

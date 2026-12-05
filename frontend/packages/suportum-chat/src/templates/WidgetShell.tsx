@@ -5,6 +5,8 @@ import { useModalLockStore, selectModalOpen } from '../store/modalLockStore'
 import { isNoticeBlocking } from '../lib/sessionExpiry'
 import { consumeAuthAnimation } from '../lib/authAnimation'
 import { useActiveKeyStore } from '../store/activeKeyStore'
+import { noticeMaintenance, useMaintenanceStore } from '../store/maintenanceStore'
+import { showMaintenanceDialog, showMaintenanceStrip } from '../lib/maintenance'
 import { resolveApiKey } from '../lib/socketKey'
 import { verifyProject, type VerifyStatus } from '../lib/api'
 import { retryOnNetworkError } from '../lib/retry'
@@ -16,6 +18,8 @@ import { SessionExpiredOverlay } from '../organisms/SessionExpiredOverlay'
 import { ErrorPlaceholder } from '../molecules/ErrorPlaceholder'
 import { ProjectNotFoundPlaceholder } from '../molecules/ProjectNotFoundPlaceholder'
 import { DomainBlockedPlaceholder } from '../molecules/DomainBlockedPlaceholder'
+import { MaintenanceStrip } from '../molecules/MaintenanceStrip'
+import { MaintenanceDialog } from '../organisms/MaintenanceDialog'
 import { ClientView } from './ClientView'
 import { AgentView } from './AgentView'
 import { AdminView } from './AdminView'
@@ -56,7 +60,10 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
   const noticeBlocking = useSessionNoticeStore((s) => isNoticeBlocking(s.phase))
   // Un dialogo modal abierto (p. ej. borrar un chat) tambien deja inerte el contenido de debajo
   const modalOpen = useModalLockStore(selectModalOpen)
-  const shellBlocked = noticeBlocking || modalOpen
+  const maintenanceEnabled = useMaintenanceStore((s) => s.enabled)
+  const maintenanceOpen = useMaintenanceStore((s) => s.open)
+  const maintenanceDialog = showMaintenanceDialog({ open: maintenanceOpen, role })
+  const shellBlocked = noticeBlocking || modalOpen || maintenanceDialog
   const [currentApiKey, setCurrentApiKey] = useState(initialApiKey)
   // Clave vigente tras regenerarla desde Ajustes: las vistas (y sus sockets) usan esta.
   const activeApiKey = resolveApiKey(currentApiKey, useActiveKeyStore((s) => s.override))
@@ -69,7 +76,10 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
   const isMountedRef = useRef(false)
 
   // Estado del shell segun la respuesta de /projects/verify.
-  const applyVerifyStatus = (status: VerifyStatus) => {
+  const applyVerifyStatus = (status: VerifyStatus, maintenance?: boolean) => {
+    // /projects/verify avisa si hay mantenimiento: la ventana se abre sobre el login (no cierra ninguna sesion; si era un token de
+    // client o agent, el primer 503 lo expulsa, ver enterMaintenance).
+    if (maintenance === true) noticeMaintenance()
     // Importante: 'not_found' NUNCA dispara onProjectReset() ni 'setup'.
     // La key esta mal, pero corregirla es manual del lado del integrador
     // (ver f09 seccion 2): no se auto-limpia nada guardado.
@@ -99,7 +109,7 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
       const result = await verifyProject(apiUrl, initialApiKey)
       if (cancelled) return
 
-      applyVerifyStatus(result.status)
+      applyVerifyStatus(result.status, result.maintenance)
     }
 
     void check()
@@ -112,7 +122,7 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
       () => verifyProject(apiUrl, initialApiKey),
       (r) => r.status === 'connection_error' && !r.rateLimited,
     )
-    applyVerifyStatus(result.status)
+    applyVerifyStatus(result.status, result.maintenance)
   }
 
   // Habilita la transición solo cuando el cambio de token fue user-initiated
@@ -198,6 +208,8 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
     )
   }
 
+  const maintenanceStrip = showMaintenanceStrip({ enabled: maintenanceEnabled, role })
+
   // Estado ready: dos paneles que se deslizan entre sí
   const isInApp = !!token
 
@@ -216,6 +228,7 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
 
   return (
     <div className="widget-shell">
+      {maintenanceStrip && <MaintenanceStrip />}
       <div className="widget-shell__body">
 
         {/* Panel auth: login <> registro (siempre montado) */}
@@ -257,6 +270,9 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
 
         {/* Aviso de sesion vencida: cubre ambos paneles mientras el widget es visible */}
         <SessionExpiredOverlay />
+
+        {/* Mantenimiento: ventana modal encima del login (o de la app tras una expulsion), con Ok */}
+        <MaintenanceDialog />
 
       </div>
       <WidgetFooter />

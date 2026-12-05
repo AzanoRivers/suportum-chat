@@ -1,6 +1,8 @@
 import { useAuthStore } from '../store/authStore'
 import { loseSession } from '../store/sessionNoticeStore'
+import { enterMaintenance } from '../store/maintenanceStore'
 import { getBaseUrl } from './config'
+import { extractMaintenanceMessage, isMaintenanceResponse, parseMaintenanceStatus, type MaintenanceStatus } from './maintenance'
 
 export class ApiError extends Error {
   /** `retryAfter`: segundos de la cabecera Retry-After (solo si llego y es valida). */
@@ -77,6 +79,8 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
+    // Mantenimiento: la sesion local de client y agent se cierra y se muestra la pagina de mantenimiento (f28).
+    if (isMaintenanceResponse(response.status, body)) enterMaintenance(extractMaintenanceMessage(body))
     const seconds = Number(response.headers.get('Retry-After'))
     const retryAfter = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : undefined
     throw new ApiError(body?.error?.code ?? 'INTERNAL_ERROR', response.status, retryAfter)
@@ -100,20 +104,34 @@ export type VerifyStatus = 'not_found' | 'ready' | 'domain_mismatch' | 'connecti
 export async function verifyProject(
   apiUrl: string,
   apiKey: string,
-): Promise<{ status: VerifyStatus; rateLimited?: boolean }> {
+): Promise<{ status: VerifyStatus; rateLimited?: boolean; maintenance?: boolean }> {
   try {
     const res = await fetch(`${apiUrl}/api/v1/projects/verify?api_key=${encodeURIComponent(apiKey)}`)
     // Un 429 es el limite de peticiones del servidor: reintentar enseguida solo lo empeora, asi que se marca aparte
     if (res.status === 429) return { status: 'connection_error', rateLimited: true }
     if (!res.ok) return { status: 'connection_error' }
 
-    const data = await res.json() as { status?: string }
+    const data = await res.json() as { status?: string; maintenance?: unknown }
     if (data.status === 'not_found' || data.status === 'ready' || data.status === 'domain_mismatch') {
-      return { status: data.status }
+      return data.maintenance === true ? { status: data.status, maintenance: true } : { status: data.status }
     }
     return { status: 'connection_error' }
   } catch {
     return { status: 'connection_error' }
+  }
+}
+
+/**
+ * `GET /projects/maintenance-status` (publico, sin JWT): estado del mantenimiento y mensaje del admin. Null si no se pudo
+ * saber (red caida, 429, 5xx, respuesta rara): quien llama no cambia nada y lo intenta de nuevo despues.
+ */
+export async function fetchMaintenanceStatus(apiUrl: string, apiKey: string): Promise<MaintenanceStatus | null> {
+  try {
+    const res = await fetch(`${apiUrl}/api/v1/projects/maintenance-status?api_key=${encodeURIComponent(apiKey)}`)
+    if (!res.ok) return null
+    return parseMaintenanceStatus(await res.json())
+  } catch {
+    return null
   }
 }
 

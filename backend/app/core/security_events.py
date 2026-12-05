@@ -48,6 +48,10 @@ KIND_PROJECT_KEY_ROTATED = "project_key_rotated"
 KIND_PROJECT_DOMAIN_POLICY_CHANGED = "project_domain_policy_changed"
 # b26: movimiento manual de dinero del admin a una cuenta (ids y monto, sin concepto).
 KIND_WALLET_TRANSFER = "wallet_transfer"
+# b27: el admin activa o apaga el modo mantenimiento (una fila por accion, info; payload con el usuario y el nuevo estado, NUNCA el texto).
+KIND_MAINTENANCE_CHANGED = "maintenance_changed"
+# b28: el admin cambia la moneda por defecto del chat (una fila por accion, info; payload con el usuario y las monedas anterior y nueva).
+KIND_CURRENCY_CHANGED = "currency_changed"
 # b23 T5: login, registro o socket con `enforce_domain = 1` desde un dominio que no es el del proyecto (agregado por IP, superficie y hora).
 KIND_DOMAIN_MISMATCH = "domain_mismatch"
 

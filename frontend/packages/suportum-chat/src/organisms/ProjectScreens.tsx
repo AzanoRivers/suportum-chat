@@ -1,5 +1,5 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { Building2, Palette, Plug } from 'lucide-react'
+import { Building2, Coins, Palette, Plug } from 'lucide-react'
 import { useI18n, type Locale } from '../i18n'
 import { useTheme } from '../providers/ThemeProvider'
 import { Input } from '../atoms/Input'
@@ -11,11 +11,16 @@ import { SettingsFrame } from '../molecules/SettingsFrame'
 import { SettingsSection } from '../molecules/SettingsSection'
 import { SettingsField } from '../molecules/SettingsField'
 import { ChoiceGroup, type ChoiceOption } from '../molecules/ChoiceGroup'
+import { CurrencySelect } from '../molecules/CurrencySelect'
+import { DangerZone } from './DangerZone'
 import { IntegrationsPanel } from './IntegrationsPanel'
 import { ProjectKeySection } from './ProjectKeySection'
 import { useProjectSettings, type ProjectSettingsApi } from '../hooks/useProjectSettings'
 import type { Position, ThemeId } from '../lib/projectResponse'
 import { useAuthStore } from '../store/authStore'
+import { useCurrencyStore } from '../store/currencyStore'
+import { useProjectCurrency } from '../hooks/useProjectCurrency'
+import { formatMinor } from '../lib/money'
 
 const THEMES: ThemeId[] = ['dark-dragon', 'light-clean']
 const POSITIONS: Position[] = ['bottom-right', 'bottom-left', 'top-right', 'top-left']
@@ -270,6 +275,90 @@ export function ProjectIntegrationsScreen({ apiUrl }: { apiUrl: string }) {
           <IntegrationsPanel apiUrl={apiUrl} publicKey={api.project?.api_key ?? ''} />
         </>
       )}
+    </ProjectScreen>
+  )
+}
+
+// ── Moneda del chat ──────────────────────────────────────────────────
+export function ProjectCurrencyScreen({ apiUrl }: { apiUrl: string }) {
+  const { t } = useI18n()
+  return (
+    <ProjectScreen apiUrl={apiUrl} title={t('settings.screens.currency')}>
+      {() => <CurrencyForm />}
+    </ProjectScreen>
+  )
+}
+
+function CurrencyForm() {
+  const { t, locale } = useI18n()
+  const { defaultCurrency, supported, loaded, failed } = useProjectCurrency()
+  const [choice, setChoice] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+  const value = choice ?? defaultCurrency
+  const feedback = useMemo<Feedback | null>(() => {
+    if (error) return { type: 'error', message: error }
+    if (done) return { type: 'success', message: t('settings.saved') }
+    return null
+  }, [error, done, t])
+
+  if (!loaded) {
+    if (failed) {
+      const retry: Feedback = {
+        type: 'error',
+        message: t('settings.loadError'),
+        action: { label: t('common.retry'), onClick: () => { void useCurrencyStore.getState().fetchCurrency() } },
+      }
+      return <FeedbackBanner feedback={retry} effect="none" />
+    }
+    return <div className="settings__loading"><Spinner size="md" label={t('common.loading')} /></div>
+  }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (saving) return
+    setSaving(true)
+    setError(null)
+    setDone(false)
+    const result = await useCurrencyStore.getState().saveDefault(value)
+    setSaving(false)
+    if (result.ok) {
+      setChoice(null)
+      setDone(true)
+    } else {
+      setError(errorText(t, result.code))
+    }
+  }
+
+  // Ejemplo con el simbolo y los decimales de la moneda elegida, para verlos antes de guardar.
+  const example = formatMinor(123456, value, locale)
+
+  return (
+    <form className="settings__form" onSubmit={(e) => { void submit(e) }}>
+      <SettingsSection title={t('settings.currency.title')} description={t('settings.currency.description')} icon={Coins}>
+        <SettingsField label={t('settings.currency.label')} htmlFor="settings-currency" hint={t('settings.currency.notice')}>
+          <CurrencySelect
+            id="settings-currency"
+            value={value}
+            supported={supported}
+            disabled={saving}
+            onChange={(code) => { setChoice(code); setDone(false); setError(null) }}
+          />
+          <p className="settings-field__hint">{t('settings.currency.example').replace('{amount}', example)}</p>
+        </SettingsField>
+      </SettingsSection>
+      <SaveBar feedback={feedback} saving={saving} label={t('settings.save')} />
+    </form>
+  )
+}
+
+// ── Danger zone (modo mantenimiento) ─────────────────────────────────
+export function ProjectDangerScreen({ apiUrl }: { apiUrl: string }) {
+  const { t } = useI18n()
+  return (
+    <ProjectScreen apiUrl={apiUrl} title={t('settings.screens.danger')}>
+      {(api) => <DangerZone apiUrl={apiUrl} apiKey={api.project?.api_key ?? ''} projectName={api.project?.name ?? ''} />}
     </ProjectScreen>
   )
 }

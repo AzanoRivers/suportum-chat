@@ -1,5 +1,5 @@
 ﻿import logging
-from typing import Dict, Optional
+from typing import Any, Dict, Optional
 
 from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
@@ -23,11 +23,19 @@ IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT"      # 409: misma Idempotency-Key 
 LIMIT_REACHED = "LIMIT_REACHED"                    # 409: maximo de claves de servidor activas por proyecto
 
 
-def error_response(code: str, status: int, headers: Optional[Dict[str, str]] = None) -> JSONResponse:
-    """Solo envía el código de error. El frontend resuelve el mensaje via i18n. `headers` solo para Retry-After."""
+def error_response(
+    code: str, status: int, headers: Optional[Dict[str, str]] = None, extra: Optional[Dict[str, Any]] = None
+) -> JSONResponse:
+    """
+    Solo envía el código de error. El frontend resuelve el mensaje via i18n. `headers` solo para Retry-After. `extra`
+    agrega datos propios del codigo (por ejemplo `supported` en CURRENCY_NOT_SUPPORTED); nunca texto de error.
+    """
+    error: Dict[str, Any] = {"code": code}
+    if extra:
+        error.update(extra)
     return JSONResponse(
         status_code=status,
-        content={"error": {"code": code}},
+        content={"error": error},
         headers=headers,
     )
 
@@ -45,7 +53,12 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
     else:
         code = CODE_MAP.get(exc.status_code, "INTERNAL_ERROR")
     retry_after = (exc.headers or {}).get("Retry-After")
-    return error_response(code, exc.status_code, {"Retry-After": retry_after} if retry_after else None)
+    extra: Optional[Dict[str, Any]] = None
+    if code == "MAINTENANCE" and isinstance(inner, dict):
+        # b27: el texto opcional que escribio el admin para la pagina de mantenimiento (dato del proyecto, no un mensaje de error)
+        text = inner.get("message")
+        extra = {"message": text if isinstance(text, str) else None}
+    return error_response(code, exc.status_code, {"Retry-After": retry_after} if retry_after else None, extra)
 
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
