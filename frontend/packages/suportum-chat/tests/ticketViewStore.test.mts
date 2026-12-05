@@ -21,7 +21,7 @@ test('alternar estado agrega y quita', () => {
 })
 
 test('limpiar deja la lista vacia (todos)', () => {
-  store().clearStatuses()
+  store().setStatuses([])
   assert.deepEqual(store().activeStatuses, [])
 })
 
@@ -38,7 +38,7 @@ test('orden y panel', () => {
 })
 
 test('resetFilters conserva el panel y reset lo cierra', () => {
-  store().clearStatuses()
+  store().setStatuses([])
   store().setSortField('created')
   store().toggleFilters()
   store().resetFilters()

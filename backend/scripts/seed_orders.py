@@ -9,12 +9,27 @@ Uso (PowerShell, desde backend/ con el venv activo):
     python scripts\\seed_orders.py --list-projects                       # lista slugs disponibles
 
 Toca la base de `app/config.py` (`DATABASE_URL`, que respeta la variable de entorno) y la imprime antes de actuar.
-Marca de lo sembrado: `"_seed": "orders-v1"` en `details` de cada orden, y usuarios `seed_*` con correo `@seed.invalid`.
-`--clean` solo borra filas con esa marca. Una sola transaccion: se siembra todo o nada.
+Si esa base NO es la de desarrollo por defecto (`backend/data/suportum.db`) imprime un aviso y exige `--yes` para sembrar o
+limpiar.
+
+Marca de lo sembrado, doble: `"_seed": "orders-v1"` en `details` Y la columna `idempotency_key` = `seed:orders-v1:NNN`
+(un cliente puede enviar el mismo `details` por POST /orders, pero no controla esa columna). `--clean` solo borra ordenes con
+ambas marcas, y usuarios `seed_*` con correo `@seed.invalid` y rol client o agent (jamas un admin). Una orden de chat ajena
+que solo copie `_seed` en su `details` ni se borra ni bloquea la siembra. Una sola transaccion: se siembra todo o nada.
+
+Migracion: `--clean-legacy` (con `--project`, y `--yes` si la base no es la de desarrollo) borra las ordenes de la version anterior
+(`source='chat'`, sin `idempotency_key`, `_seed` y `details.reference` tipo ORD-1xxx, o details solo con la marca), solo del
+proyecto indicado y en una transaccion, mostrando antes cuantas borra. Se puede combinar con `--reset` o `--clean`. Sembrar con
+ordenes de la version anterior presentes se rechaza hasta limpiarlas. No borra usuarios: eso lo hace `--clean` o `--reset`.
+
+Contrato de b21: la referencia `ORD-XXXXXXXX` la deriva el backend del id (no se siembra `details.reference`),
+`details.items` es una lista de objetos {sku, name, quantity, unit_amount} y 12 de las 60 ordenes son de ingreso por API
+(`source='api'`, invitados con `client_id` NULL, `payment_id`, `external_order_id`, `customer_email`, `details.payment`).
 """
 import argparse
 import json
 import random
+import re
 import secrets
 import sqlite3
 import sys
@@ -32,8 +47,12 @@ from app.config import settings  # noqa: E402
 from app.core.auth import hash_password  # noqa: E402
 
 SEED_MARK = "orders-v1"
+SEED_KEY_PREFIX = "seed:" + SEED_MARK + ":"  # columna idempotency_key: no la controla un cliente del chat
+API_ORDERS = 12
+DEFAULT_DB_PATH = _BACKEND_ROOT / "data" / "suportum.db"
 SEED_USER_PREFIX = "seed_"
 SEED_EMAIL_DOMAIN = "@seed.invalid"
+SEED_ROLES = ("client", "agent")
 RNG_SEED = 20260201
 MIN_CLIENTS = 4
 MIN_AGENTS = 3
@@ -127,6 +146,16 @@ _DEVICES = ["ThinkBook 14", "Latitude 5420", "MacBook Air M2", "Ender 3 V2", "La
 _PLANS = ["basic", "pro", "team", "enterprise"]
 _TAGS = ["garantía", "vip", "revisar", "frágil", "factura", "seguimiento", "mayorista"]
 
+_ITEM_NAMES = [
+    ("KB-MECH-01", "Teclado mecánico"), ("CBL-HDMI-2M", "Cable HDMI 2 m"), ("ADP-USBC", "Adaptador USB-C"),
+    ("INK-BK-XL", "Cartucho de tinta negro"), ("PAPER-TH-20", "Caja de papel térmico"), ("LIC-DSGN-1Y", "Licencia anual de diseño"),
+    ("SVC-SETUP", "Servicio de configuración inicial"), ("HP-NC-01", "Auriculares con cancelación de ruido"),
+    ("MON-27", "Monitor de 27 pulgadas"), ("PLAN-PRO-M", "Plan profesional mensual"),
+]
+_PROVIDERS = ["stripe", "paypal", "mercadopago"]
+_FIRST_NAMES = ["Ana", "Luis", "Marta", "Diego", "Carla", "Pablo", "Lucía", "Andrés", "Sofía", "Mateo", "Elena", "Bruno"]
+_LAST_NAMES = ["Pérez", "Gómez", "Ruiz", "Soto", "Vega", "Rivas", "Mora", "Ibarra", "Lara", "Núñez", "Prieto", "Salas"]
+
 _EXTRAS_BY_TYPE: Dict[str, List[str]] = {
     "purchase": ["channel", "warehouse", "items", "express", "tags"],
     "repair": ["device_model", "contact_phone", "tags", "channel"],
@@ -160,11 +189,31 @@ def _random_amount(rng: random.Random) -> float:
     return round(min(max(value, 9.90), 4890.00), 2)
 
 
-def _build_details(rng: random.Random, order_type: str, index: int, minimal: bool, due_at: Optional[str]) -> Dict[str, Any]:
+def _make_items(rng: random.Random, total: Optional[float]) -> List[Dict[str, Any]]:
+    """Lista de items {sku, name, quantity, unit_amount}. Con `total`, la suma de quantity por unit_amount lo iguala."""
+    picked = rng.sample(_ITEM_NAMES, rng.randint(1, 3))
+    items: List[Dict[str, Any]] = []
+    remaining = total
+    for position, (sku, name) in enumerate(picked):
+        last = position == len(picked) - 1
+        if total is None:
+            quantity = rng.randint(1, 4)
+            unit = round(rng.uniform(5.0, 400.0), 2)
+        elif last:
+            quantity, unit = 1, round(max(remaining or 0.01, 0.01), 2)
+        else:
+            quantity = rng.randint(1, 3)
+            unit = round(max((total * rng.uniform(0.1, 0.3)) / quantity, 0.01), 2)
+            remaining = round((remaining or 0.0) - unit * quantity, 2)
+        items.append({"sku": sku, "name": name, "quantity": quantity, "unit_amount": unit})
+    return items
+
+
+def _build_details(rng: random.Random, order_type: str, minimal: bool, due_at: Optional[str]) -> Dict[str, Any]:
+    # Sin `reference`: la referencia ORD-XXXXXXXX la deriva el backend del id de la orden
     details: Dict[str, Any] = {"_seed": SEED_MARK}
     if minimal:
         return details
-    details["reference"] = "ORD-" + str(1001 + index)
     if rng.random() < 0.9:
         details["priority"] = rng.choices(["low", "normal", "high", "urgent"], weights=[15, 50, 22, 13])[0]
     if rng.random() < 0.88:
@@ -190,7 +239,7 @@ def _build_details(rng: random.Random, order_type: str, index: int, minimal: boo
         elif key == "express":
             details[key] = rng.random() < 0.4
         elif key == "items":
-            details[key] = rng.randint(1, 24)
+            details[key] = _make_items(rng, None)
         elif key == "tags":
             details[key] = rng.sample(_TAGS, rng.randint(1, 3))
         elif key == "contact_phone":
@@ -261,7 +310,7 @@ def generate_orders(
         elif status in ("active", "cancelled") and rng.random() < 0.5:
             agent_id = rng.choice(agent_ids)
 
-        details = _build_details(rng, order_type, index, index in minimal_indexes, due_at)
+        details = _build_details(rng, order_type, index in minimal_indexes, due_at)
         orders.append(
             {
                 "type": order_type,
@@ -272,9 +321,56 @@ def generate_orders(
                 "agent_id": agent_id,
                 "created_at": _fmt(created),
                 "updated_at": _fmt(updated),
+                "source": "chat",
+                "payment_id": None,
+                "external_order_id": None,
+                "customer_email": None,
+                "customer_name": None,
             }
         )
+
+    # Subconjunto de ingreso por API (b21): invitados, con pago confirmado. Generador aparte para no alterar el resto.
+    api_rng = random.Random(RNG_SEED + 1)
+    candidates = [i for i in range(len(orders)) if i not in minimal_indexes]
+    for number, index in enumerate(sorted(api_rng.sample(candidates, API_ORDERS)), start=1):
+        _make_api_order(api_rng, orders[index], number)
+
+    for number, order in enumerate(orders, start=1):
+        order["marker"] = SEED_KEY_PREFIX + str(number).zfill(3)
     return orders
+
+
+_ASCII_FOLD = str.maketrans({"í": "i", "é": "e", "ú": "u", "ó": "o", "á": "a", "ñ": "n"})
+_ID_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz0123456789"
+
+
+def _make_api_order(rng: random.Random, order: Dict[str, Any], number: int) -> None:
+    """Convierte una orden generada en una de ingreso por API: invitado, con pago, items y datos de comprador."""
+    details = order["details"]
+    amount = details.get("amount")
+    if not isinstance(amount, (int, float)):
+        amount = _random_amount(rng)
+    amount = round(float(amount), 2)
+    details["amount"] = amount
+    details.setdefault("currency", rng.choice(["USD", "EUR"]))
+    details.setdefault("priority", "normal")
+    provider = rng.choice(_PROVIDERS)
+    if provider == "stripe":
+        payment_id = "pi_3" + "".join(rng.choice(_ID_CHARS) for _ in range(21))
+    elif provider == "paypal":
+        payment_id = "PAYID-" + "".join(rng.choice(_ID_CHARS.upper()) for _ in range(20))
+    else:
+        payment_id = str(rng.randint(10 ** 9, 10 ** 10 - 1))
+    details["payment"] = {"id": payment_id, "provider": provider, "status": "paid"}
+    details["items"] = _make_items(rng, amount)
+    first, last = rng.choice(_FIRST_NAMES), rng.choice(_LAST_NAMES)
+    local = (first + "." + last).lower().translate(_ASCII_FOLD)
+    order["source"] = "api"
+    order["client_id"] = None  # invitado: el correo no esta verificado, jamas se vincula a una cuenta del chat
+    order["payment_id"] = payment_id
+    order["external_order_id"] = "SHOP-" + str(2000 + number)
+    order["customer_email"] = local + str(rng.randint(1, 99)) + "@example.com"
+    order["customer_name"] = first + " " + last
 
 
 # ---------------------------------------------------------------------------
@@ -294,11 +390,28 @@ def _find_project(conn: sqlite3.Connection, ref: str) -> Optional[sqlite3.Row]:
     ).fetchone()
 
 
-def _seeded_order_ids(conn: sqlite3.Connection, project_id: str) -> List[str]:
-    """Ids de ordenes del proyecto cuyo `details` lleva la marca exacta."""
-    ids: List[str] = []
+def _seed_user_ids(conn: sqlite3.Connection, project_id: str) -> List[str]:
     rows = conn.execute(
-        "SELECT id, details FROM orders WHERE project_id = ? AND details LIKE ?",
+        "SELECT id FROM users WHERE project_id = ? AND role IN ('client', 'agent')"
+        " AND username LIKE ? ESCAPE '\\' AND email LIKE ? ESCAPE '\\'",
+        (project_id, SEED_USER_PREFIX.replace("_", "\\_") + "%", "%" + SEED_EMAIL_DOMAIN),
+    ).fetchall()
+    return [row["id"] for row in rows]
+
+
+def _marked_orders(conn: sqlite3.Connection, project_id: str) -> Tuple[List[str], int]:
+    """
+    (ids de ordenes sembradas, cantidad de ordenes ajenas con la marca copiada). Una orden es sembrada si su `details` lleva
+    la marca Y ademas `idempotency_key` empieza con `seed:orders-v1:` (columna que un cliente del chat no controla). Las
+    sembradas con la version anterior del script (sin esa columna) solo se reconocen si son de chat y su cliente o agente es
+    un usuario seed_*.
+    """
+    seed_users = set(_seed_user_ids(conn, project_id))
+    mine: List[str] = []
+    foreign = 0
+    rows = conn.execute(
+        "SELECT id, details, source, client_id, agent_id, idempotency_key FROM orders"
+        " WHERE project_id = ? AND details LIKE ?",
         (project_id, "%" + SEED_MARK + "%"),
     ).fetchall()
     for row in rows:
@@ -306,25 +419,72 @@ def _seeded_order_ids(conn: sqlite3.Connection, project_id: str) -> List[str]:
             parsed = json.loads(row["details"])
         except (TypeError, ValueError):
             continue
-        if isinstance(parsed, dict) and parsed.get("_seed") == SEED_MARK:
+        if not (isinstance(parsed, dict) and parsed.get("_seed") == SEED_MARK):
+            continue
+        key = row["idempotency_key"] or ""
+        legacy = row["source"] == "chat" and not key and (row["client_id"] in seed_users or row["agent_id"] in seed_users)
+        if key.startswith(SEED_KEY_PREFIX) or legacy:
+            mine.append(row["id"])
+        else:
+            foreign += 1
+    return mine, foreign
+
+
+def _seeded_order_ids(conn: sqlite3.Connection, project_id: str) -> List[str]:
+    return _marked_orders(conn, project_id)[0]
+
+
+_LEGACY_REFERENCE = re.compile(r"^ORD-1\d{3}$")
+
+
+def _legacy_order_ids(conn: sqlite3.Connection, project_id: str, include_minimal: bool = False) -> List[str]:
+    """
+    Ordenes de la version anterior del script (migracion): source chat, sin idempotency_key, `_seed` == marca y
+    `details.reference` con forma ORD-1xxx. Con include_minimal (solo al limpiar de forma explicita) tambien las ordenes minimas
+    del script viejo (details solo con la marca); no se usan para bloquear la siembra porque un cliente podria enviar ese details.
+    SOLO del proyecto indicado.
+    """
+    ids: List[str] = []
+    rows = conn.execute(
+        "SELECT id, details FROM orders WHERE project_id = ? AND source = 'chat' AND idempotency_key IS NULL"
+        " AND details LIKE ?",
+        (project_id, "%" + SEED_MARK + "%"),
+    ).fetchall()
+    for row in rows:
+        try:
+            parsed = json.loads(row["details"])
+        except (TypeError, ValueError):
+            continue
+        if not isinstance(parsed, dict) or parsed.get("_seed") != SEED_MARK:
+            continue
+        reference = parsed.get("reference")
+        if (isinstance(reference, str) and _LEGACY_REFERENCE.match(reference)) or (include_minimal and set(parsed) == {"_seed"}):
             ids.append(row["id"])
     return ids
 
 
+def _clean_legacy(conn: sqlite3.Connection, project_id: str) -> int:
+    ids = _legacy_order_ids(conn, project_id, include_minimal=True)
+    _log("Ordenes de la version anterior a borrar: " + str(len(ids)))
+    for order_id in ids:
+        conn.execute("DELETE FROM orders WHERE id = ? AND project_id = ?", (order_id, project_id))
+    return len(ids)
+
+
 def _clean(conn: sqlite3.Connection, project_id: str) -> Tuple[int, int]:
-    """Borra ordenes marcadas y despues los usuarios seed_* del proyecto. Retorna (ordenes, usuarios) borrados."""
-    order_ids = _seeded_order_ids(conn, project_id)
+    """Borra ordenes marcadas y despues los usuarios seed_* (client o agent) del proyecto. Retorna (ordenes, usuarios)."""
+    order_ids, foreign = _marked_orders(conn, project_id)
+    if foreign:
+        _log("Aviso: " + str(foreign) + " orden(es) llevan la marca _seed pero no son de esta siembra. No se tocan.")
     for order_id in order_ids:
         conn.execute("DELETE FROM orders WHERE id = ? AND project_id = ?", (order_id, project_id))
 
     deleted_users = 0
-    seed_users = conn.execute(
-        "SELECT id FROM users WHERE project_id = ? AND username LIKE ? ESCAPE '\\' AND email LIKE ? ESCAPE '\\'",
-        (project_id, SEED_USER_PREFIX.replace("_", "\\_") + "%", "%" + SEED_EMAIL_DOMAIN),
-    ).fetchall()
-    for row in seed_users:
+    for user_id in _seed_user_ids(conn, project_id):
         try:
-            conn.execute("DELETE FROM users WHERE id = ? AND project_id = ?", (row["id"], project_id))
+            conn.execute(
+                "DELETE FROM users WHERE id = ? AND project_id = ? AND role IN ('client', 'agent')", (user_id, project_id)
+            )
             deleted_users += 1
         except sqlite3.IntegrityError:
             # Tiene filas ajenas a la siembra que lo referencian: no se toca
@@ -389,8 +549,9 @@ def seed(conn: sqlite3.Connection, project_id: str, now: datetime) -> Dict[str, 
     orders = generate_orders(now, client_ids, agent_ids)
     for order in orders:
         conn.execute(
-            "INSERT INTO orders (id, project_id, type, title, details, status, client_id, agent_id, created_at, updated_at)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO orders (id, project_id, type, title, details, status, client_id, agent_id, created_at, updated_at,"
+            " source, payment_id, external_order_id, customer_email, customer_name, idempotency_key)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 str(uuid4()),
                 project_id,
@@ -402,6 +563,12 @@ def seed(conn: sqlite3.Connection, project_id: str, now: datetime) -> Dict[str, 
                 order["agent_id"],
                 order["created_at"],
                 order["updated_at"],
+                order["source"],
+                order["payment_id"],
+                order["external_order_id"],
+                order["customer_email"],
+                order["customer_name"],
+                order["marker"],
             ),
         )
 
@@ -412,6 +579,7 @@ def seed(conn: sqlite3.Connection, project_id: str, now: datetime) -> Dict[str, 
         by_type[order["type"]] = by_type.get(order["type"], 0) + 1
     return {
         "total": len(orders),
+        "api_orders": sum(1 for order in orders if order["source"] == "api"),
         "by_status": by_status,
         "by_type": by_type,
         "reused_clients": len(real_clients) + len(seed_clients),
@@ -422,7 +590,7 @@ def seed(conn: sqlite3.Connection, project_id: str, now: datetime) -> Dict[str, 
 
 
 def _print_summary(summary: Dict[str, Any]) -> None:
-    _log("Ordenes sembradas: " + str(summary["total"]))
+    _log("Ordenes sembradas: " + str(summary["total"]) + " (de ingreso por API: " + str(summary["api_orders"]) + ")")
     _log("Por estado: " + ", ".join(k + "=" + str(v) for k, v in sorted(summary["by_status"].items())))
     _log("Por tipo: " + ", ".join(k + "=" + str(v) for k, v in sorted(summary["by_type"].items())))
     _log(
@@ -445,8 +613,17 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--project", help="slug o api_key del proyecto")
     parser.add_argument("--reset", action="store_true", help="borra lo sembrado y vuelve a sembrar")
     parser.add_argument("--clean", action="store_true", help="solo borra lo sembrado")
+    parser.add_argument("--yes", action="store_true", help="confirma sembrar o limpiar en una base que no es la de desarrollo")
+    parser.add_argument("--clean-legacy", action="store_true", help="borra las ordenes sembradas por la version anterior del script (solo del proyecto indicado)")
     parser.add_argument("--list-projects", action="store_true", help="lista los slugs disponibles")
     return parser
+
+
+def _is_default_db(db_path: str) -> bool:
+    try:
+        return Path(db_path).resolve() == DEFAULT_DB_PATH.resolve()
+    except OSError:
+        return False
 
 
 def main(argv: Optional[List[str]] = None) -> int:
@@ -465,6 +642,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not Path(db_path).is_file():
         _log("Error: la base de datos no existe. Arranca la app una vez para crearla.")
         return 1
+
+    if not args.list_projects and not _is_default_db(db_path) and not args.yes:
+        _log("Aviso: esta base NO es la de desarrollo por defecto (" + str(DEFAULT_DB_PATH) + ").")
+        _log("Sembrar o limpiar aqui modifica datos reales. Si es lo que quieres, repite el comando con --yes.")
+        return 2
 
     try:
         conn = _connect(db_path)
@@ -487,6 +669,14 @@ def main(argv: Optional[List[str]] = None) -> int:
 
         conn.execute("BEGIN IMMEDIATE")
         try:
+            if args.clean_legacy:
+                legacy_deleted = _clean_legacy(conn, project_id)
+                if not (args.clean or args.reset):
+                    conn.execute("COMMIT")
+                    _log("Borrado (version anterior): ordenes=" + str(legacy_deleted))
+                    return 0
+                _log("Borrado (version anterior): ordenes=" + str(legacy_deleted))
+
             if args.clean:
                 orders_deleted, users_deleted = _clean(conn, project_id)
                 conn.execute("COMMIT")
@@ -496,6 +686,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             if args.reset:
                 orders_deleted, users_deleted = _clean(conn, project_id)
                 _log("Borrado previo: ordenes=" + str(orders_deleted) + ", usuarios seed_*=" + str(users_deleted))
+            elif _legacy_order_ids(conn, project_id):
+                conn.execute("ROLLBACK")
+                _log("Hay ordenes de la version anterior del script. Usa --clean-legacy (o --reset --clean-legacy) antes de sembrar.")
+                return 1
             elif _seeded_order_ids(conn, project_id):
                 conn.execute("ROLLBACK")
                 _log("Ya hay ordenes sembradas en este proyecto. Usa --reset para reemplazarlas o --clean para borrarlas.")

@@ -32,6 +32,13 @@ def record_attempt(key: str) -> None:
     _buckets.setdefault(key, []).append(time.monotonic())
 
 
+def release_attempt(key: str) -> None:
+    """Descuenta un intento ya registrado (el mas reciente) de key. Sin await entre registrar y descontar no hay carreras."""
+    bucket = _buckets.get(key)
+    if bucket:
+        bucket.pop()
+
+
 def evict_stale_buckets(window_seconds: int) -> None:
     """Elimina keys cuyo ultimo timestamp ya vencio. Llamar periodicamente."""
     cutoff = time.monotonic() - window_seconds

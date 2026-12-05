@@ -14,6 +14,10 @@ interface NotificationState {
   activeRoomId: string | null
   /** La app Soporte esta abierta: sus tarjetas ya muestran los avisos, el icono no los repite. */
   supportOpen: boolean
+  /** Ordenes nuevas (por id, sin repetir) que el staff aun no vio desde el escritorio: contador del icono de Ordenes. */
+  newOrders: Record<string, true>
+  /** La app Ordenes esta abierta: abrirla limpia el contador. */
+  ordersOpen: boolean
   addUnread: (roomId: string) => void
   /**
    * Llego un aviso de mensaje: se cuenta salvo que el usuario ya este viendo esa sala. Devuelve si se conto (suena y marca
@@ -23,6 +27,12 @@ interface NotificationState {
   markRead: (roomId: string) => void
   setActiveRoom: (roomId: string | null) => void
   setSupportOpen: (open: boolean) => void
+  /** Registra una orden nueva sin ver (idempotente por id). */
+  addNewOrder: (orderId: string) => void
+  /** Abrir la app Ordenes limpia el contador; cerrarla no toca nada. */
+  setOrdersOpen: (open: boolean) => void
+  /** Ver las ordenes nuevas (pulsar el aviso o volver a la pagina 1) vacia el contador del icono. */
+  clearNewOrders: () => void
   reset: () => void
 }
 
@@ -30,7 +40,7 @@ interface NotificationState {
 export const GENERAL_ROOM_ID = 'general'
 const DIRECT_ROOM_PREFIX = 'direct:'
 
-const EMPTY = { unreadRooms: {}, supportIconDot: false, generalIconDot: false, activeRoomId: null, supportOpen: false }
+const EMPTY = { unreadRooms: {}, supportIconDot: false, generalIconDot: false, activeRoomId: null, supportOpen: false, newOrders: {}, ordersOpen: false }
 
 export const useNotificationStore = create<NotificationState>((set, get) => ({
   ...EMPTY,
@@ -62,5 +72,12 @@ export const useNotificationStore = create<NotificationState>((set, get) => ({
   setActiveRoom: (roomId) => set({ activeRoomId: roomId }),
   // Abrir Soporte quita el punto del icono; las tarjetas conservan el suyo hasta abrir cada chat.
   setSupportOpen: (open) => set((s) => ({ supportOpen: open, supportIconDot: open ? false : s.supportIconDot })),
+  addNewOrder: (orderId) =>
+    set((s) => (s.newOrders[orderId] ? s : { newOrders: { ...s.newOrders, [orderId]: true as const } })),
+  setOrdersOpen: (open) => set((s) => ({ ordersOpen: open, newOrders: open ? {} : s.newOrders })),
+  clearNewOrders: () => set((s) => (Object.keys(s.newOrders).length === 0 ? s : { newOrders: {} })),
   reset: () => set(EMPTY),
 }))
+
+/** Cantidad de ordenes nuevas sin ver (para la insignia del icono de Ordenes). */
+export const selectNewOrderCount = (s: Pick<NotificationState, 'newOrders'>): number => Object.keys(s.newOrders).length

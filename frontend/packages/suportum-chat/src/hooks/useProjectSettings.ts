@@ -1,84 +1,119 @@
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTheme } from '../providers/ThemeProvider'
 import { apiClient, ApiError } from '../lib/api'
+import { runRotate, type RotateResult } from '../lib/projectKey'
+import { readEnforceDomain, runOptimisticToggle, type ToggleResult } from '../lib/domainGuard'
+import { parseProjectResponse, type Project, type ProjectSettings } from '../lib/projectResponse'
+import { useActiveKeyStore } from '../store/activeKeyStore'
 
-type ThemeId = 'dark-dragon' | 'light-clean'
-type Position = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'
+export type { Project, ProjectSettings }
 
-interface ProjectSettings {
-  theme?: ThemeId
-  position?: Position
-  button_label?: string
-  language?: string
-  logo_url?: string | null
-}
+const PROJECT_PATH = '/api/v1/projects/me'
 
-interface Project {
-  id: string
-  name: string
-  slug: string
-  api_key: string
-  settings: ProjectSettings
-  created_at: string
-}
-
+/**
+ * Proyecto del admin (`/projects/me`). Nunca lanza. La respuesta del backend es el proyecto plano (ver lib/projectResponse):
+ * si no se puede leer o la peticion falla, `loadFailed` queda activo y `reload` reintenta (nada falla en silencio).
+ */
 export function useProjectSettings(_apiUrl: string) {
   const { setTheme } = useTheme()
   const [project, setProject] = useState<Project | null>(null)
   const [isLoading, setIsLoading] = useState(true)
+  const [loadFailed, setLoadFailed] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
+    let cancelled = false
     setIsLoading(true)
+    setLoadFailed(false)
     apiClient
-      .get<{ project: Project }>('/api/v1/projects/me')
+      .get<unknown>(PROJECT_PATH)
       .then((res) => {
-        setProject(res.project)
-        // Aplicar tema del backend al montar
-        if (res.project.settings?.theme) {
-          setTheme(res.project.settings.theme)
+        if (cancelled) return
+        const parsed = parseProjectResponse(res)
+        if (!parsed) {
+          setLoadFailed(true)
+          return
         }
+        setProject(parsed)
+        // Aplicar tema del backend al montar
+        if (parsed.settings?.theme) setTheme(parsed.settings.theme)
       })
       .catch(() => {
-        // fallo silencioso; quedarse en defaults
+        if (!cancelled) setLoadFailed(true)
       })
       .finally(() => {
-        setIsLoading(false)
+        if (!cancelled) setIsLoading(false)
       })
+    return () => { cancelled = true }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
+  }, [attempt])
 
+  const reload = useCallback(() => setAttempt((n) => n + 1), [])
+
+  /** Guarda nombre y/o ajustes. Nunca lanza: devuelve el resultado con el codigo de error del servidor. */
   const updateSettings = async (data: {
     name?: string
     settings?: Partial<ProjectSettings>
-  }): Promise<void> => {
+  }): Promise<{ ok: true } | { ok: false; code: string }> => {
     setIsSaving(true)
     setError(null)
     try {
-      const res = await apiClient.patch<{ project: Project }>('/api/v1/projects/me', data)
-      setProject(res.project)
+      const res = await apiClient.patch<unknown>(PROJECT_PATH, data)
+      const parsed = parseProjectResponse(res)
+      if (parsed) setProject(parsed)
       // Aplicar tema si fue cambiado
-      if (data.settings?.theme) {
-        setTheme(data.settings.theme)
-      }
+      if (data.settings?.theme) setTheme(data.settings.theme)
+      return { ok: true }
     } catch (err) {
       const code = err instanceof ApiError ? err.code : 'INTERNAL_ERROR'
       setError(code)
-      throw err
+      return { ok: false, code }
     } finally {
       setIsSaving(false)
     }
   }
 
-  const rotateApiKey = async (): Promise<string> => {
-    const res = await apiClient.post<{ api_key: string; project: Project }>(
-      '/api/v1/projects/me/rotate-key',
-      {},
-    )
-    setProject(res.project)
-    return res.api_key
+  /**
+   * Regenera la clave publica (`POST /projects/me/rotate-key`, devuelve `{ api_key, warning }`). Nunca lanza. Al terminar bien
+   * la clave nueva reemplaza a la anterior en el estado local y pasa a ser la clave efectiva del widget (activeKeyStore):
+   * los sockets se reabren en el namespace nuevo sin recargar la pagina ni perder la sesion. No se persiste en ningun almacenamiento.
+   */
+  const rotateApiKey = async (): Promise<RotateResult> => {
+    const result = await runRotate(() => apiClient.post<unknown>(`${PROJECT_PATH}/rotate-key`, {}))
+    if (result.ok) {
+      setProject((current) => (current ? { ...current, api_key: result.apiKey } : current))
+      useActiveKeyStore.getState().setOverride(result.apiKey)
+    }
+    return result
   }
 
-  return { project, isLoading, isSaving, error, updateSettings, rotateApiKey }
+  const enforceDomain = readEnforceDomain(project)
+
+  /**
+   * Activa o apaga la validacion de dominio (`PATCH /projects/me` con `{ enforce_domain }`). Optimista: el interruptor cambia
+   * al instante y vuelve atras si el servidor falla. Nunca lanza. No se persiste en ningun almacenamiento.
+   */
+  const setEnforceDomain = async (next: boolean): Promise<ToggleResult> =>
+    runOptimisticToggle(
+      enforceDomain,
+      next,
+      (value) => setProject((current) => (current ? { ...current, enforce_domain: value } : current)),
+      async (value) => {
+        try {
+          await apiClient.patch<unknown>(PROJECT_PATH, { enforce_domain: value })
+          return { ok: true }
+        } catch (err) {
+          return { ok: false, code: err instanceof ApiError ? err.code : 'NETWORK_ERROR' }
+        }
+      },
+    )
+
+  return {
+    project, isLoading, loadFailed, reload, isSaving, error,
+    updateSettings, rotateApiKey, enforceDomain, setEnforceDomain,
+  }
 }
+
+export type ProjectSettingsApi = ReturnType<typeof useProjectSettings>

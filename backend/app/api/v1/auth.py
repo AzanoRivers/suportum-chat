@@ -1,3 +1,4 @@
+import asyncio
 import logging
 from typing import Any, Dict, Optional, Union
 from uuid import uuid4
@@ -19,6 +20,7 @@ from app.core.auth import (
 )
 from app.core.guards import get_scoped_project_even_if_banned
 from app.core import captcha, signup_guard
+from app.core.client_ip import client_ip as resolve_client_ip
 from app.core.rate_limit import check_rate_limit, is_rate_limited, record_attempt
 from app.database import get_db
 from app.models.auth import LoginRequest, LoginResponse, MeResponse, RegisterRequest, SessionResponse
@@ -49,12 +51,8 @@ def _set_refresh_cookie(response: Response, token: str) -> None:
 
 
 def _extract_client_ip(request: Request) -> str:
-    """Extrae la IP real del cliente detras de Cloudflare, con fallback."""
-    return (
-        request.headers.get("CF-Connecting-IP")
-        or request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-        or (request.client.host if request.client else "unknown")
-    )
+    """IP real del cliente: cabeceras de proxy solo si el socket es de un proxy de confianza (core/client_ip.py)."""
+    return resolve_client_ip(request)
 
 
 async def _resolve_project(api_key: str, db: aiosqlite.Connection) -> str:
@@ -194,7 +192,7 @@ async def register(
         project_id = await _resolve_project(body.api_key, db)
 
         # El hash va ANTES del INSERT: exito y conflicto gastan el mismo trabajo (sin filtrar por tiempo)
-        hashed = hash_password(body.password)
+        hashed = await asyncio.to_thread(hash_password, body.password)
         user_id = str(uuid4())
 
         try:

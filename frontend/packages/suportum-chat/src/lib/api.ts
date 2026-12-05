@@ -3,7 +3,8 @@ import { loseSession } from '../store/sessionNoticeStore'
 import { getBaseUrl } from './config'
 
 export class ApiError extends Error {
-  constructor(public code: string, public status: number) {
+  /** `retryAfter`: segundos de la cabecera Retry-After (solo si llego y es valida). */
+  constructor(public code: string, public status: number, public retryAfter?: number) {
     super(code)
   }
 }
@@ -76,7 +77,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   if (!response.ok) {
     const body = await response.json().catch(() => ({}))
-    throw new ApiError(body?.error?.code ?? 'INTERNAL_ERROR', response.status)
+    const seconds = Number(response.headers.get('Retry-After'))
+    const retryAfter = Number.isFinite(seconds) && seconds > 0 ? Math.floor(seconds) : undefined
+    throw new ApiError(body?.error?.code ?? 'INTERNAL_ERROR', response.status, retryAfter)
   }
 
   if (response.status === 204 || response.headers.get('content-length') === '0') {

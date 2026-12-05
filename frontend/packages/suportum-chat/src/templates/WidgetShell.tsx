@@ -4,6 +4,8 @@ import { useSessionNoticeStore } from '../store/sessionNoticeStore'
 import { useModalLockStore, selectModalOpen } from '../store/modalLockStore'
 import { isNoticeBlocking } from '../lib/sessionExpiry'
 import { consumeAuthAnimation } from '../lib/authAnimation'
+import { useActiveKeyStore } from '../store/activeKeyStore'
+import { resolveApiKey } from '../lib/socketKey'
 import { verifyProject, type VerifyStatus } from '../lib/api'
 import { retryOnNetworkError } from '../lib/retry'
 import { LoginView } from '../organisms/LoginView'
@@ -56,6 +58,8 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
   const modalOpen = useModalLockStore(selectModalOpen)
   const shellBlocked = noticeBlocking || modalOpen
   const [currentApiKey, setCurrentApiKey] = useState(initialApiKey)
+  // Clave vigente tras regenerarla desde Ajustes: las vistas (y sus sockets) usan esta.
+  const activeApiKey = resolveApiKey(currentApiKey, useActiveKeyStore((s) => s.override))
   const [shellStatus, setShellStatus] = useState<ShellStatus>('checking')
   const [showSetup, setShowSetup] = useState(false)
   const [showRegister, setShowRegister] = useState(false)
@@ -201,11 +205,11 @@ export function WidgetShell({ apiUrl, apiKey: initialApiKey, onClose, onSetupCom
   if (!isVerified) {
     appContent = <LoadingScreen apiUrl={apiUrl} />
   } else if (role === 'client') {
-    appContent = <ClientView apiUrl={apiUrl} apiKey={currentApiKey} onClose={onClose} />
+    appContent = <ClientView apiUrl={apiUrl} apiKey={activeApiKey} onClose={onClose} />
   } else if (role === 'agent') {
-    appContent = <AgentView apiUrl={apiUrl} apiKey={currentApiKey} onClose={onClose} />
+    appContent = <AgentView apiUrl={apiUrl} apiKey={activeApiKey} onClose={onClose} />
   } else if (role === 'admin') {
-    appContent = <AdminView apiUrl={apiUrl} apiKey={currentApiKey} onClose={onClose} />
+    appContent = <AdminView apiUrl={apiUrl} apiKey={activeApiKey} onClose={onClose} />
   } else {
     appContent = <LoadingScreen apiUrl={apiUrl} />
   }

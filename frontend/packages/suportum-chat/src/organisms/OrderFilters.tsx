@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import { Plus } from 'lucide-react'
+import { Link2, Plus } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { StatusPill } from '../atoms/StatusPill'
 import { FilterBar } from '../molecules/FilterBar'
@@ -8,12 +8,14 @@ import { FilterRow } from '../molecules/FilterRow'
 import { SegmentedControl } from '../molecules/SegmentedControl'
 import { PageSizeMenu } from '../molecules/PageSizeMenu'
 import { SearchMenu } from '../molecules/SearchMenu'
+import { ORDER_SEARCH_DEBOUNCE_MS } from '../lib/orderQuery'
 import {
   ALL_ORDER_STATUSES,
   appliedOrderFilterCount,
   ASSIGNMENT_FILTERS,
   ORDER_SORT_FIELDS,
   PRIORITY_FILTERS,
+  SOURCE_FILTERS,
   type AssignmentFilter,
   type OrderSortDirection,
   type OrderSortField,
@@ -25,27 +27,30 @@ export type OrdersMode = 'staff' | 'client'
 
 interface OrderFiltersProps {
   mode: OrdersMode
-  /** Ordenes que pasan los filtros. */
+  /** Ordenes que pasan todos los filtros (total del servidor, no solo la pagina). */
   shown: number
-  /** Ordenes cargadas en total. */
+  /** Ordenes que pasan todos los filtros salvo el de estado (suma de los contadores). */
   total: number
-  /** Cantidad por estado, sobre la lista antes de filtrar por estado. */
+  /** Cantidad por estado que da el servidor (con todos los filtros menos el de estado). */
   statusCounts: Record<OrderStatus, number>
-  /** Tipos presentes en los datos (ya ordenados). */
+  /** Tipos que da el servidor (con todos los filtros menos el de tipo), ya ordenados. */
   types: readonly string[]
   /** Solo en modo client: abre el formulario de una orden nueva. */
   onCreate?: () => void
+  /** Solo en modo client: abre el dialogo para vincular una compra. */
+  onClaim?: (opener: HTMLElement) => void
 }
 
 // Barra siempre visible (boton Filtros, busqueda, conteo y, para el cliente, "Nueva orden") y panel plegable con
 // estado, tipo, prioridad, asignacion (solo staff) y orden. Reutiliza las clases tickets-* de la barra y el panel.
-export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate }: OrderFiltersProps) {
+export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate, onClaim }: OrderFiltersProps) {
   const { t } = useI18n()
   const panelId = useId()
   const statuses = useOrderViewStore((s) => s.statuses)
   const typeFilter = useOrderViewStore((s) => s.types)
   const priority = useOrderViewStore((s) => s.priority)
   const assignment = useOrderViewStore((s) => s.assignment)
+  const source = useOrderViewStore((s) => s.source)
   const sortField = useOrderViewStore((s) => s.sortField)
   const sortDirection = useOrderViewStore((s) => s.sortDirection)
   const open = useOrderViewStore((s) => s.filtersOpen)
@@ -54,6 +59,7 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
   const toggleType = useOrderViewStore((s) => s.toggleType)
   const setPriority = useOrderViewStore((s) => s.setPriority)
   const setAssignment = useOrderViewStore((s) => s.setAssignment)
+  const setSource = useOrderViewStore((s) => s.setSource)
   const setSortField = useOrderViewStore((s) => s.setSortField)
   const setSortDirection = useOrderViewStore((s) => s.setSortDirection)
   const resetFilters = useOrderViewStore((s) => s.resetFilters)
@@ -65,7 +71,7 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
   const [popover, setPopover] = useState<'search' | 'size' | null>(null)
 
   const staff = mode === 'staff'
-  const applied = appliedOrderFilterCount({ statuses, types: typeFilter, priority, assignment }, staff)
+  const applied = appliedOrderFilterCount({ statuses, types: typeFilter, priority, assignment, source }, staff)
   const appliedLabel = t(applied === 1 ? 'orders.filters.activeOne' : 'orders.filters.active').replace('{n}', String(applied))
 
   const assignmentOptions: { value: AssignmentFilter; label: string }[] = ASSIGNMENT_FILTERS.map((value) => ({
@@ -100,6 +106,7 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
           open={popover === 'search'}
           onOpenChange={(o) => setPopover(o ? 'search' : null)}
           placeholder={t('search.orders')}
+          debounceMs={ORDER_SEARCH_DEBOUNCE_MS}
         />
         <PageSizeMenu
           label={String(pageSize)}
@@ -109,6 +116,17 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
           open={popover === 'size'}
           onOpenChange={(o) => setPopover(o ? 'size' : null)}
         />
+        {!staff && onClaim && (
+          <button
+            type="button"
+            className="filter-bar__action filter-bar__action--secondary"
+            title={t('orders.claim.open')}
+            aria-label={t('orders.claim.open')}
+            onClick={(e) => onClaim(e.currentTarget)}
+          >
+            <Link2 size={16} aria-hidden="true" />
+          </button>
+        )}
         {!staff && onCreate && (
           <button
             type="button"
@@ -164,6 +182,19 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
               value={assignment}
               onChange={setAssignment}
             />
+          </FilterRow>
+        )}
+
+        {staff && (
+          <FilterRow label={t('orders.filters.source')}>
+            {SOURCE_FILTERS.map((value) => (
+              <StatusPill
+                key={value}
+                label={t(`orders.source.${value}`)}
+                active={source === value}
+                onClick={() => setSource(value)}
+              />
+            ))}
           </FilterRow>
         )}
 

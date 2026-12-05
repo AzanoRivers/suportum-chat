@@ -44,6 +44,9 @@ class Settings(BaseSettings):
     LOGIN_IP_RATE_LIMIT_WINDOW: int = 300
     LOG_LEVEL: str = "INFO"
     MESSAGE_RETENTION_DAYS: int = 60
+    # Proxies de confianza (CIDR separados por coma): solo si el socket llega de uno de ellos se creen CF-Connecting-IP y
+    # X-Forwarded-For. Vacio = por defecto (loopback y rangos privados: Nginx corre en el mismo host).
+    TRUSTED_PROXY_CIDRS: str = ""
     # Chats de Soporte activos (no resueltos ni cerrados) permitidos por usuario
     SUPPORT_MAX_ACTIVE_CHATS: int = 3
 

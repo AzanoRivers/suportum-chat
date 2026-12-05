@@ -44,12 +44,22 @@ test('una respuesta del servidor al primer intento no espera ni reintenta', asyn
 
 test('intentos lentos: nunca mas de 3 y no se acumulan esperas de mas', async () => {
   let calls = 0
+  let busyMs = 0
   const startedAt = Date.now()
   await retryOnNetworkError<Outcome>(
-    async () => { calls++; await new Promise((resolve) => setTimeout(resolve, 200)); return 'network' },
+    async () => {
+      calls++
+      const t0 = Date.now()
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      busyMs += Date.now() - t0
+      return 'network'
+    },
     isNetwork, 3, 300,
   )
   assert.equal(calls, 3)
-  // Cada intento tarda 200 ms (mas que su tramo de 100 ms): se encadenan sin esperas extra
-  assert.ok(Date.now() - startedAt < 800)
+  // Cada intento tarda 200 ms (mas que su tramo de 100 ms): se encadenan sin esperas extra. Se mide la espera AJENA a los
+  // intentos (total menos lo que tardo cada intento realmente): no depende de cuanto se retrasen los temporizadores con la
+  // maquina cargada. Con esperas de mas seria de ~300 ms o mas; sin ellas es ~0.
+  const waitedMs = Date.now() - startedAt - busyMs
+  assert.ok(waitedMs < 250, `espera extra de ${waitedMs} ms entre intentos`)
 })

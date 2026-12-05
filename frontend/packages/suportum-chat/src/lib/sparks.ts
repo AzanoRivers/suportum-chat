@@ -2,7 +2,7 @@
 // asignaciones por fotograma (pools preasignados con tope duro). El dibujo vive en lib/sparksDraw.ts.
 
 import { STREAK_LIFTOFF } from './clickStreak.ts'
-import { GLITCH_DURATION_MS, createGlitchFrame, fillGlitchFrame, type GlitchFrame } from './captchaGlitch.ts'
+import { GLITCH_DURATION_MS, GLITCH_FRAME_MS, createGlitchFrame, fillGlitchFrame, type GlitchFrame } from './captchaGlitch.ts'
 
 export { STREAK_LIFTOFF }
 
@@ -117,6 +117,8 @@ export interface Banner {
   /** Escala de la fuente base (BANNER_BASE_PX) para que el texto ocupe el ancho previsto, con tope BANNER_MAX_PX. */
   fontScale: number
   frame: GlitchFrame
+  /** ms desde el ultimo re-sorteo del glitch: se re-sortea cada GLITCH_FRAME_MS (30 fps), no por fotograma (120 Hz). */
+  glitchAcc: number
 }
 
 export interface SparkState {
@@ -136,7 +138,7 @@ export function createSparkState(): SparkState {
   for (let i = 0; i < MAX_LABELS; i++) {
     labels.push({ alive: false, x: 0, y0: 0, rise: 0, age: 0, life: 1, text: '', scale: 1, mix: 0, intensity: 0, shake: 0, jx: 0, jy: 0, split: 0, liftoff: false })
   }
-  const banner: Banner = { alive: false, age: 0, life: BANNER_LIFE_MS, reduced: false, text: '', x: 0, y: 0, fontScale: 1, frame: createGlitchFrame() }
+  const banner: Banner = { alive: false, age: 0, life: BANNER_LIFE_MS, reduced: false, text: '', x: 0, y: 0, fontScale: 1, frame: createGlitchFrame(), glitchAcc: 0 }
   return { particles, labels, banner, aliveParticles: 0, aliveLabels: 0 }
 }
 
@@ -284,6 +286,7 @@ export function spawnLiftoff(state: SparkState, w: number, h: number, text: stri
   const n = Math.max(1, text.length)
   b.fontScale = Math.min(BANNER_MAX_PX / BANNER_BASE_PX, (w * BANNER_WIDTH_RATIO) / (n * BANNER_STEP))
   fillGlitchFrame(b.frame, 1, BANNER_BOX_H, rng, true)
+  b.glitchAcc = 0
 
   let spawned = 0
   if (!reduced) {
@@ -341,9 +344,32 @@ export function stepSparks(state: SparkState, dtMs: number, rng: () => number = 
   if (b.alive) {
     b.age += dtMs
     if (b.age >= b.life) b.alive = false
-    else if (!b.reduced) fillGlitchFrame(b.frame, b.age / GLITCH_DURATION_MS, BANNER_BOX_H, rng, false)
+    else if (!b.reduced) {
+      // Fotosensibilidad: el glitch cambia a lo sumo cada GLITCH_FRAME_MS, sin importar la frecuencia de la pantalla.
+      b.glitchAcc += dtMs
+      if (b.glitchAcc >= GLITCH_FRAME_MS) {
+        b.glitchAcc = 0
+        fillGlitchFrame(b.frame, b.age / GLITCH_DURATION_MS, BANNER_BOX_H, rng, false)
+      }
+    }
   }
   return state.aliveParticles + state.aliveLabels + (b.alive ? 1 : 0)
+}
+
+/** Paso maximo de fisica por pasada (ms) y tope de pasadas por fotograma: cubre ~300 ms de retraso real sin saltos. */
+export const MAX_STEP_MS = 50
+export const MAX_STEPS_PER_FRAME = 6
+
+/**
+ * Reparte el tiempo real de un fotograma en pasos de fisica de a lo sumo `maxStepMs`, con tope de `maxSteps` pasos (un tiron
+ * mas largo se recorta: tras una pausa no hay saltos). Asi en un dispositivo lento la animacion y el bloqueo del despegue
+ * siguen el reloj real en vez de estirarse. `stepMs * steps` es el tiempo avanzado.
+ */
+export function frameSteps(dtMs: number, maxStepMs: number = MAX_STEP_MS, maxSteps: number = MAX_STEPS_PER_FRAME): { steps: number; stepMs: number } {
+  if (!(dtMs > 0)) return { steps: 0, stepMs: 0 }
+  const total = Math.min(dtMs, maxStepMs * maxSteps)
+  const steps = Math.max(1, Math.ceil(total / maxStepMs))
+  return { steps, stepMs: total / steps }
 }
 
 /** Apaga todo (pestana oculta o desmontaje). */

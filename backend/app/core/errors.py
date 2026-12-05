@@ -1,4 +1,6 @@
 ﻿import logging
+from typing import Dict, Optional
+
 from fastapi import Request, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
@@ -13,11 +15,20 @@ DATA_IN_USE = "DATA_IN_USE"
 PUBLIC_CONFLICT_CODES = {DATA_IN_USE: 409}
 
 
-def error_response(code: str, status: int) -> JSONResponse:
-    """Solo envía el código de error. El frontend resuelve el mensaje via i18n."""
+# b21: codigos del ingreso de ordenes server a server y de la gestion de claves de servidor.
+SERVER_KEY_IN_BROWSER = "SERVER_KEY_IN_BROWSER"    # 403: la peticion trae Origin (la clave sk_ no se usa en un navegador)
+IP_NOT_ALLOWED = "IP_NOT_ALLOWED"                  # 403: la IP no esta en la lista permitida de la clave
+PAYMENT_NOT_CONFIRMED = "PAYMENT_NOT_CONFIRMED"    # 422: payment.status distinto de "paid"
+IDEMPOTENCY_CONFLICT = "IDEMPOTENCY_CONFLICT"      # 409: misma Idempotency-Key con otro cuerpo
+LIMIT_REACHED = "LIMIT_REACHED"                    # 409: maximo de claves de servidor activas por proyecto
+
+
+def error_response(code: str, status: int, headers: Optional[Dict[str, str]] = None) -> JSONResponse:
+    """Solo envía el código de error. El frontend resuelve el mensaje via i18n. `headers` solo para Retry-After."""
     return JSONResponse(
         status_code=status,
         content={"error": {"code": code}},
+        headers=headers,
     )
 
 
@@ -33,7 +44,8 @@ async def http_exception_handler(request: Request, exc: HTTPException) -> JSONRe
         code = nested
     else:
         code = CODE_MAP.get(exc.status_code, "INTERNAL_ERROR")
-    return error_response(code, exc.status_code)
+    retry_after = (exc.headers or {}).get("Retry-After")
+    return error_response(code, exc.status_code, {"Retry-After": retry_after} if retry_after else None)
 
 
 async def validation_exception_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
@@ -41,5 +53,6 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 
 
 async def unhandled_exception_handler(request: Request, exc: Exception) -> JSONResponse:
-    logger.exception("Unhandled exception: %s %s", request.method, request.url)
+    # Solo el path: el query string puede llevar datos del comprador (GET /orders?q=<id de pago>)
+    logger.exception("Unhandled exception: %s %s", request.method, request.url.path)
     return error_response("INTERNAL_ERROR", 500)

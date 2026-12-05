@@ -1,0 +1,37 @@
+/* Seccion "Clave del widget" de Ajustes (solo admin): fila de la clave enmascarada con Mostrar/Ocultar y Copiar, y el boton de
+   regenerar. La tarjeta y el interruptor de dominio vienen de molecules/settings.css; los botones, de integrations.css. */
+
+.project-key__row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.project-key__row .copy-field { flex: 1 1 0%; width: auto; }
+.project-key__toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+@media (hover: hover) {
+  .project-key__toggle:hover { color: var(--color-text-primary); border-color: var(--color-border-strong); }
+}
+.project-key__toggle:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.project-key__rotate { align-self: flex-start; }
+.project-key__domain {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-default);
+}

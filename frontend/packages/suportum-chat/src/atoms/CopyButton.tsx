@@ -8,12 +8,14 @@ interface CopyButtonProps {
   label: string
   /** Aviso breve tras copiar, anunciado con aria-live. */
   copiedLabel: string
+  /** Avisa del resultado de cada intento (el portapapeles puede no estar disponible): permite mostrar el error al contenedor. */
+  onResult?: (ok: boolean) => void
 }
 
 const FEEDBACK_MS = 2000
 
-// Boton icono que copia un texto. Si el portapapeles no esta disponible no hace nada.
-export function CopyButton({ value, label, copiedLabel }: CopyButtonProps) {
+// Boton icono que copia un texto. Si el portapapeles no esta disponible no cambia el icono y avisa por onResult(false).
+export function CopyButton({ value, label, copiedLabel, onResult }: CopyButtonProps) {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
@@ -26,8 +28,11 @@ export function CopyButton({ value, label, copiedLabel }: CopyButtonProps) {
     try {
       await navigator.clipboard.writeText(value)
     } catch {
+      setCopied(false)
+      onResult?.(false)
       return
     }
+    onResult?.(true)
     setCopied(true)
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => setCopied(false), FEEDBACK_MS)

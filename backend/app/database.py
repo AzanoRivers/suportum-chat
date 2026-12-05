@@ -1,6 +1,7 @@
 import logging
 import sqlite3
-from typing import Optional
+import unicodedata
+from typing import Any, Optional
 
 import aiosqlite
 from pathlib import Path
@@ -10,6 +11,17 @@ logger = logging.getLogger("suportum")
 
 _db: Optional[aiosqlite.Connection] = None
 
+# Nombre de la funcion SQL de normalizacion que se registra en la conexion (busqueda sin acentos ni mayusculas, b22).
+FOLD_FUNCTION = "suportum_fold"
+
+
+def fold_text(value: Any) -> str:
+    """Texto en minusculas y sin acentos (NFKD sin marcas combinantes). None y no texto: cadena vacia. Pura y deterministica."""
+    if value is None:
+        return ""
+    text = unicodedata.normalize("NFKD", str(value))
+    return "".join(ch for ch in text if not unicodedata.combining(ch)).casefold()
+
 
 async def get_db() -> aiosqlite.Connection:
     global _db
@@ -18,6 +30,8 @@ async def get_db() -> aiosqlite.Connection:
         _db.row_factory = aiosqlite.Row
         await _db.execute("PRAGMA journal_mode=WAL")
         await _db.execute("PRAGMA foreign_keys=ON")
+        # La conexion es un singleton: la funcion se registra una sola vez, al abrirla
+        await _db.create_function(FOLD_FUNCTION, 1, fold_text, deterministic=True)
     return _db
 
 

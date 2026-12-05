@@ -158,3 +158,14 @@ asignacion de agente por parte del admin desde la UI, paginacion en servidor.
 - Pildoras y opciones segmentadas de 28 px de alto (36 px con `pointer: coarse`), fuente 12 px, gap 4 px. El campo de orden y el
   sentido comparten fila con wrap. Aria intacta: `aria-pressed` en pildoras, `radiogroup` en los segmentados, `role="group"` por fila.
 - Alto aproximado del panel abierto en el widget pequeno (staff): antes ~590 px, ahora ~330 px (cerca del 56 %).
+
+## Ajustes de revision
+
+- **Tiempos al dia:** `OrdersList` usa `useMinuteClock` (un tick por minuto, en pausa con la pestana oculta y al volver se renueva) y pasa `now` a `OrderCard` (memo): `vencida` y los tiempos relativos se recalculan sin re-renderizar entre ticks. `relativeTime(date, t, now)` acepta el instante.
+- **Fecha limite solo con dia:** `due_at` en formato `YYYY-MM-DD` vence al final de ESE dia en hora local (`dueEndMs`), no a las 00:00 UTC. Con hora se usa tal cual.
+- **Estado vacio por filtros:** "Limpiar filtros" solo se ofrece si volver a los estados por defecto muestra alguna orden (`resetShowsOrders`). Si solo hay ordenes en estado final, el boton es "Ver todas" (`showAll` del store: estados vacios, que equivale a todos).
+- **Tipo seleccionado que desaparecio:** la lista de tipos incluye los seleccionados aunque ya no esten en los datos (`typesOf(orders, selected)`), para poder quitarlos del filtro.
+- **Accesibilidad:** con `label` el boton de tamano de pagina muestra solo el tamano y el conteo filtrado se anuncia en un `span` `sr-only` con `aria-live="polite"`.
+- **Estilos:** `order-card--overdue` tiene regla (borde lateral e inferior en el color de prioridad alta). Se quito la clase sin CSS `filter-bar__action-text` y `clearStatuses` (sin uso en la app).
+- **Limite conocido:** el orden por importe compara el numero tal cual, sin conversion de moneda: con monedas distintas el orden es solo numerico y no equivale a valor real.
+

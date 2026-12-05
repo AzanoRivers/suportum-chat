@@ -1,0 +1,295 @@
+/* Panel Integraciones (Ajustes, solo admin): clave publica, claves de servidor y ayuda. Incluye el campo de solo lectura con
+   boton Copiar (molecula CopyField) y el ajuste del dialogo de clave de una sola vista.
+   Todo color-mix se declara en la regla del propio elemento (nunca en :root) para que siga al tema claro. */
+
+.integrations {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  /* Tarjeta de seccion de Ajustes (mismo lenguaje que .settings-section). */
+  padding: 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+}
+.integrations__title {
+  margin: 0;
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+.integrations__intro {
+  margin: -8px 0 0;
+  color: var(--color-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.integrations__section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.integrations__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.integrations__label {
+  margin: 0;
+  color: var(--color-text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.integrations__sublabel {
+  margin: 4px 0 0;
+  color: var(--color-text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.integrations__note {
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  line-height: 1.4;
+}
+.integrations__note--warn { color: var(--color-warning); }
+.theme-light-clean .integrations__note--warn { color: var(--color-text-primary); }
+.integrations__hint { color: var(--color-text-muted); font-size: 0.75rem; }
+.integrations__state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 16px 8px;
+  color: var(--color-text-muted);
+  font-size: 0.875rem;
+  text-align: center;
+}
+
+/* ── Botones ──────────────────────────────────────────────────── */
+.integrations__btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--ease-fast), background var(--ease-fast), filter var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.integrations__btn--primary {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  color: var(--color-text-on-accent, #fff);
+}
+.theme-light-clean .integrations__btn--primary { color: #fff; }
+.integrations__btn--danger {
+  border-color: var(--color-status-cancelled);
+  background: transparent;
+  color: var(--color-status-cancelled);
+}
+@media (hover: hover) {
+  .integrations__btn:hover:not(:disabled) { filter: brightness(1.1); }
+  .integrations__btn--danger:hover:not(:disabled) {
+    background: color-mix(in srgb, var(--color-status-cancelled) 14%, var(--color-bg-elevated));
+  }
+}
+.integrations__btn:focus-visible,
+.integrations__toggle:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.integrations__btn:disabled { cursor: default; opacity: 0.5; }
+
+/* ── Formulario de crear clave ────────────────────────────────── */
+.integrations__form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+}
+.integrations__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.integrations__field-label {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+.integrations__actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
+
+/* ── Lista de claves ──────────────────────────────────────────── */
+.server-keys {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.server-key {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--color-border-default);
+  border-left: 3px solid var(--color-status-active);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+}
+.server-key--revoked {
+  border-left-color: var(--color-border-strong);
+  opacity: 0.65;
+}
+.server-key__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+}
+.server-key__label {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.server-key__state {
+  flex: none;
+  padding: 0 8px;
+  border: 1px solid var(--color-status-active);
+  border-radius: 10px;
+  color: var(--color-status-active);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.6;
+}
+.theme-light-clean .server-key__state { color: var(--color-text-primary); }
+.server-key__state--revoked { border-color: var(--color-border-strong); color: var(--color-text-muted); }
+.server-key__prefix {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+}
+.server-key__meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin: 0;
+}
+.server-key__row {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  min-width: 0;
+  font-size: 0.75rem;
+}
+.server-key__row dt { flex: none; color: var(--color-text-muted); font-weight: 600; }
+.server-key__row dd { min-width: 0; margin: 0; overflow-wrap: anywhere; color: var(--color-text-secondary); }
+.server-key__ips { font-family: var(--font-mono); }
+
+/* ── Ayuda colapsable ─────────────────────────────────────────── */
+.integrations__toggle {
+  display: inline-flex;
+  align-items: center;
+  align-self: flex-start;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.integrations__chevron { transition: transform var(--ease-fast); }
+.integrations__chevron--open { transform: rotate(180deg); }
+.integrations__help { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+
+/* ── Campo de solo lectura con boton Copiar (CopyField) ───────── */
+.copy-field {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+  flex-wrap: wrap;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+}
+.copy-field--multiline { align-items: flex-start; }
+.copy-field__value {
+  /* Base 0: el valor nunca empuja al boton a otra fila (flex-wrap es solo para la linea de error). */
+  flex: 1 1 0%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.copy-field__value--block {
+  margin: 0;
+  padding: 6px 0;
+  overflow-x: auto;
+  text-overflow: clip;
+  white-space: pre;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) var(--sb-track);
+}
+.copy-field .copy-btn { margin: 0; }
+/* Fallo del portapapeles: fila propia bajo el valor. Vacia no ocupa espacio. */
+.copy-field__error {
+  flex: 1 1 100%;
+  color: var(--color-status-cancelled);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.copy-field__error:empty { display: none; }
+
+/* Dialogo de clave de una sola vista: la clave ocupa todo el ancho del dialogo, se ve completa (sin recorte) y se puede
+   seleccionar de un toque por si el portapapeles falla. */
+.suportum-root .dialog--key .copy-field { text-align: left; }
+.suportum-root .dialog--key .copy-field__value {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-user-select: all;
+  user-select: all;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .integrations__btn,
+  .integrations__chevron { transition: none; }
+}
+
+.integrations__section + .integrations__section {
+  padding-top: 12px;
+  border-top: 1px solid var(--color-border-subtle);
+}

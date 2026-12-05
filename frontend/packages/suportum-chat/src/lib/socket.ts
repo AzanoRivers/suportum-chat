@@ -2,11 +2,20 @@ import { io, Socket } from 'socket.io-client'
 import { useAuthStore } from '../store/authStore'
 import { loseSession } from '../store/sessionNoticeStore'
 import { getBaseUrl } from './config'
+import { shouldRecreateSocket } from './socketKey'
 
 let globalSocket: Socket | null = null
+// Clave (namespace) con la que se abrio el socket actual.
+let socketKey: string | null = null
 
 export function getSocket(token: string, apiKey: string): Socket {
+  // Clave regenerada: el namespace viejo ya no existe, se cierra el socket y se abre otro con la clave nueva.
+  if (globalSocket && shouldRecreateSocket(socketKey, apiKey)) {
+    globalSocket.disconnect()
+    globalSocket = null
+  }
   if (!globalSocket) {
+    socketKey = apiKey
     globalSocket = io(`${getBaseUrl()}/${apiKey}`, {
       // Callback: cada reconexion lee el token vigente. Un objeto fijo reenviaba el token
       // vencido tras un rato de inactividad y el servidor cerraba el socket en bucle.
@@ -35,4 +44,5 @@ export function getSocket(token: string, apiKey: string): Socket {
 export function disconnectSocket() {
   globalSocket?.disconnect()
   globalSocket = null
+  socketKey = null
 }

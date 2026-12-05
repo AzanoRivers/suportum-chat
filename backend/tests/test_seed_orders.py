@@ -75,8 +75,10 @@ def db_path(tmp_path, monkeypatch) -> Path:
     return path
 
 
-def _run(*args: str) -> int:
-    return seed_orders.main(list(args))
+def _run(*args: str, yes: bool = True) -> int:
+    # Las bases de prueba no son la de desarrollo por defecto: sembrar o limpiar exige --yes (salvo --list-projects)
+    extra = ["--yes"] if yes and "--list-projects" not in args else []
+    return seed_orders.main(list(args) + extra)
 
 
 def _seeded(path: Path, project: str = PROJECT) -> List[sqlite3.Row]:
@@ -118,8 +120,14 @@ def test_coherence_with_state_machine_and_dates(db_path):
 def test_details_follow_frontend_convention(db_path):
     _run("--project", SLUG)
     details = [json.loads(r["details"]) for r in _seeded(db_path)]
-    refs = [d["reference"] for d in details if "reference" in d]
-    assert len(refs) == len(set(refs))
+    # La referencia ORD-XXXXXXXX la deriva el backend del id: el seed ya no la siembra
+    assert not any("reference" in d for d in details)
+    for d in details:
+        if "items" in d:
+            assert isinstance(d["items"], list) and d["items"]
+            for item in d["items"]:
+                assert set(item) == {"sku", "name", "quantity", "unit_amount"}
+                assert isinstance(item["quantity"], int) and item["quantity"] >= 1 and item["unit_amount"] > 0
     assert any(set(d) == {"_seed"} for d in details)
     assert {d["currency"] for d in details if "currency" in d} == {"USD", "EUR"}
     assert all(9.90 <= d["amount"] <= 4890.00 for d in details if "amount" in d)
@@ -132,7 +140,7 @@ def test_details_follow_frontend_convention(db_path):
 def test_reset_is_reproducible(db_path):
     def snapshot():
         return sorted(
-            (r["title"], json.loads(r["details"]).get("reference"), r["status"], r["type"]) for r in _seeded(db_path)
+            (r["title"], r["payment_id"] or "", r["status"], r["type"]) for r in _seeded(db_path)
         )
 
     assert _run("--project", SLUG) == 0
@@ -188,7 +196,7 @@ def test_clean_does_not_touch_other_projects(db_path):
     assert len(_seeded(db_path, "p2")) == 60
     # Los ids de usuarios de p2 no se usan en p1 ni al revez
     p2_users = {r["id"] for r in _rows(db_path, "SELECT id FROM users WHERE project_id = 'p2'")}
-    assert {r["client_id"] for r in _seeded(db_path, "p2")} <= p2_users
+    assert {r["client_id"] for r in _seeded(db_path, "p2")} - {None} <= p2_users
 
 
 def test_reuses_real_users_and_completes_with_seed_users(db_path):
@@ -202,7 +210,7 @@ def test_reuses_real_users_and_completes_with_seed_users(db_path):
     seed_users = [u for u in users if u["username"].startswith("seed_")]
     # 5 clientes reales alcanzan; faltaba 1 agente de 3
     assert [u["role"] for u in seed_users] == ["agent"]
-    clients = {r["client_id"] for r in _seeded(db_path)}
+    clients = {r["client_id"] for r in _seeded(db_path)} - {None}  # los invitados de la API no tienen cuenta
     assert clients <= {"rc" + str(i) for i in range(5)}
     agents = {r["agent_id"] for r in _seeded(db_path) if r["agent_id"]}
     assert {"ra1", "ra2"} <= agents or len(agents) >= 1
@@ -287,3 +295,137 @@ async def test_seeded_orders_are_readable_through_the_orders_endpoint(db_path):
         assert order["client_name"]
         if order["status"] in ("taken", "completed"):
             assert order["agent_name"]
+
+
+# ---------------------------------------------------------------------------
+# Contrato de b21 (ordenes de ingreso por API) y correcciones de revision S1 a S4
+# ---------------------------------------------------------------------------
+
+def test_a_subset_of_orders_follows_the_api_intake_contract(db_path):
+    assert _run("--project", SLUG) == 0
+    rows = _seeded(db_path)
+    api = [r for r in rows if r["source"] == "api"]
+    assert len(api) == 12 and len(rows) == 60
+    assert len({r["payment_id"] for r in api}) == 12
+    for row in api:
+        details = json.loads(row["details"])
+        assert row["client_id"] is None  # invitado
+        assert row["payment_id"] and row["external_order_id"].startswith("SHOP-")
+        assert row["customer_email"].endswith("@example.com") and row["customer_name"]
+        assert details["_seed"] == "orders-v1" and "reference" not in details
+        assert details["payment"] == {"id": row["payment_id"], "provider": details["payment"]["provider"], "status": "paid"}
+        assert details["payment"]["provider"] in ("stripe", "paypal", "mercadopago")
+        assert details["currency"] in ("USD", "EUR") and details["amount"] > 0
+        total = sum(i["quantity"] * i["unit_amount"] for i in details["items"])
+        assert abs(total - details["amount"]) < 0.05
+    chat = [r for r in rows if r["source"] == "chat"]
+    assert len(chat) == 48 and all(r["client_id"] and r["payment_id"] is None for r in chat)
+    assert all(r["idempotency_key"].startswith("seed:orders-v1:") for r in rows)
+    assert len({r["idempotency_key"] for r in rows}) == 60
+
+
+def test_clean_keeps_a_real_chat_order_that_copies_the_seed_mark(db_path):
+    _add_user(db_path, "rc1", "ana", "client")
+    conn = sqlite3.connect(str(db_path))
+    # Un cliente puede enviar este details por POST /orders: no lleva la marca de la columna idempotency_key
+    conn.execute(
+        "INSERT INTO orders (id, project_id, type, title, details, status, client_id) VALUES"
+        " ('forged', ?, 'purchase', 'Orden real', '{\"_seed\": \"orders-v1\"}', 'pending', 'rc1')",
+        (PROJECT,),
+    )
+    conn.commit()
+    conn.close()
+    # La orden ajena no bloquea la siembra
+    assert _run("--project", SLUG) == 0
+    assert len(_seeded(db_path)) == 61
+    assert _run("--project", SLUG, "--clean") == 0
+    assert [r["id"] for r in _seeded(db_path)] == ["forged"]
+    assert _run("--project", SLUG, "--reset") == 0
+    assert len(_seeded(db_path)) == 61 and "forged" in {r["id"] for r in _seeded(db_path)}
+
+
+def test_legacy_seeded_orders_are_recognized_only_through_seed_users(db_path):
+    assert _run("--project", SLUG) == 0
+    conn = sqlite3.connect(str(db_path))
+    conn.execute("UPDATE orders SET idempotency_key = NULL, source = 'chat', payment_id = NULL,"
+        " client_id = (SELECT id FROM users WHERE role = 'client' LIMIT 1)")
+    conn.commit()
+    conn.close()
+    assert _run("--project", SLUG, "--clean") == 0
+    assert _seeded(db_path) == []
+
+
+def test_clean_never_deletes_real_admins_even_with_a_seed_lookalike_name(db_path):
+    assert _run("--project", SLUG) == 0
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        "INSERT INTO users (id, project_id, email, username, password, role)"
+        " VALUES ('boss', ?, 'seed_boss@seed.invalid', 'seed_boss', 'x', 'admin')",
+        (PROJECT,),
+    )
+    conn.commit()
+    conn.close()
+    assert _run("--project", SLUG, "--clean") == 0
+    assert [r["id"] for r in _rows(db_path, "SELECT id FROM users")] == ["boss"]
+
+
+def test_non_default_database_requires_yes(db_path, capsys):
+    assert _run("--project", SLUG, yes=False) == 2
+    out = capsys.readouterr().out
+    assert "NO es la de desarrollo" in out and "--yes" in out
+    assert _rows(db_path, "SELECT COUNT(*) AS n FROM orders")[0]["n"] == 0
+    assert _rows(db_path, "SELECT COUNT(*) AS n FROM users")[0]["n"] == 0
+    assert _run("--project", SLUG) == 0
+    assert _run("--project", SLUG, "--clean", yes=False) == 2
+    assert len(_seeded(db_path)) == 60
+    assert _run("--project", SLUG, "--reset", yes=False) == 2
+    assert _run("--list-projects", yes=False) == 0
+
+
+def test_default_database_does_not_need_yes(monkeypatch):
+    monkeypatch.setattr(settings, "DATABASE_URL", str(seed_orders.DEFAULT_DB_PATH))
+    assert seed_orders._is_default_db(str(seed_orders.DEFAULT_DB_PATH)) is True
+    assert seed_orders._is_default_db(str(seed_orders.DEFAULT_DB_PATH) + ".bak") is False
+
+
+def _legacy_insert(path, order_id, project, client, details, source="chat", key=None):
+    conn = sqlite3.connect(str(path))
+    conn.execute(
+        "INSERT INTO orders (id, project_id, type, title, details, status, client_id, source, idempotency_key)"
+        " VALUES (?, ?, 'purchase', 'T', ?, 'pending', ?, ?, ?)",
+        (order_id, project, json.dumps(details), client, source, key),
+    )
+    conn.commit()
+    conn.close()
+
+
+def test_clean_legacy_removes_old_style_seeded_orders_only(db_path, capsys):
+    _add_user(db_path, "rc1", "ana", "client")
+    _add_user(db_path, "rc2", "otra", "client", project="p2")
+    mark = {"_seed": "orders-v1"}
+    _legacy_insert(db_path, "old1", PROJECT, "rc1", dict(mark, reference="ORD-1007", amount=5))
+    _legacy_insert(db_path, "old2", PROJECT, "rc1", dict(mark))  # orden minima del script viejo
+    _legacy_insert(db_path, "other", "p2", "rc2", dict(mark, reference="ORD-1008"))  # otro proyecto
+    _legacy_insert(db_path, "real", PROJECT, "rc1", {"reference": "ORD-1009"})  # sin marca
+    _legacy_insert(db_path, "forged", PROJECT, "rc1", dict(mark, reference="MI-REF", note="x"))  # marca, otra referencia
+    _legacy_insert(db_path, "newer", PROJECT, "rc1", dict(mark, reference="ORD-1010"), key="seed:orders-v1:001")
+    _legacy_insert(db_path, "api", PROJECT, None, dict(mark, reference="ORD-1011"), source="api")
+
+    # Sembrar con ordenes viejas presentes se rechaza y no cambia nada
+    assert _run("--project", SLUG) == 1
+    assert len(_seeded(db_path)) == 6
+    capsys.readouterr()
+
+    assert _run("--project", SLUG, "--clean-legacy") == 0
+    assert "a borrar: 2" in capsys.readouterr().out
+    assert sorted(r["id"] for r in _seeded(db_path)) == ["api", "forged", "newer", "real"]
+    assert [r["id"] for r in _seeded(db_path, "p2")] == ["other"]
+    assert _run("--project", SLUG, "--clean-legacy", yes=False) == 2  # base no de desarrollo: exige --yes
+
+
+def test_reset_with_clean_legacy_leaves_the_database_ready(db_path):
+    _add_user(db_path, "rc1", "ana", "client")
+    _legacy_insert(db_path, "old1", PROJECT, "rc1", {"_seed": "orders-v1", "reference": "ORD-1001"})
+    assert _run("--project", SLUG, "--reset", "--clean-legacy") == 0
+    ids = {r["id"] for r in _seeded(db_path)}
+    assert "old1" not in ids and len(ids) == 60

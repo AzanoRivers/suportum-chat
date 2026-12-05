@@ -1,4 +1,7 @@
 import { readStoredPageSize } from '../lib/pagination.ts'
+import { readStorage, STORAGE_KEYS } from '../lib/safeStorage.ts'
+import { parseSoundPref } from '../lib/soundPref.ts'
+import { setChatSoundEnabled } from '../lib/chatAlert'
 import { useInboxViewStore } from './inboxViewStore'
 import { useOrderViewStore } from './orderViewStore'
 import { useTicketViewStore } from './ticketViewStore'
@@ -12,4 +15,10 @@ export function hydratePageSizes(): void {
   useTicketViewStore.setState({ pageSize })
   useUserViewStore.setState({ pageSize })
   useOrderViewStore.setState({ pageSize })
+}
+
+// Aplica la preferencia guardada de sonido de mensajes (por defecto activo). Con la persistencia apagada queda activo.
+export function hydrateChatSound(): void {
+  const stored = readStorage(STORAGE_KEYS.sound)
+  setChatSoundEnabled(parseSoundPref(stored.ok ? stored.value : null))
 }

@@ -93,7 +93,7 @@ export function UserFilters({ shown, total, bannedCount, onInvite }: UserFilters
           onClick={onInvite}
         >
           <UserPlus size={16} aria-hidden="true" />
-          <span className="filter-bar__action-text">{t('users.invite')}</span>
+          <span>{t('users.invite')}</span>
         </button>
       </FilterBar>
 

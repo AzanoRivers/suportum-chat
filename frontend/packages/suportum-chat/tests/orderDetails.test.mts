@@ -137,3 +137,12 @@ test('orderProgress: cancelada muestra el tramo recorrido y el final', () => {
   const noAgent = orderProgress('cancelled', false)
   assert.deepEqual(noAgent.steps.map((s) => s.id), ['pending'])
 })
+
+test('isOverdue: una fecha limite solo con dia vence al final de ese dia local, no a las 00:00 UTC', () => {
+  const details = { due_at: '2026-05-10' }
+  const endOfDay = new Date(2026, 4, 10, 23, 59, 59, 999).getTime()
+  assert.equal(isOverdue({ status: 'pending', details }, endOfDay), false)
+  assert.equal(isOverdue({ status: 'pending', details }, new Date(2026, 4, 10, 12, 0, 0).getTime()), false)
+  assert.equal(isOverdue({ status: 'pending', details }, endOfDay + 1), true)
+  assert.equal(isOverdue({ status: 'pending', details }, new Date(2026, 4, 11, 0, 0, 1).getTime()), true)
+})

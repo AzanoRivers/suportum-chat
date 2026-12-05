@@ -6,6 +6,7 @@ import { useNotificationStore } from '../store/notificationStore'
 import { useAutoRefreshOnMount } from '../hooks/useAutoRefreshOnMount'
 import { useSessionVerifier } from '../hooks/useSessionVerifier'
 import { useMessageAlert } from '../hooks/useMessageAlert'
+import { useOrderIntakeAlert } from '../hooks/useOrderIntakeAlert'
 import { useDirectSync } from '../hooks/useDirectSync'
 import { useBanState } from '../hooks/useBanState'
 import { useSocketAuth } from '../hooks/useSocketAuth'
@@ -28,7 +29,9 @@ import { disconnectSocket } from '../lib/socket'
 import { setBaseUrl } from '../lib/config'
 import { setPersistence } from '../lib/safeStorage'
 import { WIDGET_CSS } from '../lib/widgetCss'
-import { hydratePageSizes } from '../store/hydratePrefs'
+import { useActiveKeyStore } from '../store/activeKeyStore'
+import { resolveApiKey } from '../lib/socketKey'
+import { hydrateChatSound, hydratePageSizes } from '../store/hydratePrefs'
 import type { Locale } from '../i18n'
 
 type Theme = 'dark-dragon' | 'light-clean'
@@ -69,7 +72,7 @@ interface InnerProps {
 
 function SuportumChatInner({
   apiUrl,
-  apiKey,
+  apiKey: propApiKey,
   position,
   buttonLabel,
   userToken,
@@ -78,12 +81,15 @@ function SuportumChatInner({
 }: InnerProps) {
   const { t } = useI18n()
   const { token, setSession } = useAuthStore()
+  // Tras regenerar la clave desde Ajustes manda la nueva (el integrador sigue pasando la vieja por props): los sockets se reabren con ella.
+  const apiKey = resolveApiKey(propApiKey, useActiveKeyStore((s) => s.override))
   const { isOpen, isExpanded, isMinimized, open, close, restore, minimize: storeMinimize } = useWidgetStore()
   useEffect(() => { setBaseUrl(apiUrl) }, [apiUrl])
-  useEffect(() => { hydratePageSizes() }, [])
+  useEffect(() => { hydratePageSizes(); hydrateChatSound() }, [])
   useAutoRefreshOnMount(apiUrl, Boolean(apiKey))
   useSessionVerifier(apiUrl)
   useMessageAlert(apiKey)
+  useOrderIntakeAlert(apiKey)
   useDirectSync(apiUrl, apiKey)
   useBanState(apiKey)
   const checkSession = useSessionWatch()
@@ -95,6 +101,7 @@ function SuportumChatInner({
   useEffect(() => {
     if (!token || !apiKey) {
       disconnectSocket()
+      useActiveKeyStore.getState().reset()
       useNotificationStore.getState().reset()
       useBanStore.getState().reset()
       useTicketViewStore.getState().reset()

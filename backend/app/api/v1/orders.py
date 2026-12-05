@@ -2,7 +2,8 @@
 REST endpoints para gestion de ordenes.
 
 POST   /orders              : crea orden (client/agent/admin)
-GET    /orders              : listado con filtros por rol y query params
+POST   /orders/claim        : el comprador (client) vincula una compra de invitado probando posesion del comprobante (b22)
+GET    /orders              : listado con filtros, busqueda, orden y paginacion en el servidor (b22)
 GET    /orders/{order_id}   : get individual con IDOR por rol
 PATCH  /orders/{order_id}   : actualiza status/agent_id/details con validacion de transicion
 DELETE /orders/{order_id}   : solo admin, retorna 204
@@ -10,18 +11,23 @@ DELETE /orders/{order_id}   : solo admin, retorna 204
 Al crear y al hacer PATCH exitoso, emite order:updated via Socket.IO al room orders:board
 en el namespace /<api_key>.
 """
+import hmac
 import json
 import logging
-from typing import Optional, List, Dict, Any
+import re
+from typing import Optional, List, Dict, Any, Literal, Tuple
 from uuid import uuid4
 
 import aiosqlite
-from fastapi import APIRouter, Depends, HTTPException, Response, Query
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
+from pydantic import BaseModel, ConfigDict, Field
 
-from app.core.guards import get_scoped_project
+from app.core import rate_limit, security_events
+from app.core.bans import active_ban
+from app.core.client_ip import client_ip
+from app.core.guards import get_scoped_project, require_role
 from app.core.errors import error_response
-from app.database import get_db
+from app.database import FOLD_FUNCTION, fold_text, get_db
 from app.sockets.server import sio
 
 logger = logging.getLogger("suportum")
@@ -46,6 +52,27 @@ VALID_STATUSES: set = {"pending", "active", "taken", "completed", "cancelled"}
 
 # Estado terminal: no puede transicionar a ninguno
 TERMINAL_STATUS = "completed"
+
+# SELECT comun de lectura. LEFT JOIN: una orden de ingreso por API puede no tener cuenta de chat (client_id NULL).
+# client_name sale de la cuenta si existe, si no del nombre y por ultimo del correo que declaro el comercio.
+ORDER_SELECT = (
+    "SELECT o.id, o.project_id, o.type, o.title, o.details, o.status,"
+    "       o.client_id, COALESCE(c.username, o.customer_name, o.customer_email) AS client_name,"
+    "       o.agent_id,  a.username AS agent_name,"
+    "       o.created_at, o.updated_at,"
+    "       o.source, o.payment_id, o.external_order_id, o.customer_email"
+    " FROM orders o"
+    " LEFT JOIN users c ON o.client_id = c.id"
+    " LEFT JOIN users a ON o.agent_id = a.id"
+)
+
+# Ordenes de ingreso por API (source='api'): estas claves de details las fija el comercio con su pago y NADIE las reescribe por
+# PATCH (ni el cliente ni el staff). El staff si edita notas, prioridad y claves propias.
+API_LOCKED_DETAILS_KEYS = ("reference", "amount", "currency", "payment", "items")
+
+# GET /orders: tope temporal (el widget pide sin parametros y recibe hasta DEFAULT_LIST_LIMIT)
+DEFAULT_LIST_LIMIT = 500
+MAX_LIST_LIMIT = 1000
 
 # Limite de tamano del campo details (50 KB)
 DETAILS_MAX_BYTES = 50 * 1024
@@ -80,9 +107,31 @@ class PatchOrderRequest(BaseModel):
     details: Optional[Dict[str, Any]] = None
 
 
+def _preserve_locked_details(original_raw: Optional[str], incoming: Dict[str, Any]) -> Dict[str, Any]:
+    """details nuevo de una orden api: las claves reservadas se conservan del original aunque el PATCH las envie o las omita."""
+    try:
+        original = json.loads(original_raw) if original_raw else {}
+    except (ValueError, TypeError):
+        original = {}
+    if not isinstance(original, dict):
+        original = {}
+    merged = dict(incoming)
+    for key in API_LOCKED_DETAILS_KEYS:
+        if key in original:
+            merged[key] = original[key]
+        else:
+            merged.pop(key, None)
+    return merged
+
+
 # ---------------------------------------------------------------------------
 # Helper: construye dict de orden desde una row de DB
 # ---------------------------------------------------------------------------
+
+def order_reference(order_id: str) -> str:
+    """Referencia corta de lectura humana (la que el comprador cita en un ticket): ORD- + 8 primeros del id en mayusculas."""
+    return "ORD-" + str(order_id)[:8].upper()
+
 
 def _row_to_order(row: aiosqlite.Row) -> dict:
     raw_details = row["details"]
@@ -107,6 +156,11 @@ def _row_to_order(row: aiosqlite.Row) -> dict:
         "agent_name":   row["agent_name"],
         "created_at":   row["created_at"],
         "updated_at":   row["updated_at"],
+        "source":         row["source"],
+        "reference":         order_reference(row["id"]),
+        "payment_id":        row["payment_id"],
+        "external_order_id": row["external_order_id"],
+        "customer_email": row["customer_email"],
     }
 
 
@@ -175,14 +229,8 @@ async def create_order(
     await db.commit()
 
     async with db.execute(
-        "SELECT o.id, o.project_id, o.type, o.title, o.details, o.status,"
-        "       o.client_id, c.username AS client_name,"
-        "       o.agent_id,  a.username AS agent_name,"
-        "       o.created_at, o.updated_at"
-        " FROM orders o"
-        " JOIN users c ON o.client_id = c.id"
-        " LEFT JOIN users a ON o.agent_id = a.id"
-        " WHERE o.id = ? AND o.project_id = ?",
+        ORDER_SELECT
+        + " WHERE o.id = ? AND o.project_id = ?",
         (order_id, project_id),
     ) as cursor:
         row = await cursor.fetchone()
@@ -198,71 +246,358 @@ async def create_order(
 
 
 # ---------------------------------------------------------------------------
-# GET /orders
+# POST /orders/claim (b22)
 # ---------------------------------------------------------------------------
+
+CLAIM_USER_MAX_FAILS = 5
+CLAIM_IP_MAX_FAILS = 20
+CLAIM_WINDOW_SECONDS = 3600
+CLAIM_MAX_CANDIDATES = 20
+_CLAIM_REFERENCE_RE = re.compile(r"(?:ORD-)?([0-9A-F]{8})", re.IGNORECASE)
+# Prefijo que no puede coincidir con ningun id (los ids son hex y guiones): una referencia mal formada hace el mismo trabajo
+_CLAIM_NO_MATCH_PREFIX = "--------"
+
+
+class ClaimRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reference: str = Field(..., max_length=12)
+    payment_id: str = Field(..., max_length=200)
+
+
+def _same(left: str, right: str) -> bool:
+    """Igualdad en tiempo constante entre dos textos (comparados como bytes UTF-8)."""
+    return hmac.compare_digest(left.encode("utf-8"), right.encode("utf-8"))
+
+
+async def _claim_candidates(db: aiosqlite.Connection, project_id: str, prefix: str) -> List[aiosqlite.Row]:
+    async with db.execute(
+        "SELECT o.id, o.payment_id, o.customer_email FROM orders o"
+        " WHERE o.project_id = ? AND o.source = 'api' AND o.client_id IS NULL AND upper(substr(o.id, 1, 8)) = ?"
+        " ORDER BY o.id LIMIT ?",
+        (project_id, prefix, CLAIM_MAX_CANDIDATES),
+    ) as cursor:
+        return list(await cursor.fetchall())
+
+
+async def _evaluate_claim(
+    db: aiosqlite.Connection, project_id: str, user_id: str, reference: str, payment_id: str
+) -> Optional[str]:
+    """
+    Id de la unica orden reclamable, o None. Hace SIEMPRE el mismo trabajo (consulta, lectura de la cuenta, bloqueo y una
+    comparacion en tiempo constante por candidata y campo) acierte o falle, para que nada distinga el motivo del fallo.
+    """
+    match = _CLAIM_REFERENCE_RE.fullmatch(reference.strip())
+    prefix = match.group(1).upper() if match is not None else _CLAIM_NO_MATCH_PREFIX
+    sent_payment = payment_id.strip()
+
+    candidates = await _claim_candidates(db, project_id, prefix)
+
+    async with db.execute(
+        "SELECT email FROM users WHERE id = ? AND project_id = ? AND is_active = 1 AND role = 'client'",
+        (user_id, project_id),
+    ) as cursor:
+        user_row = await cursor.fetchone()
+    account_email = (user_row["email"] if user_row is not None else "").strip().lower()
+    banned = await active_ban(db, project_id, user_id) is not None
+
+    eligible = user_row is not None and not banned and match is not None and bool(sent_payment) and bool(account_email)
+    rows: List[Tuple[str, str, str]] = [
+        (r["id"], r["payment_id"] or "", (r["customer_email"] or "").strip().lower()) for r in candidates
+    ]
+    if not rows:
+        rows = [("", "", "")]  # misma cantidad minima de comparaciones cuando no hay candidatas
+    matches: List[str] = []
+    for order_id, stored_payment, stored_email in rows:
+        payment_ok = _same(sent_payment, stored_payment)
+        email_ok = _same(account_email, stored_email)
+        if payment_ok and email_ok and eligible and order_id and stored_payment and stored_email:
+            matches.append(order_id)
+    return matches[0] if len(matches) == 1 else None
+
+
+@router.post("/claim")
+async def claim_order(
+    body: ClaimRequest,
+    request: Request,
+    scoped: dict = Depends(require_role("client")),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> Any:
+    # El proyecto y el usuario salen SIEMPRE del JWT: nada del cuerpo los elige
+    project_id: str = scoped["project"]["id"]
+    user_id: str = scoped["user_id"]
+    ip = client_ip(request)
+    user_key = "order_claim_fail:user:" + user_id
+    ip_key = "order_claim_fail:ip:" + ip
+
+    # El intento se registra ANTES de evaluar (sin await entre el chequeo y el registro), asi una rafaga paralela no pasa
+    # el tope. Si resulta exito se descuenta: solo los fallos cuentan. Quien ya llego al tope no registra nada mas.
+    if not rate_limit.check_rate_limit(user_key, CLAIM_USER_MAX_FAILS, CLAIM_WINDOW_SECONDS):
+        return error_response("RATE_LIMITED", 429, {"Retry-After": str(CLAIM_WINDOW_SECONDS)})
+    if not rate_limit.check_rate_limit(ip_key, CLAIM_IP_MAX_FAILS, CLAIM_WINDOW_SECONDS):
+        rate_limit.release_attempt(user_key)
+        return error_response("RATE_LIMITED", 429, {"Retry-After": str(CLAIM_WINDOW_SECONDS)})
+
+    claimed_id = await _evaluate_claim(db, project_id, user_id, body.reference, body.payment_id)
+
+    if claimed_id is not None:
+        # Condicion en el propio UPDATE: si otra peticion la vinculo antes, esta no cambia nada y falla igual que el resto
+        cursor = await db.execute(
+            "UPDATE orders SET client_id = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now')"
+            " WHERE id = ? AND project_id = ? AND source = 'api' AND client_id IS NULL",
+            (user_id, claimed_id, project_id),
+        )
+        changed = cursor.rowcount
+        await cursor.close()
+        await db.commit()
+        if changed != 1:
+            claimed_id = None
+
+    if claimed_id is None:
+        # Sin referencia ni id de pago: solo quien intento y cuantas veces (agregado por IP y hora)
+        await security_events.record_aggregated(
+            db, security_events.KIND_ORDER_CLAIM_FAILED, ip, user_id, {"user_id": user_id, "project_id": project_id}
+        )
+        return error_response("NOT_FOUND", 404)
+
+    # Exito: el intento no cuenta (los fallos previos se conservan, un exito no los reinicia)
+    rate_limit.release_attempt(user_key)
+    rate_limit.release_attempt(ip_key)
+
+    async with db.execute(
+        ORDER_SELECT + " WHERE o.id = ? AND o.project_id = ?", (claimed_id, project_id)
+    ) as cursor:
+        row = await cursor.fetchone()
+    if row is None:
+        return error_response("INTERNAL_ERROR", 500)
+    order_dict = _row_to_order(row)
+
+    await security_events.record_event(
+        db, security_events.KIND_ORDER_CLAIM_SUCCESS, "info",
+        {"user_id": user_id, "order_id": claimed_id}, project_id=project_id, ip=ip,
+    )
+    await _emit_order_updated(db, project_id, order_dict, "updated")
+    return {"order": order_dict}
+
+
+# ---------------------------------------------------------------------------
+# GET /orders (b22: filtros, busqueda, orden y paginacion en el servidor)
+# ---------------------------------------------------------------------------
+
+# Limite cuando la peticion pagina u ordena explicitamente (el widget): sin offset ni sort rige el tope de compatibilidad.
+MAX_PAGED_LIMIT = 200
+MAX_TYPE_FILTERS = 20
+MAX_SEARCH_LENGTH = 100
+MAX_TYPES_RETURNED = 50
+
+# FROM de conteos y tipos: mismos JOIN que ORDER_SELECT para que `q` pueda buscar por nombre de cliente y de agente.
+_AGG_FROM = " FROM orders o LEFT JOIN users c ON o.client_id = c.id LEFT JOIN users a ON o.agent_id = a.id"
+
+# Prioridad y monto salen de details (JSON). json_valid protege de un details que no sea JSON; CASE evalua perezosamente.
+_PRIORITY_JSON = "CASE WHEN json_valid(o.details) THEN json_extract(o.details, '$.priority') END"
+_PRIORITY_RANK_SQL = (
+    "CASE " + _PRIORITY_JSON + " WHEN 'urgent' THEN 4 WHEN 'high' THEN 3 WHEN 'low' THEN 1 ELSE 2 END"
+)
+_AMOUNT_SQL = (
+    "CASE WHEN json_valid(o.details) AND json_type(o.details, '$.amount') IN ('integer', 'real')"
+    " THEN json_extract(o.details, '$.amount') END"
+)
+# Lista blanca fija del orden: nada que venga del cliente se interpola en el SQL, solo se elige una entrada de aqui.
+_SORT_COLUMNS: Dict[str, str] = {"activity": "o.updated_at", "created": "o.created_at"}
+
+_json_ok: Optional[bool] = None
+
+
+async def _json_available(db: aiosqlite.Connection) -> bool:
+    """True si este SQLite tiene JSON1 (se comprueba una vez). Si no, amount/priority caen a un orden estable por updated_at."""
+    global _json_ok
+    if _json_ok is None:
+        try:
+            async with db.execute("SELECT json_valid('{}'), json_extract('[1]', '$[0]')") as cursor:
+                await cursor.fetchone()
+            _json_ok = True
+        except Exception:
+            logger.warning("SQLite without JSON1: order listing sorts by updated_at and filters priority by text")
+            _json_ok = False
+    return _json_ok
+
+
+def _like_term(raw: str) -> str:
+    """Patron `%termino%` normalizado (sin acentos ni mayusculas) con el escape de %, _ y barra invertida para LIKE ... ESCAPE."""
+    folded = fold_text(raw.strip())
+    escaped = folded.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return "%" + escaped + "%"
+
+
+def _search_condition(term: str) -> Tuple[str, List[object]]:
+    """Condicion OR sobre los campos buscables. Una sola condicion: el resto se une con AND y nunca la amplia."""
+    fields = [
+        "o.title",
+        "'ORD-' || substr(o.id, 1, 8)",
+        "o.type",
+        "COALESCE(c.username, o.customer_name, o.customer_email)",
+        "a.username",
+        "o.customer_email",
+        "o.payment_id",
+        "o.external_order_id",
+    ]
+    pattern = _like_term(term)
+    parts = [FOLD_FUNCTION + "(" + field + ") LIKE ? ESCAPE '\\'" for field in fields]
+    return "(" + " OR ".join(parts) + ")", [pattern] * len(fields)
+
+
+def _order_by(sort: str, direction: str, json_ok: bool) -> str:
+    """ORDER BY completo. Los sin valor van al final con cualquier direccion y `o.id` desempata (mismo sentido)."""
+    dir_sql = "ASC" if direction == "asc" else "DESC"
+    if sort in _SORT_COLUMNS:
+        return "%s %s, o.id %s" % (_SORT_COLUMNS[sort], dir_sql, dir_sql)
+    if not json_ok:
+        return "o.updated_at %s, o.id %s" % (dir_sql, dir_sql)
+    if sort == "amount":
+        return "(%s) IS NULL, (%s) %s, o.id %s" % (_AMOUNT_SQL, _AMOUNT_SQL, dir_sql, dir_sql)
+    return "%s %s, o.id %s" % (_PRIORITY_RANK_SQL, dir_sql, dir_sql)  # priority
+
+
+def _priority_condition(priority: str, json_ok: bool) -> Tuple[str, List[object]]:
+    if json_ok:
+        return "COALESCE(" + _PRIORITY_JSON + ", 'normal') = ?", [priority]
+
+    # Sin JSON1: busqueda textual de la clave serializada por json.dumps (con o sin espacio tras los dos puntos)
+    def has(value: str) -> str:
+        return (
+            "(COALESCE(o.details, '') LIKE '%\"priority\": \"" + value + "\"%'"
+            " OR COALESCE(o.details, '') LIKE '%\"priority\":\"" + value + "\"%')"
+        )
+
+    if priority == "normal":
+        return "NOT (" + " OR ".join(has(v) for v in ("low", "high", "urgent")) + ")", []
+    return has(priority), []
+
 
 @router.get("")
 async def list_orders(
     status: Optional[str] = Query(default=None),
     agent_id: Optional[str] = Query(default=None),
     client_id: Optional[str] = Query(default=None),
+    type: Optional[str] = Query(default=None, max_length=2200),
+    priority: Optional[Literal["low", "normal", "high", "urgent"]] = Query(default=None),
+    assignment: Optional[Literal["all", "mine", "unassigned"]] = Query(default=None),
+    source: Optional[Literal["chat", "api"]] = Query(default=None),
+    q: Optional[str] = Query(default=None, max_length=MAX_SEARCH_LENGTH),
+    sort: Optional[Literal["activity", "created", "amount", "priority"]] = Query(default=None),
+    dir: Optional[Literal["asc", "desc"]] = Query(default=None),
+    limit_param: Optional[int] = Query(default=None, alias="limit", ge=1, le=MAX_LIST_LIMIT),
+    offset: Optional[int] = Query(default=None, ge=0, le=10_000_000),
     scoped: dict = Depends(get_scoped_project),
     db: aiosqlite.Connection = Depends(get_db),
-) -> dict:
+) -> Any:
     project_id: str = scoped["project"]["id"]
     user_id: str = scoped["user_id"]
     role: str = scoped["role"]
 
-    base_select = (
-        "SELECT o.id, o.project_id, o.type, o.title, o.details, o.status,"
-        "       o.client_id, c.username AS client_name,"
-        "       o.agent_id,  a.username AS agent_name,"
-        "       o.created_at, o.updated_at"
-        " FROM orders o"
-        " JOIN users c ON o.client_id = c.id"
-        " LEFT JOIN users a ON o.agent_id = a.id"
-    )
+    # Un `limit` explicito junto con offset o sort (el widget) admite como maximo 200. Sin offset ni sort rige el tope de
+    # compatibilidad (1000), y sin `limit` el defecto es 500.
+    limit: int = DEFAULT_LIST_LIMIT if limit_param is None else limit_param
+    if limit_param is not None and (offset is not None or sort is not None) and limit_param > MAX_PAGED_LIMIT:
+        return error_response("VALIDATION_ERROR", 400)
 
-    conditions: List[str] = ["o.project_id = ?"]
-    params: List[object] = [project_id]
+    type_filters: List[str] = []
+    if type is not None:
+        type_filters = [t.strip() for t in type.split(",") if t.strip()]
+        if len(type_filters) > MAX_TYPE_FILTERS or any(len(t) > 100 for t in type_filters):
+            return error_response("VALIDATION_ERROR", 400)
 
-    # Restriccion base por rol
+    json_ok = await _json_available(db)
+
+    # Condiciones por acumulacion, parametros siempre enlazados. `base` es todo salvo status y type.
+    base: List[str] = ["o.project_id = ?"]
+    base_params: List[object] = [project_id]
+
     if role == "client":
-        # Client solo ve sus propias ordenes; ignora client_id y agent_id externos
-        conditions.append("o.client_id = ?")
-        params.append(user_id)
+        # Client solo ve sus propias ordenes: ni client_id, agent_id, assignment, source ni q lo amplian
+        base.append("o.client_id = ?")
+        base_params.append(user_id)
     else:
-        # agent/admin: pueden usar client_id como filtro
         if client_id is not None:
-            conditions.append("o.client_id = ?")
-            params.append(client_id)
+            base.append("o.client_id = ?")
+            base_params.append(client_id)
+        if agent_id is not None:
+            base.append("o.agent_id = ?")
+            base_params.append(user_id if agent_id == "me" else agent_id)
+        if assignment == "mine":
+            base.append("o.agent_id = ?")
+            base_params.append(user_id)
+        elif assignment == "unassigned":
+            base.append("o.agent_id IS NULL")
+        if source is not None:
+            base.append("o.source = ?")
+            base_params.append(source)
 
-    # Filtro agent_id=me (solo agent/admin puede usarlo)
-    if agent_id is not None and role != "client":
-        if agent_id == "me":
-            conditions.append("o.agent_id = ?")
-            params.append(user_id)
-        else:
-            conditions.append("o.agent_id = ?")
-            params.append(agent_id)
+    if priority is not None:
+        cond, cond_params = _priority_condition(priority, json_ok)
+        base.append(cond)
+        base_params.extend(cond_params)
 
-    # Filtro por status (uno o varios separados por coma)
+    if q is not None and q.strip():
+        cond, cond_params = _search_condition(q)
+        base.append(cond)
+        base_params.extend(cond_params)
+
+    status_conditions: List[str] = []
+    status_params: List[object] = []
     if status is not None:
         requested_statuses = [s.strip() for s in status.split(",") if s.strip()]
         valid_requested = [s for s in requested_statuses if s in VALID_STATUSES]
         if valid_requested:
-            placeholders = ", ".join("?" for _ in valid_requested)
-            conditions.append("o.status IN (" + placeholders + ")")
-            params.extend(valid_requested)
+            status_conditions.append("o.status IN (" + ", ".join("?" for _ in valid_requested) + ")")
+            status_params.extend(valid_requested)
 
-    where_clause = " WHERE " + " AND ".join(conditions)
-    query = base_select + where_clause + " ORDER BY o.created_at DESC"
+    type_conditions: List[str] = []
+    type_params: List[object] = []
+    if type_filters:
+        type_conditions.append("o.type IN (" + ", ".join("?" for _ in type_filters) + ")")
+        type_params.extend(type_filters)
 
-    async with db.execute(query, tuple(params)) as cursor:
+    # Pagina: todos los filtros
+    page_sql = (
+        ORDER_SELECT + " WHERE " + " AND ".join(base + status_conditions + type_conditions)
+        + " ORDER BY " + _order_by(sort or "activity", dir or "desc", json_ok) + " LIMIT ? OFFSET ?"
+    )
+    page_params = base_params + status_params + type_params + [limit, offset or 0]
+    async with db.execute(page_sql, tuple(page_params)) as cursor:
         rows = await cursor.fetchall()
 
-    orders: List[dict] = [_row_to_order(row) for row in rows]
-    return {"orders": orders}
+    # total: todos los filtros
+    total_sql = "SELECT COUNT(*)" + _AGG_FROM + " WHERE " + " AND ".join(base + status_conditions + type_conditions)
+    async with db.execute(total_sql, tuple(base_params + status_params + type_params)) as cursor:
+        total_row = await cursor.fetchone()
+
+    # counts: todos los filtros MENOS status
+    counts_sql = (
+        "SELECT o.status, COUNT(*)" + _AGG_FROM + " WHERE " + " AND ".join(base + type_conditions) + " GROUP BY o.status"
+    )
+    async with db.execute(counts_sql, tuple(base_params + type_params)) as cursor:
+        count_rows = await cursor.fetchall()
+    counts: Dict[str, int] = {name: 0 for name in ("pending", "active", "taken", "completed", "cancelled")}
+    for count_row in count_rows:
+        counts[count_row[0]] = int(count_row[1])
+
+    # types: todos los filtros MENOS type
+    types_sql = (
+        "SELECT DISTINCT o.type" + _AGG_FROM + " WHERE " + " AND ".join(base + status_conditions)
+        + " ORDER BY o.type LIMIT ?"
+    )
+    async with db.execute(types_sql, tuple(base_params + status_params + [MAX_TYPES_RETURNED])) as cursor:
+        type_rows = await cursor.fetchall()
+
+    return {
+        "orders": [_row_to_order(row) for row in rows],
+        "total": int(total_row[0]) if total_row is not None else 0,
+        "limit": limit,
+        "offset": offset or 0,
+        "counts": counts,
+        "types": [row[0] for row in type_rows],
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -279,15 +614,7 @@ async def get_order(
     user_id: str = scoped["user_id"]
     role: str = scoped["role"]
 
-    base_select = (
-        "SELECT o.id, o.project_id, o.type, o.title, o.details, o.status,"
-        "       o.client_id, c.username AS client_name,"
-        "       o.agent_id,  a.username AS agent_name,"
-        "       o.created_at, o.updated_at"
-        " FROM orders o"
-        " JOIN users c ON o.client_id = c.id"
-        " LEFT JOIN users a ON o.agent_id = a.id"
-    )
+    base_select = ORDER_SELECT
 
     if role == "admin":
         query = base_select + " WHERE o.id = ? AND o.project_id = ?"
@@ -329,14 +656,14 @@ async def patch_order(
     # Obtener orden actual con IDOR segun rol
     if role == "admin":
         fetch_query = (
-            "SELECT id, status, agent_id, client_id"
+            "SELECT id, status, agent_id, client_id, source, details"
             " FROM orders WHERE id = ? AND project_id = ?"
         )
         fetch_params: tuple = (order_id, project_id)
 
     elif role == "agent":
         fetch_query = (
-            "SELECT id, status, agent_id, client_id"
+            "SELECT id, status, agent_id, client_id, source, details"
             " FROM orders WHERE id = ? AND project_id = ?"
         )
         fetch_params = (order_id, project_id)
@@ -344,7 +671,7 @@ async def patch_order(
     else:
         # Client: solo sus propias ordenes
         fetch_query = (
-            "SELECT id, status, agent_id, client_id"
+            "SELECT id, status, agent_id, client_id, source, details"
             " FROM orders WHERE id = ? AND project_id = ? AND client_id = ?"
         )
         fetch_params = (order_id, project_id, user_id)
@@ -359,6 +686,13 @@ async def patch_order(
     new_status: Optional[str] = body.status
     new_agent_id: Optional[str] = body.agent_id
     new_details: Optional[Dict[str, Any]] = body.details
+    is_api_order: bool = current_row["source"] == "api"
+
+    if new_details is not None and is_api_order:
+        # El comprador no toca el contenido de una orden de pago, y el staff no reescribe monto, pago, items ni referencia
+        if role == "client":
+            return error_response("FORBIDDEN", 403)
+        new_details = _preserve_locked_details(current_row["details"], new_details)
 
     # Validar transicion de estado si se solicita
     if new_status is not None:
@@ -425,14 +759,8 @@ async def patch_order(
 
     # Leer orden actualizada con JOINs
     async with db.execute(
-        "SELECT o.id, o.project_id, o.type, o.title, o.details, o.status,"
-        "       o.client_id, c.username AS client_name,"
-        "       o.agent_id,  a.username AS agent_name,"
-        "       o.created_at, o.updated_at"
-        " FROM orders o"
-        " JOIN users c ON o.client_id = c.id"
-        " LEFT JOIN users a ON o.agent_id = a.id"
-        " WHERE o.id = ? AND o.project_id = ?",
+        ORDER_SELECT
+        + " WHERE o.id = ? AND o.project_id = ?",
         (order_id, project_id),
     ) as cursor:
         updated_row = await cursor.fetchone()

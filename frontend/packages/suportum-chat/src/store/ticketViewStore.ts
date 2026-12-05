@@ -36,10 +36,8 @@ interface TicketViewState {
   /** Panel plegable con la informacion del ticket (barra del detalle). */
   detailOpen: boolean
   toggleStatus: (status: TicketStatus) => void
-  /** Reemplaza la seleccion de estados (por ejemplo, todos). */
+  /** Reemplaza la seleccion de estados (por ejemplo, todos). Lista vacia = todos los estados. */
   setStatuses: (statuses: TicketStatus[]) => void
-  /** Vacio = todos los estados. */
-  clearStatuses: () => void
   setSortField: (field: TicketSortField) => void
   setSortDirection: (direction: SortDirection) => void
   /** Aplica la busqueda: vuelve a la pagina 1 y sube viewChange solo si el valor normalizado cambia. */
@@ -94,8 +92,6 @@ export const useTicketViewStore = create<TicketViewState>((set) => ({
       const next = [...new Set(statuses)]
       return { activeStatuses: next, page: 1, viewChange: bumpViewChange(s.viewChange, !sameIds(next, s.activeStatuses)) }
     }),
-  clearStatuses: () =>
-    set((s) => ({ activeStatuses: [], page: 1, viewChange: bumpViewChange(s.viewChange, s.activeStatuses.length > 0) })),
   setSortField: (sortField) =>
     set((s) => ({ sortField, page: 1, viewChange: bumpViewChange(s.viewChange, sortField !== s.sortField) })),
   setSortDirection: (sortDirection) =>

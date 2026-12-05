@@ -1,32 +1,29 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { Package } from 'lucide-react'
+import { ArrowUp, Package } from 'lucide-react'
 import { ConnectionGate } from './ConnectionGate'
 import { OrderFilters, type OrdersMode } from './OrderFilters'
 import { OrderCreateForm } from './OrderCreateForm'
+import { OrderClaimDialog } from './OrderClaimDialog'
 import { useI18n } from '../i18n'
+import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { Spinner } from '../atoms/Spinner'
 import { OrderCard } from '../molecules/OrderCard'
 import { Pagination } from '../molecules/Pagination'
 import { useListTransition } from '../hooks/useListTransition'
 import { useScrollTopOnChange } from '../hooks/useScrollTopOnChange'
-import { useOrders } from '../hooks/useOrders'
-import { clampPage, sliceAt } from '../lib/pagination'
-import {
-  buildOrderSearchIndex,
-  countByStatus,
-  filterOrders,
-  searchOrders,
-  sortOrders,
-  typesOf,
-} from '../lib/orderView'
-import { useAuthStore } from '../store/authStore'
+import { useOrderListSync } from '../hooks/useOrders'
+import { useMinuteClock } from '../hooks/useMinuteClock'
+import { clampPage } from '../lib/pagination'
+import { hasNonStatusFilters, listEmptyKind, noMatchAction } from '../lib/orderView'
+import { sumCounts, typesWithSelected } from '../lib/orderQuery'
+import { useNotificationStore } from '../store/notificationStore'
 import { useOrderStore, type Order } from '../store/orderStore'
 import { useOrderViewStore } from '../store/orderViewStore'
 
 interface OrdersListProps {
   apiUrl: string
   apiKey: string
-  /** staff: agent y admin (con filtro de asignacion). client: solo sus ordenes, con "Nueva orden". */
+  /** staff: agent y admin (con filtro de asignacion). client: solo sus ordenes, con "Nueva orden" y "Vincular una compra". */
   mode: OrdersMode
   onSelectOrder: (order: Order) => void
 }
@@ -38,24 +35,30 @@ const INTRO_MS = 900
 let introPlayed = false
 // Duracion de la pulsacion de una tarjeta que cambio en vivo (debe cubrir la animacion de orders.css).
 const FRESH_MS = 1600
+// Cuanto dura el aviso de que la compra se vinculo.
+const CLAIM_NOTICE_MS = 5000
 
-// Ids de las ordenes que cambiaron (updated_at distinto o recien llegadas) desde la ultima lista vista. La primera lista
-// no cuenta (es la carga inicial) y la marca se retira sola. Reordenar por filtros no toca la lista: no pulsa.
-function useFreshIds(orders: readonly Order[]): ReadonlySet<string> {
-  const seen = useRef<Map<string, string>>(new Map(orders.map((o) => [o.id, o.updated_at])))
+// Ids de las ordenes que cambiaron (updated_at distinto o recien llegadas) desde la ultima pagina vista de la MISMA consulta.
+// La primera pagina no cuenta (es la carga inicial) y al cambiar de consulta (otra pagina, filtro, orden o busqueda) la marca
+// empieza de cero: navegar no pulsa. La marca se retira sola.
+function useFreshIds(orders: readonly Order[], queryKey: string | null): ReadonlySet<string> {
+  const seen = useRef<{ key: string | null; times: Map<string, string> }>({
+    key: queryKey,
+    times: new Map(orders.map((o) => [o.id, o.updated_at])),
+  })
   const [fresh, setFresh] = useState<ReadonlySet<string>>(() => new Set())
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     const previous = seen.current
-    seen.current = new Map(orders.map((o) => [o.id, o.updated_at]))
-    if (previous.size === 0) return
-    const changed = orders.filter((o) => previous.get(o.id) !== o.updated_at).map((o) => o.id)
+    seen.current = { key: queryKey, times: new Map(orders.map((o) => [o.id, o.updated_at])) }
+    if (previous.key !== queryKey || previous.times.size === 0) return
+    const changed = orders.filter((o) => previous.times.get(o.id) !== o.updated_at).map((o) => o.id)
     if (changed.length === 0) return
     setFresh((cur) => new Set([...cur, ...changed]))
     if (timer.current) clearTimeout(timer.current)
     timer.current = setTimeout(() => setFresh(new Set()), FRESH_MS)
-  }, [orders])
+  }, [orders, queryKey])
 
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current)
@@ -65,101 +68,143 @@ function useFreshIds(orders: readonly Order[]): ReadonlySet<string> {
 }
 
 // Lista de ordenes como tarjetas en grilla, con filtros por estado, tipo, prioridad y asignacion, busqueda, orden y
-// paginacion. La comparten staff y cliente. El cliente solo ve las suyas (lo decide el servidor) y puede crear una nueva.
+// paginacion. La comparten staff y cliente. El servidor filtra, busca, ordena y pagina (y da contadores y tipos): aqui solo
+// se pinta la pagina que llega. El cliente solo ve las suyas, puede crear una nueva y vincular una compra.
 function OrdersListContent({ apiUrl, apiKey, mode, onSelectOrder }: OrdersListProps) {
   const { t } = useI18n()
-  const { orders, isLoading, fetchOrders } = useOrders(apiUrl, apiKey)
-  const userId = useAuthStore((s) => s.userId)
-  const statuses = useOrderViewStore((s) => s.statuses)
+  const staff = mode === 'staff'
+  useOrderListSync(apiUrl, apiKey, staff)
+  const orders = useOrderStore((s) => s.orders)
+  const total = useOrderStore((s) => s.total)
+  const counts = useOrderStore((s) => s.counts)
+  const serverTypes = useOrderStore((s) => s.types)
+  const shownQuery = useOrderStore((s) => s.shownQuery)
+  const refreshing = useOrderStore((s) => s.refreshing)
+  const hasLoaded = useOrderStore((s) => s.hasLoaded)
   const types = useOrderViewStore((s) => s.types)
   const priority = useOrderViewStore((s) => s.priority)
   const assignment = useOrderViewStore((s) => s.assignment)
-  const sortField = useOrderViewStore((s) => s.sortField)
-  const sortDirection = useOrderViewStore((s) => s.sortDirection)
+  const source = useOrderViewStore((s) => s.source)
+  const search = useOrderViewStore((s) => s.search)
+  const newNotice = useOrderViewStore((s) => s.newNotice)
+  const showNewOrders = useOrderViewStore((s) => s.showNewOrders)
   const resetFilters = useOrderViewStore((s) => s.resetFilters)
+  const showAll = useOrderViewStore((s) => s.showAll)
   const page = useOrderViewStore((s) => s.page)
   const pageSize = useOrderViewStore((s) => s.pageSize)
   const setPage = useOrderViewStore((s) => s.setPage)
   const changePage = useOrderViewStore((s) => s.changePage)
   const viewChange = useOrderViewStore((s) => s.viewChange)
-  const search = useOrderViewStore((s) => s.search)
   const scrollRef = useRef<HTMLDivElement>(null)
   const [intro, setIntro] = useState(!introPlayed)
   const [showForm, setShowForm] = useState(false)
-  const fresh = useFreshIds(orders)
-  const staff = mode === 'staff'
+  const [claim, setClaim] = useState<{ opener: HTMLElement | null } | null>(null)
+  const [notice, setNotice] = useState<Feedback | null>(null)
+  const fresh = useFreshIds(orders, shownQuery)
+  const now = useMinuteClock()
 
-  // Texto buscable por orden: depende de la lista, no de la busqueda (cada tecla solo hace includes).
-  const searchIndex = useMemo(() => buildOrderSearchIndex(orders), [orders])
-  const searched = useMemo(() => searchOrders(orders, searchIndex, search), [orders, searchIndex, search])
-  // Los contadores de las pildoras de estado se calculan antes de filtrar por estado (pero ya con el resto de filtros).
-  const otherFilters = useMemo(
-    () => ({ statuses: [], types, priority, assignment: staff ? assignment : 'all' as const }),
-    [types, priority, assignment, staff],
-  )
-  const beforeStatus = useMemo(() => filterOrders(searched, otherFilters, userId), [searched, otherFilters, userId])
-  const statusCounts = useMemo(() => countByStatus(beforeStatus), [beforeStatus])
-  const orderTypes = useMemo(() => typesOf(orders), [orders])
-  const visible = useMemo(
-    () => sortOrders(filterOrders(beforeStatus, { ...otherFilters, statuses }, userId), sortField, sortDirection),
-    [beforeStatus, otherFilters, statuses, userId, sortField, sortDirection],
-  )
+  // Contadores de las pildoras y tipos salen de la respuesta (no de la pagina); un tipo elegido sin resultados sigue visible.
+  const orderTypes = useMemo(() => typesWithSelected(serverTypes, types), [serverTypes, types])
+  const allStatusesTotal = useMemo(() => sumCounts(counts), [counts])
 
-  // La pagina se re-acota si la lista se achica (filtrar, cambios en vivo): se pinta la valida y el store se sincroniza despues.
-  const safePage = clampPage(page, visible.length, pageSize)
+  // La pagina se re-acota con el total del servidor si baja (cambios en vivo): se pinta la valida y el store se sincroniza,
+  // lo que pide la pagina correcta. Solo con datos frescos: durante un refresco el total es el de la pagina anterior.
+  const safePage = clampPage(page, total, pageSize)
   useEffect(() => {
-    if (safePage !== page) setPage(safePage)
-  }, [safePage, page, setPage])
-  const pageItems = useMemo(() => sliceAt(visible, safePage, pageSize), [visible, safePage, pageSize])
+    if (hasLoaded && !refreshing && safePage !== page) setPage(safePage)
+  }, [hasLoaded, refreshing, safePage, page, setPage])
   useScrollTopOnChange(scrollRef, `${safePage}:${pageSize}`)
-  const grid = useListTransition(pageItems, viewChange, !intro)
+  const grid = useListTransition(orders, viewChange, !intro)
+
+  // Con la app abierta el icono del escritorio deja de acumular las llegadas que ya se ven (abrirla limpia el contador).
+  useEffect(() => {
+    if (!staff) return
+    const { setOrdersOpen } = useNotificationStore.getState()
+    setOrdersOpen(true)
+    return () => setOrdersOpen(false)
+  }, [staff])
 
   const hasOrders = orders.length > 0
+  const nonStatus = hasNonStatusFilters({ types, priority, assignment, source, search }, staff)
+  const emptyKind = listEmptyKind(total, allStatusesTotal, nonStatus)
+  const action = noMatchAction(nonStatus)
   useEffect(() => {
-    if (!intro || isLoading || !hasOrders) return
+    if (!intro || !hasLoaded || !hasOrders) return
     const timer = setTimeout(() => {
       introPlayed = true
       setIntro(false)
     }, INTRO_MS)
     return () => clearTimeout(timer)
-  }, [intro, isLoading, hasOrders])
+  }, [intro, hasLoaded, hasOrders])
 
   const handleCreated = useCallback(() => {
     setShowForm(false)
-    void fetchOrders(apiUrl)
-  }, [fetchOrders, apiUrl])
+    void useOrderStore.getState().refetch()
+  }, [])
+
+  // La compra se vinculo: aviso breve y la lista se vuelve a pedir (la tarjeta aparece y pulsa; tambien llega order:updated).
+  const handleClaimed = useCallback(() => {
+    setNotice({ type: 'success', message: t('orders.claim.done') })
+    void useOrderStore.getState().refetch()
+  }, [t])
+  useEffect(() => {
+    if (!notice) return
+    const timer = setTimeout(() => setNotice(null), CLAIM_NOTICE_MS)
+    return () => clearTimeout(timer)
+  }, [notice])
+  const closeClaim = useCallback(() => setClaim(null), [])
 
   return (
     <div className="orders-view" data-menu-bounds>
       <OrderFilters
         mode={mode}
-        shown={visible.length}
-        total={orders.length}
-        statusCounts={statusCounts}
+        shown={total}
+        total={allStatusesTotal}
+        statusCounts={counts}
         types={orderTypes}
         onCreate={staff ? undefined : () => setShowForm(true)}
+        onClaim={staff ? undefined : (opener) => setClaim({ opener })}
       />
 
-      <div ref={scrollRef} className="tickets-scroll smooth-scroll">
-        {isLoading && !hasOrders && (
+      {!staff && <FeedbackBanner feedback={notice} effect="none" />}
+
+      {staff && newNotice > 0 && (
+        <div className="orders-new-notice">
+          <button type="button" className="orders-new-notice__btn" onClick={showNewOrders}>
+            <ArrowUp size={14} aria-hidden="true" />
+            <span>{t(newNotice === 1 ? 'orders.newNoticeOne' : 'orders.newNotice').replace('{n}', String(newNotice))}</span>
+          </button>
+        </div>
+      )}
+
+      <div
+        className={['orders-refresh', refreshing ? 'orders-refresh--on' : ''].filter(Boolean).join(' ')}
+        role={refreshing ? 'status' : undefined}
+        aria-label={refreshing ? t('orders.refreshing') : undefined}
+        aria-hidden={refreshing ? undefined : true}
+      />
+
+      <div ref={scrollRef} className="tickets-scroll smooth-scroll" aria-busy={refreshing || undefined}>
+        {!hasLoaded && (
           <div className="tickets-state">
             <Spinner size="md" />
           </div>
         )}
 
-        {!isLoading && !hasOrders && (
+        {hasLoaded && !hasOrders && emptyKind === 'empty' && (
           <div className="tickets-state">
             <Package size={32} strokeWidth={1.5} />
             <span className="tickets-state__text">{t(staff ? 'orders.empty' : 'orders.emptyClient')}</span>
+            {!staff && <span className="tickets-state__text">{t('orders.emptyClientHint')}</span>}
           </div>
         )}
 
-        {hasOrders && grid.shown.length === 0 && (
+        {hasLoaded && !hasOrders && emptyKind === 'noMatch' && (
           <div className="tickets-state tx-fade-in">
             <Package size={32} strokeWidth={1.5} />
             <span className="tickets-state__text">{t('orders.noMatch')}</span>
-            <button type="button" className="filter-link filter-link--solid" onClick={resetFilters}>
-              {t('orders.filters.clearAll')}
+            <button type="button" className="filter-link filter-link--solid" onClick={action === 'clear' ? resetFilters : showAll}>
+              {t(action === 'clear' ? 'orders.filters.clearAll' : 'orders.filters.showAll')}
             </button>
           </div>
         )}
@@ -173,6 +218,7 @@ function OrdersListContent({ apiUrl, apiKey, mode, onSelectOrder }: OrdersListPr
                 index={index}
                 animate={intro && safePage === 1}
                 fresh={fresh.has(order.id)}
+                now={now}
                 onOpen={onSelectOrder}
               />
             ))}
@@ -180,16 +226,16 @@ function OrdersListContent({ apiUrl, apiKey, mode, onSelectOrder }: OrdersListPr
         )}
       </div>
 
-      <Pagination page={safePage} total={visible.length} pageSize={pageSize} onPage={changePage} />
+      <Pagination page={safePage} total={total} pageSize={pageSize} onPage={changePage} />
 
       {showForm && (
         <OrderCreateForm
-          apiUrl={apiUrl}
-          apiKey={apiKey}
           onCreated={handleCreated}
           onClose={() => setShowForm(false)}
         />
       )}
+
+      {claim && <OrderClaimDialog onClaimed={handleClaimed} onClosed={closeClaim} returnFocusTo={claim.opener} />}
     </div>
   )
 }
@@ -198,13 +244,12 @@ export function OrdersList(props: OrdersListProps) {
   const hasLoaded = useOrderStore((s) => s.hasLoaded)
   const failed = useOrderStore((s) => s.failed)
   const isLoading = useOrderStore((s) => s.isLoading)
-  const reload = useOrderStore((s) => s.fetchOrders)
   return (
     <ConnectionGate
       hasLoaded={hasLoaded}
       failed={failed}
       isLoading={isLoading}
-      onRetry={() => void reload(props.apiUrl)}
+      onRetry={() => void useOrderStore.getState().refetch(false)}
     >
       <OrdersListContent {...props} />
     </ConnectionGate>

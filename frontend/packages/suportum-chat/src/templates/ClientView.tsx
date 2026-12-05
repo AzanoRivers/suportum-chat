@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { MessageCircle, Headset, Package, User } from 'lucide-react'
+import { MessageCircle, Headset, Package, Settings } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { ChatPanel } from '../organisms/ChatPanel'
 import { OrdersList } from '../organisms/OrdersList'
@@ -7,7 +7,7 @@ import { OrderDetail } from '../organisms/OrderDetail'
 import { SlideStack } from '../organisms/SlideStack'
 import { useBackHandler } from '../hooks/useBackHandler'
 import { useOrderStore } from '../store/orderStore'
-import { ProfilePanel } from '../organisms/ProfilePanel'
+import { SettingsHub } from '../organisms/SettingsHub'
 import { SupportApp } from './SupportApp'
 import { OsShell } from './OsShell'
 import { INBOX_APP } from './InboxApp'
@@ -52,7 +52,7 @@ function OrderClientApp({ apiUrl, apiKey, setBackHandler }: AppRenderProps) {
       detailKey={selectedOrder?.id}
       list={<OrdersList apiUrl={apiUrl} apiKey={apiKey} mode="client" onSelectOrder={selectOrder} />}
       detail={selectedOrder ? (
-        <OrderDetail order={selectedOrder} role="client" apiUrl={apiUrl} apiKey={apiKey} />
+        <OrderDetail order={selectedOrder} role="client" />
       ) : null}
     />
   )
@@ -83,10 +83,10 @@ const CLIENT_DEFS: Record<(typeof CLIENT_APP_IDS)[number], AppDef> = {
   inbox: INBOX_APP,
   profile: {
     id: 'profile',
-    icon: User,
-    labelKey: 'users.profile.title',
+    icon: Settings,
+    labelKey: 'settings.tab',
     color: '#C084FC',
-    render: ({ apiUrl }) => <ProfilePanel apiUrl={apiUrl} />,
+    render: ({ apiUrl, setBackHandler }) => <SettingsHub apiUrl={apiUrl} setBackHandler={setBackHandler} />,
   },
 }
 

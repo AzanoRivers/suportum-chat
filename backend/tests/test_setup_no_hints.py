@@ -1,6 +1,6 @@
 """
-b07 seccion 11.3: POST /setup sin pistas. Slug, correo y usuario repetidos responden lo mismo (409 DATA_IN_USE),
-el hash de contrasena se gasta en todos los caminos y el resto de IntegrityError sigue como INTERNAL_ERROR.
+b07 seccion 11.3 y b23: POST /setup sin pistas. El slug lo genera el servidor (sin choque por nombre); correo y
+usuario repetidos responden lo mismo (409 DATA_IN_USE), el hash de contrasena se gasta en todos los caminos y el resto de IntegrityError sigue como INTERNAL_ERROR.
 Un proyecto nuevo siempre tiene project_id propio, asi que un choque de correo/usuario real no ocurre: se simula
 con una base proxy que lanza el IntegrityError que emitiria SQLite.
 """
@@ -91,21 +91,18 @@ async def _with_forced_error(env, message):
         env["app"].dependency_overrides.pop(get_db, None)
 
 
-async def test_slug_email_and_username_conflicts_are_identical(env):
-    first = await _setup(env, _body(slug="taken-slug", n=1))
+async def test_email_and_username_conflicts_are_identical(env):
+    first = await _setup(env, _body(n=1))
     assert first.status_code == 201, first.text
 
-    same_slug = await _setup(env, _body(slug="taken-slug", n=2))
     same_email = await _with_forced_error(env, "UNIQUE constraint failed: users.project_id, users.email")
     same_user = await _with_forced_error(env, "UNIQUE constraint failed: users.project_id, users.username")
 
-    responses = (same_slug, same_email, same_user)
-    for resp in responses:
+    for resp in (same_email, same_user):
         assert resp.status_code == 409
         assert resp.json() == {"error": {"code": "DATA_IN_USE"}}
-    assert same_slug.content == same_email.content == same_user.content
-    for resp in responses[1:]:
-        assert dict(resp.headers) == dict(responses[0].headers)
+    assert same_email.content == same_user.content
+    assert dict(same_user.headers) == dict(same_email.headers)
 
 
 async def test_other_integrity_errors_stay_internal_error(env):
@@ -119,17 +116,16 @@ async def test_setup_hashes_once_in_success_and_in_every_conflict(env, monkeypat
     real = setup_api.hash_password
     monkeypatch.setattr(setup_api, "hash_password", lambda p: calls.append(1) or real(p))
 
-    assert (await _setup(env, _body(slug="dup-slug", n=1))).status_code == 201
+    assert (await _setup(env, _body(n=1))).status_code == 201
     assert len(calls) == 1
-    assert (await _setup(env, _body(slug="dup-slug", n=2))).status_code == 409
-    assert len(calls) == 2
     assert (await _with_forced_error(env, "UNIQUE constraint failed: users.project_id, users.email")).status_code == 409
-    assert len(calls) == 3
+    assert len(calls) == 2
 
 
-async def test_old_codes_and_check_slug_are_gone(env):
-    await _setup(env, _body(slug="x-slug", n=1))
+async def test_check_slug_is_gone_and_client_slug_is_ignored(env):
+    first = await _setup(env, _body(slug="x-slug", n=1))
+    assert first.status_code == 201
     resp = await env["ac"].get("/api/v1/setup/check-slug/x-slug")
     assert resp.status_code in (404, 405)
-    dup = await _setup(env, _body(slug="x-slug", n=2))
-    assert dup.json()["error"]["code"] not in ("SLUG_TAKEN", "EMAIL_TAKEN", "USERNAME_TAKEN")
+    same = await _setup(env, _body(slug="x-slug", n=2))
+    assert same.status_code == 201

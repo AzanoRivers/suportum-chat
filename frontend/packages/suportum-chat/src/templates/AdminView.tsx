@@ -15,7 +15,7 @@ import { OrdersList } from '../organisms/OrdersList'
 import { OrderDetail } from '../organisms/OrderDetail'
 import { AdminUsers } from '../organisms/AdminUsers'
 import { UserDetail } from '../organisms/UserDetail'
-import { AdminSettings } from '../organisms/AdminSettings'
+import { SettingsHub } from '../organisms/SettingsHub'
 import { ADMIN_APP_IDS } from '../lib/launcherApps'
 import { canSeeApp, orderAppsForRole } from '../lib/machines/directMachine'
 import { SupportApp } from './SupportApp'
@@ -89,8 +89,6 @@ function OrderAdminApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderPro
         <OrderDetail
           order={selectedOrder}
           role={safeRole}
-          apiUrl={apiUrl}
-          apiKey={apiKey}
         />
       ) : null}
     />
@@ -171,7 +169,7 @@ const ADMIN_DEFS: Record<(typeof ADMIN_APP_IDS)[number], AppDef> = {
     icon: Settings,
     labelKey: 'settings.tab',
     color: '#94A3B8',
-    render: ({ apiUrl }) => <AdminSettings apiUrl={apiUrl} />,
+    render: ({ apiUrl, setBackHandler }) => <SettingsHub apiUrl={apiUrl} setBackHandler={setBackHandler} />,
   },
 }
 

@@ -23,6 +23,14 @@ const SUFFIX = '?inline'
 // raiz del HMR roto en Windows) y partia el modulo virtual en dos ids (uno con barras invertidas y otro con `/`).
 const slash = (p) => p.replace(/\\/g, '/')
 const PKG_SRC = slash(resolve(dirname(fileURLToPath(import.meta.url)), '..', 'src')) + '/'
+// En Windows el sistema de archivos no distingue mayusculas y Vite/Node pueden entregar la letra de unidad en distinto caso
+// (`C:/` vs `c:/`): solo para COMPARAR se baja todo a minusculas. Los ids conservan el caso original.
+const fold = (p) => (process.platform === 'win32' ? p.toLowerCase() : p)
+const PKG_SRC_KEY = fold(PKG_SRC)
+/** true si `file` (ya con barras `/`) esta dentro de `src/` del paquete, sin distinguir mayusculas en Windows. */
+export function isInPackageSrc(file) {
+  return fold(file).startsWith(PKG_SRC_KEY)
+}
 // El id virtual NO puede terminar en `.css`: los plugins CSS de Vite lo tratarian como una hoja y procesarian el JS que devolvemos.
 const ID_SUFFIX = '.js'
 const SOURCE_EXT = /\.(css|tsx?)$/
@@ -36,7 +44,7 @@ export default function suportumWidgetCss(opts = {}) {
     resolveId(source, importer) {
       if (!source.endsWith('.css' + SUFFIX) || !importer) return null
       const file = slash(resolve(dirname(importer.split('?')[0]), source.slice(0, -SUFFIX.length)))
-      if (!file.startsWith(PKG_SRC)) return null
+      if (!isInPackageSrc(file)) return null
       return PREFIX + file + ID_SUFFIX
     },
     async load(id) {
@@ -54,7 +62,7 @@ export default function suportumWidgetCss(opts = {}) {
     hotUpdate(options) {
       if (this.environment.name !== 'client') return
       const file = slash(options.file)
-      if (!file.startsWith(PKG_SRC) || !SOURCE_EXT.test(file)) return
+      if (!isInPackageSrc(file) || !SOURCE_EXT.test(file)) return
       const mods = []
       for (const id of loaded) {
         const mod = this.environment.moduleGraph.getModuleById(id)

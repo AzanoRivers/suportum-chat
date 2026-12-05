@@ -176,7 +176,7 @@ async def create_user(
     user_role = body.role if body.role in VALID_ROLES else "client"
 
     user_id = str(uuid4())
-    hashed = hash_password(body.password)
+    hashed = await asyncio.to_thread(hash_password, body.password)
     ts = now_iso()
 
     try:
@@ -273,7 +273,7 @@ async def patch_user(
         if not body.password.strip():
             return error_response("VALIDATION_ERROR", 400)
         set_clauses.append("password = ?")
-        update_params.append(hash_password(body.password))
+        update_params.append(await asyncio.to_thread(hash_password, body.password))
 
     if body.email is not None:
         if not body.email.strip():

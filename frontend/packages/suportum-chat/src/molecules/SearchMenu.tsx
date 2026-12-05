@@ -12,13 +12,15 @@ interface SearchMenuProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   placeholder: string
+  /** Pausa de escritura antes de aplicar. Por defecto 200 ms. */
+  debounceMs?: number
 }
 
-const DEBOUNCE_MS = 200
+const DEFAULT_DEBOUNCE_MS = 200
 
 // Boton de lupa con un campo de busqueda flotante bajo la barra (se posiciona contra .filter-bar, no empuja la lista).
 // El input es controlado e inmediato; el store solo recibe el valor tras una pausa. Cerrar conserva la busqueda.
-export function SearchMenu({ value, onApply, open, onOpenChange, placeholder }: SearchMenuProps) {
+export function SearchMenu({ value, onApply, open, onOpenChange, placeholder, debounceMs = DEFAULT_DEBOUNCE_MS }: SearchMenuProps) {
   const { t } = useI18n()
   const [draft, setDraft] = useState(value)
   const wrapRef = useRef<HTMLSpanElement>(null)
@@ -43,9 +45,9 @@ export function SearchMenu({ value, onApply, open, onOpenChange, placeholder }: 
     const timer = setTimeout(() => {
       appliedRef.current = draft
       onApply(draft)
-    }, DEBOUNCE_MS)
+    }, debounceMs)
     return () => clearTimeout(timer)
-  }, [draft, onApply])
+  }, [draft, onApply, debounceMs])
 
   useLayoutEffect(() => {
     if (open) inputRef.current?.focus()

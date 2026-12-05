@@ -32,6 +32,20 @@ logger = logging.getLogger("suportum.security")
 KIND_CIRCUIT_OPEN = "REGISTRATION_CIRCUIT_OPEN"
 KIND_RATE_LIMITED = "REGISTRATION_RATE_LIMITED"
 KIND_CAPTCHA_ABUSE = "CAPTCHA_ABUSE"
+# b21: claves de servidor del ingreso de ordenes. Los dos primeros son agregados por IP y hora (warning); los dos
+# ultimos son una fila por accion (info). Nunca llevan la clave completa: solo el prefijo visible.
+KIND_SERVER_KEY_INVALID = "server_key_invalid"
+KIND_SERVER_KEY_IP_DENIED = "server_key_ip_denied"
+KIND_SERVER_KEY_CREATED = "server_key_created"
+KIND_SERVER_KEY_REVOKED = "server_key_revoked"
+# b22: reclamo de compras por el comprador. El fallo es agregado por IP, usuario y hora (warning, sin referencia ni id de
+# pago); el exito es una fila por accion (info) con el usuario y el id de la orden.
+KIND_ORDER_CLAIM_FAILED = "order_claim_failed"
+KIND_ORDER_CLAIM_SUCCESS = "order_claim_success"
+# b23: rotacion de la api_key publica por el admin. Una fila por accion (info), con el usuario; nunca la clave.
+KIND_PROJECT_KEY_ROTATED = "project_key_rotated"
+# b23 T4: el admin activa o apaga la validacion de dominio del proyecto (payload con el nuevo valor).
+KIND_PROJECT_DOMAIN_POLICY_CHANGED = "project_domain_policy_changed"
 
 AGG_WINDOW_SECONDS = 3600
 FLUSH_EVERY = 10

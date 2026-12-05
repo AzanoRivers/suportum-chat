@@ -1,27 +1,50 @@
-import { useEffect } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { useOrderStore, type Order } from '../store/orderStore'
+import { useOrderViewStore } from '../store/orderViewStore'
 import { useSocket } from './useSocket'
 import { apiClient } from '../lib/api'
 import { claimListOwner } from '../store/sessionReset'
+import { createDebouncer } from '../lib/debounce'
+import { isNewestFirstPage, orderQueryString, ORDER_REFETCH_DEBOUNCE_MS } from '../lib/orderQuery'
+import { shouldNoteNewOrder } from '../lib/orderIntake'
 
-// sync (por defecto true): mantiene la lista al dia (revalida al montar y al reconectar, y escucha
-// order:updated). Los consumidores que solo ejecutan acciones pasan false para no repetirlo.
-export function useOrders(apiUrl: string, apiKey: string, sync = true) {
-  const { orders, selectedOrder, isLoading, fetchOrders, addOrder, updateOrder, selectOrder } =
-    useOrderStore()
+/**
+ * Mantiene al dia la lista de Ordenes mientras la app esta montada (solo la usa OrdersList). La vista (filtros, busqueda,
+ * orden, pagina y tamano) sale de orderViewStore y se pide al servidor: cada cambio de la consulta dispara una peticion. Con
+ * la app desmontada los eventos no llegan, asi que lo ocurrido entonces se recupera al volver a pedir la pagina al montar.
+ *
+ * Tiempo real (`order:updated`): una orden que ya esta en la pagina se reemplaza en el lugar y, en todo caso, se vuelve a
+ * pedir la pagina tras una pausa (los contadores y los filtros pueden haber cambiado). Una orden creada no se inserta a mano:
+ * en la vista "lo mas nuevo arriba" el refresco la muestra; en otra vista, el staff recibe el aviso "N ordenes nuevas".
+ * Tras reconectar el socket se pudieron perder eventos: se vuelve a pedir la pagina.
+ */
+export function useOrderListSync(apiUrl: string, apiKey: string, staff: boolean): void {
   const role = useAuthStore((s) => s.role)
   const userId = useAuthStore((s) => s.userId)
   const socket = useSocket(apiKey)
+  const statuses = useOrderViewStore((s) => s.statuses)
+  const types = useOrderViewStore((s) => s.types)
+  const priority = useOrderViewStore((s) => s.priority)
+  const assignment = useOrderViewStore((s) => s.assignment)
+  const source = useOrderViewStore((s) => s.source)
+  const search = useOrderViewStore((s) => s.search)
+  const sortField = useOrderViewStore((s) => s.sortField)
+  const sortDirection = useOrderViewStore((s) => s.sortDirection)
+  const page = useOrderViewStore((s) => s.page)
+  const pageSize = useOrderViewStore((s) => s.pageSize)
 
-  // Siempre se revalida al montar: los listeners de socket solo existen con la app montada, asi que
-  // lo ocurrido mientras estaba desmontada o sin conexion solo se recupera pidiendo la lista. Con
-  // datos ya cargados es silencioso (no hay parpadeo) y una peticion en vuelo se reutiliza.
+  const query = useMemo(
+    () => orderQueryString({ statuses, types, priority, assignment, source, search, sortField, sortDirection, page, pageSize }, staff),
+    [statuses, types, priority, assignment, source, search, sortField, sortDirection, page, pageSize, staff],
+  )
+
+  // Siempre se pide al montar y cada vez que cambia la consulta. Con datos ya cargados es silencioso (la grilla no parpadea)
+  // y una peticion en vuelo de la misma consulta se reutiliza; una consulta distinta descarta la anterior.
   useEffect(() => {
-    if (!sync) return
     claimListOwner(apiUrl)
-    void fetchOrders(apiUrl)
-  }, [apiUrl, userId, sync, fetchOrders])
+    void useOrderStore.getState().fetchPage(query)
+  }, [apiUrl, userId, query])
 
   // Agent/admin: unirse al room orders:board para recibir updates en tiempo real
   useEffect(() => {
@@ -30,20 +53,32 @@ export function useOrders(apiUrl: string, apiKey: string, sync = true) {
   }, [socket, role])
 
   useEffect(() => {
-    if (!socket || !sync) return
-    const handler = ({ order, action }: { order: Order; action: string }) => {
-      if (action === 'created') addOrder(order)
-      else updateOrder(order)
+    if (!socket) return
+    const refresh = createDebouncer(() => { void useOrderStore.getState().refetch() }, ORDER_REFETCH_DEBOUNCE_MS)
+    const handler = ({ order, action }: { order?: Order; action?: string }) => {
+      if (!order?.id) return
+      if (action === 'created') {
+        const view = useOrderViewStore.getState()
+        if (shouldNoteNewOrder({ staff, newestFirstPage: isNewestFirstPage(view) })) view.noteNewOrders(1)
+      } else {
+        useOrderStore.getState().updateOrder(order)
+      }
+      refresh.call()
     }
-    // Tras una reconexion se pudieron perder actualizaciones: se vuelve a pedir la lista.
-    const onConnect = () => { void fetchOrders(apiUrl) }
+    const onConnect = () => { void useOrderStore.getState().refetch(false) }
     socket.on('order:updated', handler)
     socket.on('connect', onConnect)
     return () => {
+      refresh.cancel()
       socket.off('order:updated', handler)
       socket.off('connect', onConnect)
     }
-  }, [socket, sync, apiUrl, addOrder, updateOrder, fetchOrders])
+  }, [socket, staff])
+}
+
+/** Acciones sobre ordenes (crear y cambiar de estado). No sincronizan la lista: eso lo hace useOrderListSync. */
+export function useOrderActions() {
+  const updateOrder = useOrderStore((s) => s.updateOrder)
 
   const createOrder = async (data: {
     type: string
@@ -51,7 +86,7 @@ export function useOrders(apiUrl: string, apiKey: string, sync = true) {
     details?: Record<string, unknown>
   }): Promise<void> => {
     await apiClient.post('/api/v1/orders', data)
-    await fetchOrders(apiUrl)
+    await useOrderStore.getState().refetch()
   }
 
   // agentId (opcional): asigna el agente en la misma peticion (un agent solo puede asignarse a si mismo).
@@ -64,5 +99,5 @@ export function useOrders(apiUrl: string, apiKey: string, sync = true) {
     updateOrder(updated.order)
   }
 
-  return { orders, isLoading, selectedOrder, createOrder, updateOrderStatus, selectOrder, fetchOrders }
+  return { createOrder, updateOrderStatus }
 }

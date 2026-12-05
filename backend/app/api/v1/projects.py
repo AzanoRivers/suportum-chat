@@ -12,18 +12,20 @@ import base64
 import json
 import logging
 import re
-import uuid
+import secrets
 from typing import Any, Dict, Optional
 
 import aiosqlite
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 
 from app.config import settings
-from app.core.domain import extract_request_domain
+from app.core.client_ip import client_ip as resolve_client_ip
+from app.core.domain import domain_allowed, domain_enforced, extract_request_domain
 from app.core.errors import error_response
 from app.core.guards import require_admin
 from app.core.rate_limit import check_rate_limit
+from app.core.security_events import KIND_PROJECT_DOMAIN_POLICY_CHANGED, KIND_PROJECT_KEY_ROTATED, record_event
 from app.core.upload import (
     ALLOWED_MIMES,
     compress_to_webp,
@@ -38,7 +40,7 @@ logger = logging.getLogger("suportum")
 
 router = APIRouter()
 
-_PROJECT_FIELDS = "id, name, api_key, slug, settings, plan, is_active, created_at, updated_at"
+_PROJECT_FIELDS = "id, name, api_key, slug, settings, plan, is_active, enforce_domain, created_at, updated_at"
 
 _LOGO_DATA_URI_RE = re.compile(
     r"^data:image/(png|jpeg|gif|webp);base64,([A-Za-z0-9+/=]+)$"
@@ -48,6 +50,7 @@ _LOGO_DATA_URI_RE = re.compile(
 class ProjectPatchBody(BaseModel):
     name: Optional[str] = None
     settings: Optional[Dict[str, Any]] = None
+    enforce_domain: Optional[StrictBool] = None
 
 
 def _row_to_project(row) -> dict:
@@ -57,6 +60,7 @@ def _row_to_project(row) -> dict:
     except (ValueError, TypeError):
         d["settings"] = {}
     d["is_active"] = bool(d.get("is_active", 1))
+    d["enforce_domain"] = bool(d.get("enforce_domain", 1))
     return d
 
 
@@ -130,16 +134,12 @@ async def verify_project(
     resuelto que llega con domain = NULL (self-heal para proyectos creados
     antes de este feature, o si el bind inicial en /setup fallo).
     """
-    client_ip = (
-        request.headers.get("CF-Connecting-IP")
-        or request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-        or (request.client.host if request.client else "unknown")
-    )
+    client_ip = resolve_client_ip(request)
     if not check_rate_limit(f"verify:{client_ip}", 30, 60):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
 
     async with db.execute(
-        "SELECT id, domain FROM projects WHERE api_key = ? AND is_active = 1",
+        "SELECT id, domain, enforce_domain FROM projects WHERE api_key = ? AND is_active = 1",
         (api_key,),
     ) as cursor:
         project = await cursor.fetchone()
@@ -148,6 +148,11 @@ async def verify_project(
         return ProjectVerifyResponse(status="not_found")
 
     request_domain = extract_request_domain(request)
+    project_data = dict(project)
+
+    # enforce_domain = 0: solo vale la api_key. No se compara ni se enlaza dominio (no se escribe `domain`).
+    if not domain_enforced(project_data):
+        return ProjectVerifyResponse(status="ready")
 
     if project["domain"] is None:
         # Primera vez que se ve esta key con un dominio resuelto: bindear.
@@ -162,7 +167,7 @@ async def verify_project(
         await db.commit()
         return ProjectVerifyResponse(status="ready")
 
-    if request_domain is not None and project["domain"] == request_domain:
+    if domain_allowed(project_data, request_domain):
         return ProjectVerifyResponse(status="ready")
 
     return ProjectVerifyResponse(status="domain_mismatch")
@@ -191,6 +196,7 @@ async def get_project_me(
 @router.patch("/me")
 async def update_project_me(
     body: ProjectPatchBody,
+    request: Request,
     scoped: dict = require_admin,
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict:
@@ -223,6 +229,12 @@ async def update_project_me(
         merged = {**existing, **body.settings}
         update_fields["settings"] = json.dumps(merged)
 
+    policy_changed = False
+    if body.enforce_domain is not None:
+        new_value = 1 if body.enforce_domain else 0
+        policy_changed = new_value != int(project.get("enforce_domain", 1))
+        update_fields["enforce_domain"] = new_value
+
     update_fields["updated_at"] = now_iso()
 
     # SET clause: column names son strings literales del codigo, no del usuario
@@ -234,6 +246,17 @@ async def update_project_me(
     )
     await db.commit()
 
+    if policy_changed:
+        await record_event(
+            db,
+            KIND_PROJECT_DOMAIN_POLICY_CHANGED,
+            "warning",
+            {"user_id": scoped["user_id"], "enforce_domain": bool(body.enforce_domain)},
+            project_id=project_id,
+            ip=resolve_client_ip(request),
+        )
+        logger.info("project_domain_policy_changed project=%s user=%s", project_id, scoped["user_id"])
+
     # Retornar estado actualizado
     async with db.execute(
         f"SELECT {_PROJECT_FIELDS} FROM projects WHERE id = ?",
@@ -243,22 +266,44 @@ async def update_project_me(
     return _row_to_project(updated_row)
 
 
+ROTATE_KEY_MAX_PER_HOUR = 5
+ROTATE_KEY_WINDOW_SECONDS = 3600
+
+
 @router.post("/me/rotate-key")
 async def rotate_project_key(
+    request: Request,
     scoped: dict = require_admin,
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict:
+    """
+    Rota la api_key publica del proyecto (solo admin, 5 por hora por proyecto). La clave anterior deja de funcionar al
+    instante (un UPDATE atomico; toda busqueda por api_key lee la base). No cambia `domain` ni invalida JWT (llevan
+    `project_id`, no la clave). Formato: `sproj_` + 32 hex, igual que /setup. La clave nueva solo viaja en esta respuesta.
+    """
     project_id: str = scoped["project"]["id"]
-    new_key = f"sproj_{uuid.uuid4().hex}"
+    if not check_rate_limit(f"rotate_key:{project_id}", ROTATE_KEY_MAX_PER_HOUR, ROTATE_KEY_WINDOW_SECONDS):
+        raise HTTPException(
+            status_code=429,
+            detail="RATE_LIMITED",
+            headers={"Retry-After": str(ROTATE_KEY_WINDOW_SECONDS)},
+        )
+    new_key = f"sproj_{secrets.token_hex(16)}"
     await db.execute(
         "UPDATE projects SET api_key = ?, updated_at = ? WHERE id = ?",
         (new_key, now_iso(), project_id),
     )
     await db.commit()
-    return {
-        "api_key": new_key,
-        "warning": "Actualiza apiKey en todos los sitios donde instalaste el widget.",
-    }
+    await record_event(
+        db,
+        KIND_PROJECT_KEY_ROTATED,
+        "info",
+        {"user_id": scoped["user_id"]},
+        project_id=project_id,
+        ip=resolve_client_ip(request),
+    )
+    logger.info("project_key_rotated project=%s user=%s", project_id, scoped["user_id"])
+    return {"api_key": new_key, "warning": "UPDATE_EVERYWHERE"}
 
 
 @router.post("/me/logo")

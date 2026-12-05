@@ -3,10 +3,10 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { createRequire } from 'node:module'
-import { join } from 'node:path'
+import { join, sep } from 'node:path'
 import { test } from 'node:test'
 import { CSS_MARKER, auditCss, extractCss } from '../scripts/audit-css.mjs'
-import suportumWidgetCss from '../scripts/vite-plugin-widget-css.mjs'
+import suportumWidgetCss, { isInPackageSrc } from '../scripts/vite-plugin-widget-css.mjs'
 import { PKG_ROOT } from './helpers/css.mts'
 
 const require = createRequire(import.meta.url)
@@ -104,4 +104,15 @@ test('el CSS no depende de NODE_ENV (vite build lo fija en production y no debe 
   const script = "const { compileWidgetCss } = require('./scripts/compile-widget-css.cjs');compileWidgetCss(process.argv[1]).then((r) => process.stdout.write(r.ok ? r.css : 'ERROR'))"
   const out = execFileSync(process.execPath, ['-e', script, ENTRY], { cwd: PKG_ROOT, env: { ...process.env, NODE_ENV: 'production' }, maxBuffer: 64 * 1024 * 1024 })
   assert.equal(out.toString('utf8'), r.css)
+})
+
+test('isInPackageSrc: dentro de src/ del paquete, fuera no, y en Windows la letra de unidad no distingue mayusculas', () => {
+  const inside = join(PKG_ROOT, 'src', 'lib', 'widgetCss.ts').split(sep).join('/')
+  assert.equal(isInPackageSrc(inside), true)
+  assert.equal(isInPackageSrc(join(PKG_ROOT, 'scripts', 'x.mjs').split(sep).join('/')), false)
+  if (process.platform === 'win32') {
+    const flipped = inside.charAt(0) === inside.charAt(0).toUpperCase() ? inside.charAt(0).toLowerCase() + inside.slice(1) : inside.charAt(0).toUpperCase() + inside.slice(1)
+    assert.notEqual(flipped, inside)
+    assert.equal(isInPackageSrc(flipped), true)
+  }
 })

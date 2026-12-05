@@ -1,0 +1,275 @@
+import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
+import { Building2, Palette, Plug } from 'lucide-react'
+import { useI18n, type Locale } from '../i18n'
+import { useTheme } from '../providers/ThemeProvider'
+import { Input } from '../atoms/Input'
+import { Spinner } from '../atoms/Spinner'
+import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
+import { ThemeCard } from '../molecules/ThemeCard'
+import { LogoUploader } from '../molecules/LogoUploader'
+import { SettingsFrame } from '../molecules/SettingsFrame'
+import { SettingsSection } from '../molecules/SettingsSection'
+import { SettingsField } from '../molecules/SettingsField'
+import { ChoiceGroup, type ChoiceOption } from '../molecules/ChoiceGroup'
+import { IntegrationsPanel } from './IntegrationsPanel'
+import { ProjectKeySection } from './ProjectKeySection'
+import { useProjectSettings, type ProjectSettingsApi } from '../hooks/useProjectSettings'
+import type { Position, ThemeId } from '../lib/projectResponse'
+import { useAuthStore } from '../store/authStore'
+
+const THEMES: ThemeId[] = ['dark-dragon', 'light-clean']
+const POSITIONS: Position[] = ['bottom-right', 'bottom-left', 'top-right', 'top-left']
+const LANGUAGES: Locale[] = ['en', 'es']
+
+interface ProjectScreenProps {
+  apiUrl: string
+  title: string
+  children: (api: ProjectSettingsApi) => ReactNode
+}
+
+// Pantalla del proyecto: carga el proyecto del admin y reparte el estado a su contenido. Con otro rol no monta nada ni pide
+// nada al servidor (el backend ya impone admin). Cargando: spinner. Fallo: mensaje y boton Reintentar (nunca queda vacia).
+function ProjectScreen({ apiUrl, title, children }: ProjectScreenProps) {
+  const role = useAuthStore((s) => s.role)
+  if (role !== 'admin') return null
+  return <ProjectScreenContent apiUrl={apiUrl} title={title}>{children}</ProjectScreenContent>
+}
+
+function ProjectScreenContent({ apiUrl, title, children }: ProjectScreenProps) {
+  const { t } = useI18n()
+  const api = useProjectSettings(apiUrl)
+  const retry = useMemo<Feedback>(
+    () => ({ type: 'error', message: t('settings.loadError'), action: { label: t('common.retry'), onClick: api.reload } }),
+    [t, api.reload],
+  )
+
+  if (api.isLoading && !api.project) {
+    return (
+      <SettingsFrame title={title}>
+        <div className="settings__loading"><Spinner size="md" label={t('common.loading')} /></div>
+      </SettingsFrame>
+    )
+  }
+  if (!api.project) {
+    return (
+      <SettingsFrame title={title}>
+        <FeedbackBanner feedback={retry} effect="none" />
+      </SettingsFrame>
+    )
+  }
+  return <SettingsFrame title={title}>{children(api)}</SettingsFrame>
+}
+
+function errorText(t: (key: string) => string, code: string): string {
+  const key = `errors.${code}`
+  const text = t(key)
+  return text === key ? t('errors.INTERNAL_ERROR') : text
+}
+
+function SaveBar({ feedback, saving, label }: { feedback: Feedback | null; saving: boolean; label: string }) {
+  const { t } = useI18n()
+  return (
+    <div className="settings__savebar">
+      <FeedbackBanner feedback={feedback} effect="none" />
+      <button type="submit" className="settings__save" disabled={saving}>
+        {saving ? <Spinner size="sm" label={t('common.loading')} /> : label}
+      </button>
+    </div>
+  )
+}
+
+// ── Clave y dominio ──────────────────────────────────────────────────
+export function ProjectKeyScreen({ apiUrl }: { apiUrl: string }) {
+  const { t } = useI18n()
+  return (
+    <ProjectScreen apiUrl={apiUrl} title={t('settings.screens.key')}>
+      {(api) => (
+        <ProjectKeySection
+          apiKey={api.project?.api_key ?? ''}
+          onRotate={api.rotateApiKey}
+          enforceDomain={api.enforceDomain}
+          onEnforceDomainChange={api.setEnforceDomain}
+        />
+      )}
+    </ProjectScreen>
+  )
+}
+
+// ── Apariencia del proyecto ──────────────────────────────────────────
+export function ProjectAppearanceScreen({ apiUrl }: { apiUrl: string }) {
+  const { t } = useI18n()
+  return (
+    <ProjectScreen apiUrl={apiUrl} title={t('settings.screens.appearance')}>
+      {(api) => <AppearanceForm api={api} />}
+    </ProjectScreen>
+  )
+}
+
+function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
+  const { t, locale, setLocale } = useI18n()
+  const { setTheme: applyTheme } = useTheme()
+  const { project, isSaving, updateSettings } = api
+  const [theme, setTheme] = useState<ThemeId>((project?.settings?.theme ?? 'dark-dragon') as ThemeId)
+  const [position, setPosition] = useState<Position>((project?.settings?.position ?? 'bottom-right') as Position)
+  const [buttonLabel, setButtonLabel] = useState(project?.settings?.button_label ?? '')
+  const saved = project?.settings?.language
+  const [language, setLanguage] = useState<Locale>(saved === 'en' || saved === 'es' ? saved : locale)
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+
+  const positionOptions = useMemo<ChoiceOption<Position>[]>(
+    () => POSITIONS.map((pos) => ({ value: pos, label: t(`settings.positions.${pos}`) })),
+    [t],
+  )
+  const languageOptions = useMemo<ChoiceOption<Locale>[]>(
+    () => LANGUAGES.map((lang) => ({ value: lang, label: t(`settings.languages.${lang}`) })),
+    [t],
+  )
+  const feedback = useMemo<Feedback | null>(() => {
+    if (error) return { type: 'error', message: error }
+    if (done) return { type: 'success', message: t('settings.saved') }
+    return null
+  }, [error, done, t])
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setDone(false)
+    const result = await updateSettings({ settings: { theme, position, button_label: buttonLabel, language } })
+    if (result.ok) setDone(true)
+    else setError(errorText(t, result.code))
+  }
+
+  return (
+    <form className="settings__form" onSubmit={(e) => { void submit(e) }}>
+      <SettingsSection title={t('settings.sections.appearance.title')} description={t('settings.sections.appearance.description')} icon={Palette}>
+        <SettingsField label={t('settings.theme')}>
+          <div className="settings-theme-grid">
+            {THEMES.map((id) => (
+              <ThemeCard
+                key={id}
+                themeId={id}
+                isActive={theme === id}
+                onSelect={() => { setTheme(id); applyTheme(id); setDone(false) }}
+              />
+            ))}
+          </div>
+        </SettingsField>
+        <SettingsField label={t('settings.language')}>
+          <ChoiceGroup
+            label={t('settings.language')}
+            name="language"
+            options={languageOptions}
+            value={language}
+            onChange={(next) => { setLanguage(next); setLocale(next); setDone(false) }}
+          />
+        </SettingsField>
+        <SettingsField label={t('settings.position')}>
+          <ChoiceGroup
+            label={t('settings.position')}
+            name="position"
+            options={positionOptions}
+            value={position}
+            onChange={(next) => { setPosition(next); setDone(false) }}
+          />
+        </SettingsField>
+        <SettingsField label={t('settings.buttonLabel')} htmlFor="settings-button-label">
+          <Input
+            id="settings-button-label"
+            value={buttonLabel}
+            onChange={(e) => { setButtonLabel(e.target.value); setDone(false) }}
+            maxLength={60}
+            autoComplete="off"
+          />
+        </SettingsField>
+      </SettingsSection>
+      <SaveBar feedback={feedback} saving={isSaving} label={t('settings.save')} />
+    </form>
+  )
+}
+
+// ── Identidad ────────────────────────────────────────────────────────
+export function ProjectIdentityScreen({ apiUrl }: { apiUrl: string }) {
+  const { t } = useI18n()
+  return (
+    <ProjectScreen apiUrl={apiUrl} title={t('settings.screens.identity')}>
+      {(api) => <IdentityForm apiUrl={apiUrl} api={api} />}
+    </ProjectScreen>
+  )
+}
+
+function IdentityForm({ apiUrl, api }: { apiUrl: string; api: ProjectSettingsApi }) {
+  const { t } = useI18n()
+  const { project, isSaving, updateSettings } = api
+  const [name, setName] = useState(project?.name ?? '')
+  const [error, setError] = useState<string | null>(null)
+  const [done, setDone] = useState(false)
+  const [logoFeedback, setLogoFeedback] = useState<Feedback | null>(null)
+  const feedback = useMemo<Feedback | null>(() => {
+    if (error) return { type: 'error', message: error }
+    if (done) return { type: 'success', message: t('settings.saved') }
+    return null
+  }, [error, done, t])
+
+  // El logo se guarda al instante: se muestra el resultado (guardado o error) bajo el campo.
+  const changeLogo = async (url: string | null) => {
+    setLogoFeedback(null)
+    const result = await updateSettings({ settings: { logo_url: url } })
+    setLogoFeedback(result.ok
+      ? { type: 'success', message: t('settings.saved') }
+      : { type: 'error', message: errorText(t, result.code) })
+  }
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setError(null)
+    setDone(false)
+    const result = await updateSettings({ name })
+    if (result.ok) setDone(true)
+    else setError(errorText(t, result.code))
+  }
+
+  return (
+    <form className="settings__form" onSubmit={(e) => { void submit(e) }}>
+      <SettingsSection title={t('settings.sections.identity.title')} description={t('settings.sections.identity.description')} icon={Building2}>
+        <SettingsField label={t('settings.projectName')} htmlFor="settings-project-name">
+          <Input
+            id="settings-project-name"
+            value={name}
+            onChange={(e) => { setName(e.target.value); setDone(false) }}
+            required
+            maxLength={120}
+            autoComplete="off"
+          />
+        </SettingsField>
+        <SettingsField label={t('settings.branding')}>
+          <LogoUploader
+            currentUrl={project?.settings?.logo_url ?? null}
+            apiUrl={apiUrl}
+            disabled={isSaving}
+            onChange={(url) => { void changeLogo(url) }}
+          />
+          <FeedbackBanner feedback={logoFeedback} effect="none" />
+        </SettingsField>
+      </SettingsSection>
+      <SaveBar feedback={feedback} saving={isSaving} label={t('settings.save')} />
+    </form>
+  )
+}
+
+// ── Integraciones (claves de servidor de pagos, otra cosa que la clave del widget) ──
+export function ProjectIntegrationsScreen({ apiUrl }: { apiUrl: string }) {
+  const { t } = useI18n()
+  return (
+    <ProjectScreen apiUrl={apiUrl} title={t('settings.screens.integrations')}>
+      {(api) => (
+        <>
+          <SettingsSection title={t('settings.integrationsNote.title')} description={t('settings.integrationsNote.body')} icon={Plug}>
+            <></>
+          </SettingsSection>
+          <IntegrationsPanel apiUrl={apiUrl} publicKey={api.project?.api_key ?? ''} />
+        </>
+      )}
+    </ProjectScreen>
+  )
+}

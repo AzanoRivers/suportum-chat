@@ -96,13 +96,15 @@ export function PageSizeMenu({ countText, label, pageSize, onPageSize, open, onO
         onClick={() => (open ? onOpenChange(false) : openMenu())}
         onKeyDown={handleButtonKeyDown}
       >
-        <span aria-live="polite">{label ?? countText}</span>
+        <span aria-live={label === undefined ? 'polite' : undefined}>{label ?? countText}</span>
         <ChevronDown
           size={14}
           aria-hidden="true"
           className={['size-menu__chevron', open ? 'size-menu__chevron--open' : ''].filter(Boolean).join(' ')}
         />
       </button>
+      {/* Con `label` el boton muestra solo el tamano: el conteo filtrado se sigue anunciando aparte, oculto a la vista. */}
+      {label !== undefined && <span className="sr-only" aria-live="polite">{countText}</span>}
       {open && (
         <div
           ref={focusChecked}

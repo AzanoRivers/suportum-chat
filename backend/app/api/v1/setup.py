@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.config import settings
 from app.core.auth import hash_password
+from app.core.client_ip import client_ip as resolve_client_ip
 from app.core.domain import extract_request_domain
 from app.core.errors import DATA_IN_USE, PUBLIC_CONFLICT_CODES
 from app.core.rate_limit import check_rate_limit
@@ -37,6 +38,14 @@ def _make_slug(name: str) -> str:
     slug = re.sub(r"-+", "-", slug)
     slug = slug.strip("-")[:40]
     return slug or "project"
+
+
+SLUG_MAX_ATTEMPTS = 5
+
+
+def _generate_slug(name: str) -> str:
+    """Slug interno: nombre normalizado (max 33) + '-' + 6 hex aleatorios. Etiqueta sin poder de acceso."""
+    return f"{_make_slug(name)[:33].strip('-') or 'project'}-{secrets.token_hex(3)}"
 
 
 @router.get("/branding")
@@ -87,37 +96,14 @@ async def setup_create(
     request: Request,
     db: aiosqlite.Connection = Depends(get_db),
 ) -> SetupCreateResponse:
-    client_ip = (
-        request.headers.get("CF-Connecting-IP")
-        or request.headers.get("X-Forwarded-For", "").split(",")[0].strip()
-        or (request.client.host if request.client else "unknown")
-    )
+    client_ip = resolve_client_ip(request)
 
     if not check_rate_limit(f"setup:{client_ip}", 3, 86400):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
 
-    # El hash va ANTES de cualquier consulta de conflicto: slug repetido, correo/usuario repetido y exito gastan el
-    # mismo trabajo de bcrypt (sin filtrar por tiempo), igual que el registro.
-    hashed = hash_password(body.admin_password)
-
-    # Resolver slug: usar el enviado o auto-generar desde el nombre
-    if body.slug:
-        final_slug = body.slug
-        async with db.execute(
-            "SELECT id FROM projects WHERE slug = ?", (final_slug,)
-        ) as cur:
-            if await cur.fetchone() is not None:
-                raise HTTPException(status_code=PUBLIC_CONFLICT_CODES[DATA_IN_USE], detail=DATA_IN_USE)
-    else:
-        base = _make_slug(body.name)
-        final_slug = base
-        for _ in range(5):
-            async with db.execute(
-                "SELECT id FROM projects WHERE slug = ?", (final_slug,)
-            ) as cur:
-                if await cur.fetchone() is None:
-                    break
-            final_slug = f"{base[:35]}-{secrets.token_hex(2)}"
+    # El hash va ANTES de cualquier consulta de conflicto: correo/usuario repetido y exito gastan el mismo trabajo de
+    # bcrypt (sin filtrar por tiempo), igual que el registro.
+    hashed = await asyncio.to_thread(hash_password, body.admin_password)
 
     project_id = str(uuid4())
     api_key = f"sproj_{secrets.token_hex(16)}"
@@ -125,23 +111,35 @@ async def setup_create(
     user_id = str(uuid4())
     domain = extract_request_domain(request)
 
-    try:
-        await db.execute(
-            "INSERT INTO projects (id, name, api_key, slug, settings, domain) VALUES (?, ?, ?, ?, ?, ?)",
-            (project_id, body.name, api_key, final_slug, project_settings, domain),
-        )
-        await db.execute(
-            "INSERT INTO users (id, project_id, email, username, password, role) VALUES (?, ?, ?, ?, ?, ?)",
-            (user_id, project_id, body.admin_email, body.admin_username, hashed, "admin"),
-        )
-        await db.commit()
-    except IntegrityError as exc:
-        await db.rollback()
-        msg = str(exc).lower()
-        # Setup publico: un solo codigo para slug, correo o usuario repetido, sin indicar cual dato choco
-        if "email" in msg or "username" in msg or "slug" in msg:
-            raise HTTPException(status_code=PUBLIC_CONFLICT_CODES[DATA_IN_USE], detail=DATA_IN_USE)
-        raise HTTPException(status_code=409, detail="INTERNAL_ERROR")
+    # El slug lo genera siempre el servidor (nombre normalizado + codigo aleatorio): nunca se acepta del cliente, asi que
+    # no hay oraculo de slugs y dos proyectos con el mismo nombre no chocan. Si el codigo choca (indice unico), se
+    # reintenta con otro antes de fallar con el error generico.
+    inserted = False
+    for _attempt in range(SLUG_MAX_ATTEMPTS):
+        final_slug = _generate_slug(body.name)
+        try:
+            await db.execute(
+                "INSERT INTO projects (id, name, api_key, slug, settings, domain) VALUES (?, ?, ?, ?, ?, ?)",
+                (project_id, body.name, api_key, final_slug, project_settings, domain),
+            )
+            await db.execute(
+                "INSERT INTO users (id, project_id, email, username, password, role) VALUES (?, ?, ?, ?, ?, ?)",
+                (user_id, project_id, body.admin_email, body.admin_username, hashed, "admin"),
+            )
+            await db.commit()
+            inserted = True
+            break
+        except IntegrityError as exc:
+            await db.rollback()
+            msg = str(exc).lower()
+            if "projects.slug" in msg or ("slug" in msg and "email" not in msg and "username" not in msg):
+                continue
+            # Setup publico: un solo codigo para correo o usuario repetido, sin indicar cual dato choco
+            if "email" in msg or "username" in msg:
+                raise HTTPException(status_code=PUBLIC_CONFLICT_CODES[DATA_IN_USE], detail=DATA_IN_USE)
+            raise HTTPException(status_code=409, detail="INTERNAL_ERROR")
+    if not inserted:
+        raise HTTPException(status_code=PUBLIC_CONFLICT_CODES[DATA_IN_USE], detail=DATA_IN_USE)
 
     # Procesar logo (opcional) despues de crear el proyecto para tener su ID
     if body.logo_data:

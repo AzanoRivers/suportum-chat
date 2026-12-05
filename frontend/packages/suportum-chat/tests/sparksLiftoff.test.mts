@@ -315,3 +315,32 @@ test('bloqueo con reduced-motion: dura lo mismo que el aviso (1200 ms)', () => {
   assert.equal(sim.click(), true)
   assert.equal(sim.onStreak[sim.onStreak.length - 1], 1)
 })
+
+test('fotosensibilidad: el glitch del aviso cambia a lo sumo a 30 fps y el brillo a lo sumo 3 veces por segundo', () => {
+  // Pantalla de 120 Hz: pasos de ~8.3 ms durante toda la vida del aviso.
+  const s = createSparkState()
+  const rng = createRng(11)
+  spawnLiftoff(s, 375, 500, 'DESPEGUE', rng, false)
+  const b = s.banner
+  const signature = (): string => `${b.frame.bandCount}:${b.frame.split}:${b.frame.alpha}:${b.frame.bands.map((x) => `${x.y}/${x.dx}`).join(',')}`
+  let last = signature()
+  let rerolls = 0
+  let flickerChanges = 0
+  let lastFlicker = bannerFlicker(b)
+  const step = 1000 / 120
+  let elapsed = 0
+  while (b.alive && elapsed < 5000) {
+    stepSparks(s, step, rng)
+    elapsed += step
+    const sig = signature()
+    if (sig !== last) { rerolls++; last = sig }
+    const f = bannerFlicker(b)
+    if (f !== lastFlicker) { flickerChanges++; lastFlicker = f }
+  }
+  const seconds = BANNER_LIFE_MS / 1000
+  // 30 fps: como mucho un re-sorteo cada GLITCH_FRAME_MS (33 ms).
+  assert.ok(rerolls <= Math.ceil(BANNER_LIFE_MS / 33) + 1, `${rerolls} re-sorteos del glitch`)
+  // Los cambios de brillo (entrar y salir de cada bajon) no pasan de 3 pares por segundo: 6 transiciones por segundo.
+  assert.ok(flickerChanges / seconds <= 6, `${flickerChanges} cambios de brillo en ${seconds} s`)
+  assert.ok(BANNER_DIP_MS.length <= 3)
+})

@@ -4,6 +4,7 @@ import { useInboxStore } from './inboxStore'
 import { useInboxViewStore } from './inboxViewStore'
 import { useOrderStore } from './orderStore'
 import { useOrderViewStore } from './orderViewStore'
+import { useServerKeyStore } from './serverKeyStore'
 import { useSupportStore } from './supportStore'
 import { useTicketStore } from './ticketStore'
 import { useUserStore } from './userStore'
@@ -18,6 +19,8 @@ function resetStaffStores(): void {
   useTicketStore.getState().reset()
   useOrderStore.getState().reset()
   useUserStore.getState().reset()
+  // Las claves de servidor (solo metadatos) son del admin que cierra sesion.
+  useServerKeyStore.getState().reset()
   // Los chats directos (Buzon) son del usuario: se descartan con la sesion y al cambiar de dueno.
   useInboxStore.getState().reset()
 }

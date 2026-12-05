@@ -2,9 +2,23 @@ import { useState, useEffect } from 'react'
 import { useI18n } from '../i18n'
 import { useAuthStore } from '../store/authStore'
 import { apiClient, ApiError } from '../lib/api'
+import { UserRound } from 'lucide-react'
 import { Avatar } from '../atoms/Avatar'
+import { Input } from '../atoms/Input'
+import { Spinner } from '../atoms/Spinner'
+import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
+import { SettingsFrame } from '../molecules/SettingsFrame'
+import { SettingsSection } from '../molecules/SettingsSection'
+import { SettingsField } from '../molecules/SettingsField'
 import { RoleBadge } from '../molecules/RoleBadge'
 import type { User } from '../store/userStore'
+
+// Texto del codigo de error; un codigo sin traduccion cae en el error generico.
+function errorText(t: (key: string) => string, code: string): string {
+  const key = `errors.${code}`
+  const text = t(key)
+  return text === key ? t('errors.INTERNAL_ERROR') : text
+}
 
 interface ProfilePanelProps {
   apiUrl: string
@@ -62,7 +76,7 @@ export function ProfilePanel({ apiUrl: _apiUrl }: ProfilePanelProps) {
       setUsernameSaved(true)
     } catch (err) {
       const code = err instanceof ApiError ? err.code : 'INTERNAL_ERROR'
-      setUsernameError(t(`errors.${code}`) ?? code)
+      setUsernameError(errorText(t, code))
     } finally {
       setIsSavingUsername(false)
     }
@@ -94,7 +108,7 @@ export function ProfilePanel({ apiUrl: _apiUrl }: ProfilePanelProps) {
       setPasswordSaved(true)
     } catch (err) {
       const code = err instanceof ApiError ? err.code : 'INTERNAL_ERROR'
-      setPasswordError(t(`errors.${code}`) ?? code)
+      setPasswordError(errorText(t, code))
     } finally {
       setIsSavingPassword(false)
     }
@@ -102,111 +116,85 @@ export function ProfilePanel({ apiUrl: _apiUrl }: ProfilePanelProps) {
 
   if (isLoadingProfile) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-xs text-(--color-text-muted)">{t('common.loading')}</p>
+      <div className="settings__loading">
+        <Spinner size="md" label={t('common.loading')} />
       </div>
     )
   }
 
   if (!profile) {
     return (
-      <div className="flex items-center justify-center h-full">
-        <p className="text-xs text-(--color-text-muted)">{t('errors.USER_NOT_FOUND')}</p>
+      <div className="settings__loading">
+        <p className="settings-field__hint">{t('errors.USER_NOT_FOUND')}</p>
       </div>
     )
   }
 
+  const usernameFeedback: Feedback | null = usernameError
+    ? { type: 'error', message: usernameError }
+    : usernameSaved ? { type: 'success', message: t('settings.saved') } : null
+  const passwordFeedback: Feedback | null = passwordError
+    ? { type: 'error', message: passwordError }
+    : passwordSaved ? { type: 'success', message: t('settings.saved') } : null
+
   return (
-    <div
-      className="flex flex-col h-full overflow-y-auto smooth-scroll"
-    >
-      {/* Header */}
-      <div className="px-3 py-2 border-b border-(--color-border-default) bg-(--color-bg-surface) flex-none">
-        <span className="text-sm font-medium text-(--color-text-primary)">{t('users.profile.title')}</span>
-      </div>
-
-      <div className="p-4 space-y-6">
-        {/* Info section */}
-        <div className="flex flex-col items-center gap-3 py-4">
-          <Avatar username={profile.username} size="lg" />
-          <div className="text-center">
-            <p className="text-base font-semibold text-(--color-text-primary)">{profile.username}</p>
-            <p className="text-sm text-(--color-text-muted)">{profile.email}</p>
+    <SettingsFrame title={t('users.profile.title')}>
+        <SettingsSection title={t('settings.personal.account.title')} description={t('settings.personal.account.description')} icon={UserRound}>
+          <div className="settings__center">
+            <Avatar username={profile.username} size="lg" />
+            <p className="settings__username">{profile.username}</p>
+            <p className="settings__email">{profile.email}</p>
+            <RoleBadge role={profile.role} />
           </div>
-          <RoleBadge role={profile.role} />
-        </div>
 
-        {/* Change username */}
-        <div>
-          <p className="text-xs font-medium text-(--color-text-secondary) mb-2">
-            {t('users.profile.changeUsername')}
-          </p>
-          <form onSubmit={(e) => { void handleSaveUsername(e) }} className="space-y-2">
-            <input
-              type="text"
-              value={newUsername}
-              onChange={(e) => { setNewUsername(e.target.value); setUsernameSaved(false) }}
-              minLength={3}
-              maxLength={30}
-              required
-              className="w-full px-3 py-2.5 text-base bg-(--color-bg-elevated) border border-(--color-border-default) rounded-sm text-(--color-text-primary) placeholder:text-(--color-text-muted) focus:outline-none focus:border-(--color-accent)"
-            />
-            {usernameError && (
-              <p className="text-xs text-(--color-status-cancelled)">{usernameError}</p>
-            )}
-            {usernameSaved && (
-              <p className="text-xs text-(--color-accent)">{t('common.save')}</p>
-            )}
-            <button
-              type="submit"
-              disabled={isSavingUsername || newUsername === profile.username}
-              className="w-full py-2.5 text-sm font-medium bg-(--color-accent) text-(--color-text-on-accent) rounded-sm disabled:opacity-50"
-            >
-              {isSavingUsername ? t('common.loading') : t('common.save')}
+          <form className="settings-section__body" onSubmit={(e) => { void handleSaveUsername(e) }}>
+            <SettingsField label={t('users.profile.changeUsername')} htmlFor="profile-username">
+              <Input
+                id="profile-username"
+                value={newUsername}
+                onChange={(e) => { setNewUsername(e.target.value); setUsernameSaved(false) }}
+                minLength={3}
+                maxLength={30}
+                required
+                autoComplete="username"
+              />
+            </SettingsField>
+            <FeedbackBanner feedback={usernameFeedback} effect="none" />
+            <button type="submit" className="settings__save" disabled={isSavingUsername || newUsername === profile.username}>
+              {isSavingUsername ? <Spinner size="sm" label={t('common.loading')} /> : t('common.save')}
             </button>
           </form>
-        </div>
 
-        {/* Change password */}
-        <div>
-          <p className="text-xs font-medium text-(--color-text-secondary) mb-2">
-            {t('users.profile.changePassword')}
-          </p>
-          <form onSubmit={(e) => { void handleSavePassword(e) }} className="space-y-2">
-            <input
-              type="password"
-              value={newPassword}
-              onChange={(e) => { setNewPassword(e.target.value); setPasswordSaved(false) }}
-              placeholder={t('users.profile.newPassword')}
-              required
-              minLength={8}
-              className="w-full px-3 py-2.5 text-base bg-(--color-bg-elevated) border border-(--color-border-default) rounded-sm text-(--color-text-primary) placeholder:text-(--color-text-muted) focus:outline-none focus:border-(--color-accent)"
-            />
-            <input
-              type="password"
-              value={confirmPassword}
-              onChange={(e) => { setConfirmPassword(e.target.value); setPasswordSaved(false) }}
-              placeholder={t('users.profile.confirmPassword')}
-              required
-              minLength={8}
-              className="w-full px-3 py-2.5 text-base bg-(--color-bg-elevated) border border-(--color-border-default) rounded-sm text-(--color-text-primary) placeholder:text-(--color-text-muted) focus:outline-none focus:border-(--color-accent)"
-            />
-            {passwordError && (
-              <p className="text-xs text-(--color-status-cancelled)">{passwordError}</p>
-            )}
-            {passwordSaved && (
-              <p className="text-xs text-(--color-accent)">{t('common.save')}</p>
-            )}
-            <button
-              type="submit"
-              disabled={isSavingPassword}
-              className="w-full py-2.5 text-sm font-medium bg-(--color-accent) text-(--color-text-on-accent) rounded-sm disabled:opacity-50"
-            >
-              {isSavingPassword ? t('common.loading') : t('users.profile.changePassword')}
+          <form className="settings-section__body" onSubmit={(e) => { void handleSavePassword(e) }}>
+            <SettingsField label={t('users.profile.changePassword')} htmlFor="profile-new-password">
+              <Input
+                id="profile-new-password"
+                type="password"
+                value={newPassword}
+                onChange={(e) => { setNewPassword(e.target.value); setPasswordSaved(false) }}
+                placeholder={t('users.profile.newPassword')}
+                required
+                minLength={8}
+                autoComplete="new-password"
+              />
+              <Input
+                id="profile-confirm-password"
+                type="password"
+                value={confirmPassword}
+                onChange={(e) => { setConfirmPassword(e.target.value); setPasswordSaved(false) }}
+                placeholder={t('users.profile.confirmPassword')}
+                ariaLabel={t('users.profile.confirmPassword')}
+                required
+                minLength={8}
+                autoComplete="new-password"
+              />
+            </SettingsField>
+            <FeedbackBanner feedback={passwordFeedback} effect="none" />
+            <button type="submit" className="settings__save" disabled={isSavingPassword}>
+              {isSavingPassword ? <Spinner size="sm" label={t('common.loading')} /> : t('users.profile.changePassword')}
             </button>
           </form>
-        </div>
-      </div>
-    </div>
+        </SettingsSection>
+    </SettingsFrame>
   )
 }

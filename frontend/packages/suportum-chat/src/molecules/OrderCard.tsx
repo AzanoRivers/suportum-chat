@@ -2,8 +2,9 @@ import { memo, type CSSProperties } from 'react'
 import { Clock, CalendarPlus, Headset, User } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { OrderPriorityMark } from './OrderPriorityMark'
+import { OrderSourceMark } from './OrderSourceMark'
 import { formatNumericDateTime } from '../lib/dateFormat'
-import { formatAmount, isOverdue, readAmount, readPriority, readReference } from '../lib/orderDetails'
+import { formatAmount, isGuestOrder, isOverdue, isPaid, readAmount, readPriority, readReference, readSource } from '../lib/orderDetails'
 import { relativeTime } from '../lib/relativeTime'
 import type { Order } from '../store/orderStore'
 
@@ -17,20 +18,24 @@ interface OrderCardProps {
   animate?: boolean
   /** La orden acaba de cambiar por tiempo real: pulsacion breve del acento. */
   fresh?: boolean
+  /** Instante (ms) con el que se calculan vencida y tiempos relativos. Cambia una vez por minuto (tick de la lista). */
+  now: number
 }
 
 // Tarjeta de una orden en la grilla. El color sale del estado (status-accent--<estado>).
 // La unica propiedad inline es --i (custom property con la posicion: escalona la entrada y la transicion de la grilla).
-export const OrderCard = memo(function OrderCard({ order, onOpen, index = 0, animate = false, fresh = false }: OrderCardProps) {
+export const OrderCard = memo(function OrderCard({ order, onOpen, index = 0, animate = false, fresh = false, now }: OrderCardProps) {
   const { t, locale } = useI18n()
   const style = { '--i': index } as CSSProperties
   const reference = readReference(order)
   const priority = readPriority(order.details)
   const amount = readAmount(order.details)
-  const overdue = isOverdue(order, Date.now())
+  const overdue = isOverdue(order, now)
+  const source = readSource(order)
+  const guest = isGuestOrder(order)
   const agent = order.agent_name ?? t('orders.unassigned')
-  const createdText = relativeTime(order.created_at, t)
-  const updatedText = relativeTime(order.updated_at, t)
+  const createdText = relativeTime(order.created_at, t, now)
+  const updatedText = relativeTime(order.updated_at, t, now)
 
   return (
     <button
@@ -53,7 +58,10 @@ export const OrderCard = memo(function OrderCard({ order, onOpen, index = 0, ani
         </span>
         <OrderPriorityMark priority={priority} quiet />
       </span>
-      <span className="order-card__ref" title={reference}>{reference}</span>
+      <span className="order-card__refrow">
+        <span className="order-card__ref" title={reference}>{reference}</span>
+        <OrderSourceMark source={source} paid={isPaid(order.details)} />
+      </span>
       <span className="order-card__title">{order.title}</span>
       <span className="order-card__chips">
         <span className="order-chip" title={`${t('orders.typeLabel')}: ${order.type}`}>{order.type}</span>
@@ -63,6 +71,7 @@ export const OrderCard = memo(function OrderCard({ order, onOpen, index = 0, ani
         <span className="order-person" title={`${t('orders.clientLabel')}: ${order.client_name}`}>
           <User size={12} className="order-meta__icon" aria-hidden="true" />
           <span className="order-meta__text">{order.client_name}</span>
+          {guest && <span className="order-person__guest">{t('orders.guest')}</span>}
         </span>
         <span
           className={['order-person', order.agent_name ? '' : 'order-person--empty'].filter(Boolean).join(' ')}

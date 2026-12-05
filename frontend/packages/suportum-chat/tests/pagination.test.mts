@@ -154,7 +154,7 @@ test('tickets: cambiar filtros u orden vuelve a la pagina 1', () => {
   const changes: Array<() => void> = [
     () => tickets().toggleStatus('closed'),
     () => tickets().setStatuses(['open']),
-    () => tickets().clearStatuses(),
+    () => tickets().setStatuses([]),
     () => tickets().setSortField('created'),
     () => tickets().setSortDirection('asc'),
     () => tickets().resetFilters(),

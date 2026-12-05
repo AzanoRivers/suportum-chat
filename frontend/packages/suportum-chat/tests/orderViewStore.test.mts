@@ -2,9 +2,13 @@
 import assert from 'node:assert/strict'
 import { beforeEach, test } from 'node:test'
 import { useOrderViewStore } from '../src/store/orderViewStore.ts'
+import { useNotificationStore } from '../src/store/notificationStore.ts'
 
 const store = () => useOrderViewStore.getState()
-beforeEach(() => store().reset())
+beforeEach(() => {
+  store().reset()
+  useNotificationStore.getState().reset()
+})
 
 test('defectos: no finales, sin tipo, prioridad y asignacion todas, actividad, mas recientes, panel cerrado', () => {
   assert.deepEqual(store().statuses, ['pending', 'active', 'taken'])
@@ -107,4 +111,38 @@ test('resetFilters conserva el panel y reset lo cierra', () => {
   assert.equal(store().filtersOpen, true)
   store().reset()
   assert.equal(store().filtersOpen, false)
+})
+
+test('limpiar al ver: pulsar el aviso vacia el aviso y la insignia del icono', () => {
+  useNotificationStore.getState().addNewOrder('o1')
+  store().changePage(2)
+  store().noteNewOrders(1)
+  store().showNewOrders()
+  assert.equal(store().newNotice, 0)
+  assert.deepEqual(useNotificationStore.getState().newOrders, {})
+})
+
+test('limpiar al ver: volver a la pagina 1 vacia la insignia, otra pagina no', () => {
+  useNotificationStore.getState().addNewOrder('o1')
+  store().changePage(3)
+  assert.equal(Object.keys(useNotificationStore.getState().newOrders).length, 1)
+  store().changePage(1)
+  assert.deepEqual(useNotificationStore.getState().newOrders, {})
+})
+
+test('cambiar filtros o busqueda limpia el aviso de ordenes nuevas', () => {
+  const actions: Array<() => void> = [
+    () => store().toggleStatus('completed'),
+    () => store().toggleType('repair'),
+    () => store().setPriority('low'),
+    () => store().setAssignment('mine'),
+    () => store().setSource('api'),
+    () => store().setSearch('abc'),
+    () => store().resetFilters(),
+  ]
+  for (const act of actions) {
+    store().noteNewOrders(2)
+    act()
+    assert.equal(store().newNotice, 0)
+  }
 })

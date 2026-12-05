@@ -88,7 +88,7 @@ test('tickets: filtros, orden, tamano y pagina del usuario suben el contador', (
   assert.equal(tickets().viewChange, start + 4)
   tickets().setPageSize(40)
   assert.equal(tickets().viewChange, start + 5)
-  tickets().clearStatuses()
+  tickets().setStatuses([])
   assert.equal(tickets().viewChange, start + 6)
   tickets().resetFilters()
   assert.equal(tickets().viewChange, start + 7)

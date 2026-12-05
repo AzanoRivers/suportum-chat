@@ -145,6 +145,7 @@ gunicorn app.main:socket_app \
 
 > `--workers 1` is required: in-memory rate limiting and Socket.IO sessions are not shared across processes.
 > `--timeout 0` is required: WebSocket connections are long-lived.
+> Do not enable the gunicorn access log (`--access-logfile`): it records the full query string, and `GET /api/v1/orders?q=` carries emails and payment ids. The app has its own request logger that records only the path. Also set the Nginx `log_format` so it does not store query strings for `/api/v1/orders` (log `$uri` instead of `$request`, or turn `access_log` off for that location).
 
 ---
 
@@ -172,7 +173,8 @@ Socket events: `direct:updated { chat }` and `direct:removed { id, room_id }` to
 - Public errors: `RATE_LIMITED` (429, `Retry-After` of 30 to 300 s in steps of 30) for EVERY block (IP per minute, IP per hour, global per minute, circuit breaker, captcha failures per IP, captcha generation per IP) and `CAPTCHA_INVALID` (400, body `{ "error": { "code": "CAPTCHA_INVALID", "captcha": { ...new challenge... } } }`) for any captcha failure (missing, expired, reused, unknown or wrong, indistinguishable). No limits, counts or reasons are ever sent; the real reason lives in `security_events` and in the server log (`security_event kind=... ip=... count=...`).
 - Circuit breaker: when `REGISTER_GLOBAL_MAX_PER_HOUR` accounts were created in the last 60 minutes (all IPs and projects), every registration answers the same generic `429 RATE_LIMITED` as any other block (no dedicated code) and reopens by itself when the window drops below the limit. Each opening leaves a `REGISTRATION_CIRCUIT_OPEN` row in `security_events` (closed with `resolved_at`, duration and blocked attempts).
 - Data: tables `account_creations` and `security_events` (migrations `009_signup_security.sql` and `011_account_creations_uuid.sql`). Read events with `app.core.security_events.list_events(db, kind=None, since=None, limit=100)` (there is no public endpoint yet).
-- **IP spoofing risk**: the per-IP limits trust `CF-Connecting-IP` / `X-Forwarded-For`. If the backend were reachable without Cloudflare, a client could forge them. Restrict the origin to Cloudflare IP ranges in nginx. The global limit and the circuit breaker do not depend on the IP.
+- **Network assumption and real client IP** (`app/core/client_ip.py`, one helper for `/setup`, `/auth` and `/projects/verify` and the server keys): in production the path is Cloudflare, then Nginx on the SAME host, then the backend on `127.0.0.1:8001`. `CF-Connecting-IP` and `X-Forwarded-For` are only believed when the TCP peer is a trusted proxy (`TRUSTED_PROXY_CIDRS`, comma separated CIDRs; empty means the defaults: loopback and private ranges `127.0.0.0/8, ::1/128, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7`). If the peer is not trusted (the backend reached directly from the internet) both headers are ignored and the socket IP is used, so a client cannot forge its IP for the per-IP limits or `allowed_ips`. Behind Nginx the peer is loopback, so behaviour does not change. For `CF-Connecting-IP` to be reliable the origin must only accept Cloudflare ranges (firewall plus Nginx `set_real_ip_from` / `real_ip_header CF-Connecting-IP` with the Cloudflare ranges). Without that, anyone who reaches Nginx can still forge the header, and the per-IP protections degrade to best effort.
+- The global sign-up limit and the circuit breaker do not depend on the IP.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -190,14 +192,70 @@ Socket events: `direct:updated { chat }` and `direct:removed { id, room_id }` to
 
 All must be positive integers (`0` or negative stops the server from starting).
 
+### Project Identity and Key Rotation
+
+Spec: `features/23-feature-project-identity-and-key.md`.
+
+- **Slug**: an internal label with NO access power. `POST /api/v1/setup` ignores any `slug` in the body (silently, no error, no hint). The server always generates it: the project name lowercased and normalized (max 33 chars, `project` if nothing is left) + `-` + 6 random hex characters (`secrets.token_hex(3)`), for example `my-shop-3fa9c1`. Two projects with the same name do not collide and the `/setup` answer is the same whether or not a project with that name exists. On a unique index collision it retries with another code (up to 5 times). The slug is immutable (`PATCH /projects/me` does not accept it).
+- **One active `api_key` per project**, regenerable by the admin: `POST /api/v1/projects/me/rotate-key` (admin only, 5 per hour per project, then `429 RATE_LIMITED` with `Retry-After: 3600`). Response, exactly `{ "api_key": "sproj_<32 hex>", "warning": "UPDATE_EVERYWHERE" }` (the frontend resolves the warning text with i18n). The old key stops working at once (`/projects/verify` answers `not_found`, login and register answer `PROJECT_NOT_FOUND`, new socket connections are refused). It does NOT change `domain` (the domain link is kept) and does NOT invalidate user JWTs (they carry `project_id`, not the key). Each rotation leaves a `project_key_rotated` row in `security_events` (project and user, never the key) and a log line without the key.
+- **Domain policy per project** (`projects.enforce_domain`, migration `014_project_enforce_domain.sql`, default `1` for new and existing projects): `GET /projects/me` returns `enforce_domain` (boolean) and the admin changes it with `PATCH /projects/me { "enforce_domain": true|false }` (strict boolean, anything else is `400 VALIDATION_ERROR`; agents and clients get `403`). With `true` nothing changes: the domain of the first request is bound and later requests must match (fail closed without `Origin`/`Referer`). With `false` only the `api_key` is checked: any origin is accepted, even without `Origin`/`Referer`, no domain is bound or compared (`domain` is not written) and `/projects/verify` answers `ready`. WARNING: turning it off leaves the `api_key` as the only protection. The decision lives in `app/core/domain.py` (`domain_enforced`, `domain_allowed`). Each real change leaves a `project_domain_policy_changed` row in `security_events` (project, user and new value). The domain is only checked in `GET /projects/verify`: login, register and the Socket.IO handshake never compared it.
+- **Connected sockets**: the handshake reads the key from the database on every connection (no cache). Sockets already connected stay in their old namespace (`/<old_key>`) until they reconnect; server initiated pushes (orders, tickets, direct chats, which read the current key to pick the namespace) go to the NEW namespace, so those clients stop receiving them until they reconnect with the new key.
+
+| Piece | What it is | Power |
+|---|---|---|
+| Public `api_key` (`sproj_...`) | Lives in the browser. It is what decides access in the widget flow. Regenerable by the admin | Identifies the project. A leak is an accepted risk (rotate it) |
+| Domain validation (`Origin` / `Referer`) | An extra layer of the browser flow (`/projects/verify`). Per project option `enforce_domain` (default on) | Does not replace the key. Anyone outside a browser can send any `Origin`. Turning it off leaves the `api_key` as the only protection |
+| Server key (`sk_live_...`) | ONLY in the merchant backend | Creates paid orders |
+| Slug | Internal label generated by the server | None: it never grants access |
+
+### Integrate Payments (order intake)
+
+A merchant site (clothes shop, programming services, game boosts...) sends the confirmation of a paid order to Suportum and it shows up live in the Orders app. Spec: `features/21-feature-order-intake.md`. Guide for merchants with examples: `docs/integrations/order-intake.md`.
+
+**Two keys, two jobs. Nothing that travels through a browser is a secret.**
+
+| Key | Lives in | Used for | NEVER for |
+|---|---|---|---|
+| Public `api_key` (`sproj_...`) | browser, widget | identify the project in the widget flow | creating paid orders |
+| Server key (`sk_live_...`) | ONLY the merchant backend (environment variable) | creating orders confirmed by a payment | being used from a browser |
+
+The public `api_key` can be copied by anyone, and the domain check (`Origin` / `Referer`, b09) only stops a browser on ANOTHER site: `curl` or a script sends any `Origin`. So the domain check does not protect the server to server endpoint. A payment is never confirmed by the browser: the merchant backend verifies it with its gateway (Stripe, PayPal, MercadoPago...) and only then calls `POST /api/v1/integrations/orders` with its server key. Suportum does not verify the payment, it trusts whoever holds the key.
+
+| Endpoint | Who | Purpose |
+|---|---|---|
+| `POST /api/v1/integrations/orders` | server key | Create an order (`201`), or `200 duplicate: true` on a retry |
+| `GET /api/v1/integrations/orders/{order_id}` | server key | Order by Suportum id (uuid) or by `ORD-XXXXXXXX` reference (`404` if missing or from another project) |
+| `GET /api/v1/integrations/orders?payment_id=` | server key | Orders of the project with that merchant payment id (up to 50) |
+| `POST /api/v1/integrations/keys` | admin | `{ label, allowed_ips? }`: the full key is shown ONCE |
+| `GET /api/v1/integrations/keys` | admin | Keys with prefix only, never the key |
+| `DELETE /api/v1/integrations/keys/{id}` | admin | Revoke (the row stays as audit) |
+
+- Keys: `sk_live_` + 32 random bytes in base64url. Only the `sha256` and the 12 character prefix are stored (table `project_server_keys`, migration `012_order_intake.sql`). Max 5 active keys per project. Optional list of up to 20 allowed IPs (no ranges). To rotate: create a new key, switch the merchant, revoke the old one.
+- Defences, in order: per IP caps (20 failed attempts per minute, 240 requests per minute), `Origin` header forbidden (`403 SERVER_KEY_IN_BROWSER`), lookup by hash with the same answer for missing, malformed, revoked or inactive-project keys (`401 AUTH_TOKEN_INVALID`), allowed IPs (`403 IP_NOT_ALLOWED`), 60 requests per minute per key (`429 RATE_LIMITED` with `Retry-After`). The endpoint never gets CORS headers.
+- **Two ids per order**: `id` (uuid made by Suportum, the real identity, always tied to its `project_id`) and `payment_id` (the `payment.id` the merchant sends: free text, NOT unique, NOT validated, never used as a key). `reference` is `ORD-` + the first 8 characters of `id` in uppercase (derived, not stored): it is what a buyer quotes in a ticket. Lookups accept the reference with or without `ORD-`.
+- Repeated `payment.id` is not rejected: another order is created and the response carries `"warnings": ["PAYMENT_ID_REPEATED"]` when the same project already had one. The merchant sees it in the `warnings` of that response; the staff panel shows a notice in the order detail (computed by the frontend from the loaded orders, nothing is stored).
+- Network retries: optional `Idempotency-Key` header (1 to 120 chars, unique per project). Same key and same body answers `200` with `duplicate: true` and emits nothing; same key with another body answers `409 IDEMPOTENCY_CONFLICT`. Without the header every request creates an order. If an admin deletes an order its `Idempotency-Key` becomes free again.
+- `Content-Type: application/json` is recommended but not enforced (the body is read as JSON anyway). `due_at` accepts `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM` and `YYYY-MM-DDTHH:MM:SS` with an optional fraction of 1 to 9 digits and an optional zone (`Z`, `+HH:MM`, `-HH:MM`); a final `Z` is stored as `+00:00`; anything else is `400 VALIDATION_ERROR`. `payment.currency` is exactly 3 uppercase letters.
+- Only `payment.status = "paid"` creates an order (`422 PAYMENT_NOT_CONFIRMED`). Body up to 50 KB (`413 UPLOAD_TOO_LARGE`).
+- **Every order created through the endpoint is a guest order** (`client_id` always `null`, only agents and admins see it). It is NOT linked to a chat account by email, neither at creation nor later, because sign-up does not verify the email (someone could register with a buyer's email and read their orders). The buyer links it by claiming it with the receipt (`POST /api/v1/orders/claim`, below) or quotes `ORD-XXXXXXXX` or the payment id in a ticket.
+- `GET /api/v1/orders` filters, searches, sorts and paginates on the server (b22). Optional parameters, all validated (invalid: `400 VALIDATION_ERROR`): `status` (comma separated), `type` (comma separated, up to 20), `priority` (`low|normal|high|urgent`, a missing priority counts as `normal`), `assignment` (`all|mine|unassigned`, staff only), `source` (`chat|api`, staff only), `agent_id` (`me` allowed, staff), `client_id` (staff), `q` (max 100 chars, case and accent insensitive, searches title, reference with or without `ORD-`, type, client name, agent name, customer email, payment id and external order id; `%`, `_` and `\` are literal), `sort` (`activity` = `updated_at` (default), `created`, `amount`, `priority`), `dir` (`asc|desc`, default `desc`), `limit` (default 500; an explicit `limit` together with `offset` or `sort` is at most 200; without them at most 1000 for compatibility) and `offset` (default 0). Missing amounts always go last and `id` breaks ties. A client only ever sees their own orders, no parameter widens that. Response: `{ orders, total, limit, offset, counts, types }`: `total` is how many match every filter, `counts` is `{ pending, active, taken, completed, cancelled }` with every filter EXCEPT `status`, `types` lists the distinct types (alphabetical, up to 50) with every filter EXCEPT `type`. Without parameters it still returns up to 500 orders, newest activity first.
+- `POST /api/v1/orders/claim` (JWT, role `client` only): the buyer links a guest purchase to their account by proving they own the receipt. Body `{ "reference": "ORD-1A2B3C4D", "payment_id": "pi_..." }` (no other field). It succeeds only if, inside the project of the token, a guest API order matches the reference AND the payment id AND its `customer_email` equals the email of the account (case insensitive) and the account is active and not blocked. `200 { order }` with `client_id` set, and `order:updated` (`action: "updated"`) is emitted. EVERY failure (bad format, unknown, wrong payment id, other email, already linked, other project, chat order) answers the same `404 NOT_FOUND`, doing the same work with constant time comparisons. Limits: 5 failures per hour per user and 20 per hour per IP, then `429 RATE_LIMITED` with `Retry-After: 3600` (successes do not count). A linked order cannot be claimed again or unlinked by the client. `security_events`: `order_claim_failed` (aggregated per IP, user and hour, no reference or payment id) and `order_claim_success`. Agents and admins: `403 FORBIDDEN`.
+- Security note: the public `api_key` (the one in Vite) and the domain check are not secrets: anyone can copy them. The server key `sk_` is what protects payment intake. The buyer links their purchase to their account by claiming it with their receipt.
+- `PATCH /api/v1/orders/{id}` on an order with `source = 'api'`: a client cannot change `details` (`403 FORBIDDEN`) and, for staff, the keys `reference`, `amount`, `currency`, `payment` and `items` keep their original value. A client can still edit `details` of their own chat orders (unchanged). A transition not allowed by the state machine is `400 INVALID_TRANSITION`.
+- **Project isolation**: the project always comes from the server key or the JWT, never from the body, URL or parameters. Every SQL on `orders` and `project_server_keys` filters by `project_id` (helper `app/core/orders_scope.py`, enforced by the static test `tests/test_orders_project_scope.py` and the two project test `tests/test_project_isolation.py`).
+- Security events (`security_events`): `server_key_invalid` and `server_key_ip_denied` (aggregated per IP and hour), `server_key_created` and `server_key_revoked`. They only carry the key prefix, never the key. The key, the `Authorization` header and the body are never logged.
+- **Real IP**: the IP list and the per IP caps use the shared helper described in "Network assumption" above (`TRUSTED_PROXY_CIDRS`). Restrict the origin to Cloudflare in nginx.
+
 ### Test Orders Seed Script
 
-`scripts\seed_orders.py` fills a project with 60 realistic orders (reproducible, fixed seed) for UI work. It reads the same database as the app (`DATABASE_URL`) and prints the path before acting. Seeded orders carry `"_seed": "orders-v1"` in `details`; created users are `seed_*` with `@seed.invalid` emails and cannot log in. `--clean` only removes marked rows.
+`scripts\seed_orders.py` fills a project with 60 realistic orders (reproducible, fixed seed) for UI work. It reads the same database as the app (`DATABASE_URL`) and prints the path before acting. Seeded orders carry `"_seed": "orders-v1"` in `details`; created users are `seed_*` with `@seed.invalid` emails and cannot log in. Besides `details._seed`, every seeded order carries `idempotency_key = seed:orders-v1:NNN`, a column a chat client cannot set: `--clean` only deletes orders with both marks and `seed_*` users of role client or agent (never an admin), and a real order that merely copies `_seed` neither gets deleted nor blocks seeding. If the database is not the development default (`backend/data/suportum.db`) the script prints a warning and requires `--yes` to seed or clean. 12 of the 60 orders follow the API intake contract (`source = 'api'`, guest, `payment_id`, `external_order_id`, `customer_email`, `details.payment`, `details.items` as objects); the reference `ORD-XXXXXXXX` is derived by the backend, it is not seeded. `--clean-legacy` removes the orders of the previous script version (`source='chat'`, no `idempotency_key`, `_seed` and `details.reference` like `ORD-1xxx`, or details with only the mark) for the given project only, in one transaction, printing how many first; it can be combined with `--reset`, and seeding is refused while such orders exist.
 
 ```powershell
 python scripts\seed_orders.py --project <slug or api_key>            # seed (aborts if already seeded)
 python scripts\seed_orders.py --project <slug or api_key> --reset    # remove seeded data and seed again
 python scripts\seed_orders.py --project <slug or api_key> --clean    # only remove seeded data
+python scripts\seed_orders.py --project <slug or api_key> --yes     # --yes is required when DATABASE_URL is not the dev default
+python scripts\seed_orders.py --project <slug or api_key> --clean-legacy # migration: remove orders seeded by the previous script version
 python scripts\seed_orders.py --list-projects                        # list available slugs
 ```
 
@@ -249,7 +307,7 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 |---|---|---|
 | `USERNAME_TAKEN` | 409 | Username already registered in this project |
 | `EMAIL_TAKEN` | 409 | Email address already registered in this project |
-| `DATA_IN_USE` | 409 | Public sign-up and public setup: email, username or slug already in use (does not say which). Admin user creation keeps `EMAIL_TAKEN` / `USERNAME_TAKEN` |
+| `DATA_IN_USE` | 409 | Public sign-up and public setup: email or username already in use (does not say which). Also when 5 generated slugs in a row collide (practically never). Admin user creation keeps `EMAIL_TAKEN` / `USERNAME_TAKEN` |
 
 ### Upload Errors
 
@@ -266,11 +324,22 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 | `RATE_LIMITED` | 429 | Client exceeded the per-IP request threshold, or any sign-up block (limits, circuit breaker, captcha abuse). One code for all, with a coarse `Retry-After` |
 | `CAPTCHA_INVALID` | 400 | Sign-up captcha missing, expired, reused or wrong (indistinguishable). The error carries a new `captcha` challenge |
 
+### Payments Integration Errors
+
+| Code | HTTP | Trigger |
+|---|---|---|
+| `AUTH_TOKEN_INVALID` | 401 | Server key absent, malformed, unknown, revoked or of an inactive project (always the same answer) |
+| `SERVER_KEY_IN_BROWSER` | 403 | The intake request carries an `Origin` header: the `sk_` key is never used in a browser |
+| `IP_NOT_ALLOWED` | 403 | The key has an IP list and the caller IP is not in it |
+| `PAYMENT_NOT_CONFIRMED` | 422 | `payment.status` is not `paid` |
+| `IDEMPOTENCY_CONFLICT` | 409 | Same `Idempotency-Key` with a different body |
+| `LIMIT_REACHED` | 409 | Maximum of 5 active server keys per project |
+
 ### Business Logic Errors
 
 | Code | HTTP | Trigger |
 |---|---|---|
-| `INVALID_TRANSITION` | 422 | State machine transition not allowed (e.g. closed ticket cannot be reopened) |
+| `INVALID_TRANSITION` | 400 | Order status transition not allowed by the state machine (e.g. a completed order cannot change) |
 | `MESSAGE_TOO_LONG` | 422 | Message body exceeds 4000 characters |
 | `INVALID_ROOM_ID` | 422 | Room ID format validation failed |
 | `DIRECT_CLOSED` | 409 | The direct chat is closed (read only). In `POST /upload`: 403 |
@@ -433,6 +502,7 @@ gunicorn app.main:socket_app \
 
 > `--workers 1` es obligatorio: el rate limiting en memoria y las sesiones de Socket.IO no se comparten entre procesos.
 > `--timeout 0` es obligatorio: las conexiones WebSocket son de larga duracion.
+> No actives el access log de gunicorn (`--access-logfile`): registra el query string completo y `GET /api/v1/orders?q=` lleva correos e ids de pago. La app tiene su propio registro de peticiones que guarda solo el path. Ajusta también el `log_format` de Nginx para no guardar query strings en `/api/v1/orders` (registrar `$uri` en lugar de `$request`, o apagar `access_log` en ese location).
 
 ---
 
@@ -460,7 +530,8 @@ Eventos de socket: `direct:updated { chat }` y `direct:removed { id, room_id }` 
 - Errores públicos: `RATE_LIMITED` (429, `Retry-After` de 30 a 300 s en pasos de 30) para TODO bloqueo (IP por minuto, IP por hora, global por minuto, circuito, fallos de captcha por IP, generación de captcha por IP) y `CAPTCHA_INVALID` (400, cuerpo `{ "error": { "code": "CAPTCHA_INVALID", "captcha": { ...desafío nuevo... } } }`) para cualquier fallo de captcha (faltante, vencido, reutilizado, inexistente o incorrecto, indistinguibles). Nunca se envían límites, conteos ni motivos; el motivo real queda en `security_events` y en el log del servidor (`security_event kind=... ip=... count=...`).
 - Interruptor de circuito: cuando se crearon `REGISTER_GLOBAL_MAX_PER_HOUR` cuentas en los últimos 60 minutos (todas las IPs y proyectos), todo registro responde el mismo `429 RATE_LIMITED` genérico de cualquier bloqueo (sin código propio) y se reabre solo cuando la ventana baja del límite. Cada apertura deja una fila `REGISTRATION_CIRCUIT_OPEN` en `security_events` (se cierra con `resolved_at`, duración e intentos bloqueados).
 - Datos: tablas `account_creations` y `security_events` (migraciones `009_signup_security.sql` y `011_account_creations_uuid.sql`). Los eventos se leen con `app.core.security_events.list_events(db, kind=None, since=None, limit=100)` (todavía no hay endpoint público).
-- **Riesgo de IP falseada**: los límites por IP confían en `CF-Connecting-IP` / `X-Forwarded-For`. Si el backend fuera alcanzable sin Cloudflare, un cliente podría falsearlas. Restringir el origen a los rangos de Cloudflare en nginx. El límite global y el interruptor de circuito no dependen de la IP.
+- **Supuesto de red e IP real del cliente** (`app/core/client_ip.py`, un solo helper para `/setup`, `/auth` y `/projects/verify` y las claves de servidor): en producción el camino es Cloudflare, luego Nginx en el MISMO host y luego el backend en `127.0.0.1:8001`. `CF-Connecting-IP` y `X-Forwarded-For` solo se creen cuando el par TCP es un proxy de confianza (`TRUSTED_PROXY_CIDRS`, CIDR separados por coma; vacío significa los valores por defecto: loopback y rangos privados `127.0.0.0/8, ::1/128, 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, fc00::/7`). Si el par no es de confianza (el backend alcanzado directo desde internet) ambas cabeceras se ignoran y se usa la IP del socket, así que un cliente no puede falsear su IP para los límites por IP ni para `allowed_ips`. Detrás de Nginx el par es loopback, por lo que el comportamiento no cambia. Para que `CF-Connecting-IP` sea confiable el origen solo debe aceptar rangos de Cloudflare (firewall más `set_real_ip_from` / `real_ip_header CF-Connecting-IP` de Nginx con los rangos de Cloudflare). Sin eso, cualquiera que llegue a Nginx puede falsear la cabecera y las protecciones por IP quedan en mejor esfuerzo.
+- El límite global de registro y el interruptor de circuito no dependen de la IP.
 
 | Variable | Defecto | Significado |
 |---|---|---|
@@ -478,14 +549,70 @@ Eventos de socket: `direct:updated { chat }` y `direct:removed { id, room_id }` 
 
 Todas deben ser enteros positivos (`0` o negativo impide arrancar el servidor).
 
+### Identidad del proyecto y rotación de la clave
+
+Spec: `features/23-feature-project-identity-and-key.md`.
+
+- **Slug**: etiqueta interna SIN poder de acceso. `POST /api/v1/setup` ignora cualquier `slug` del cuerpo (en silencio, sin error ni pista). Lo genera siempre el servidor: nombre del proyecto en minúsculas y normalizado (máx. 33 caracteres, `project` si no queda nada) + `-` + 6 hex aleatorios (`secrets.token_hex(3)`), por ejemplo `mi-tienda-3fa9c1`. Dos proyectos con el mismo nombre no chocan y la respuesta de `/setup` es la misma exista o no un proyecto con ese nombre. Si el índice único choca, reintenta con otro código (hasta 5 veces). El slug es inmutable (`PATCH /projects/me` no lo acepta).
+- **Una sola `api_key` activa por proyecto**, regenerable por el admin: `POST /api/v1/projects/me/rotate-key` (solo admin, 5 por hora por proyecto, luego `429 RATE_LIMITED` con `Retry-After: 3600`). Respuesta, exactamente `{ "api_key": "sproj_<32 hex>", "warning": "UPDATE_EVERYWHERE" }` (el frontend resuelve el texto del aviso con i18n). La clave anterior deja de funcionar al instante (`/projects/verify` responde `not_found`, login y registro responden `PROJECT_NOT_FOUND`, las conexiones nuevas por socket se rechazan). NO cambia `domain` (el enlace de dominio se conserva) y NO invalida los JWT de usuarios (llevan `project_id`, no la clave). Cada rotación deja una fila `project_key_rotated` en `security_events` (proyecto y usuario, nunca la clave) y una línea de log sin la clave.
+- **Política de dominio por proyecto** (`projects.enforce_domain`, migración `014_project_enforce_domain.sql`, por defecto `1` en proyectos nuevos y existentes): `GET /projects/me` devuelve `enforce_domain` (booleano) y el admin lo cambia con `PATCH /projects/me { "enforce_domain": true|false }` (booleano estricto, cualquier otro valor es `400 VALIDATION_ERROR`; agentes y clientes reciben `403`). Con `true` nada cambia: se enlaza el dominio del primer request y los siguientes deben coincidir (falla cerrado sin `Origin`/`Referer`). Con `false` solo se comprueba la `api_key`: se acepta cualquier origen, incluso sin `Origin`/`Referer`, no se enlaza ni se compara dominio (no se escribe `domain`) y `/projects/verify` responde `ready`. ADVERTENCIA: apagarla deja la `api_key` como única protección. La decisión vive en `app/core/domain.py` (`domain_enforced`, `domain_allowed`). Cada cambio real deja una fila `project_domain_policy_changed` en `security_events` (proyecto, usuario y nuevo valor). El dominio solo se comprueba en `GET /projects/verify`: login, registro y el handshake de Socket.IO nunca lo compararon.
+- **Sockets conectados**: el handshake lee la clave de la base en cada conexión (sin caché). Los sockets ya conectados siguen en su namespace anterior (`/<clave_vieja>`) hasta reconectar; los envíos iniciados por el servidor (órdenes, tickets, chats directos, que leen la clave vigente para elegir el namespace) van al namespace NUEVO, así que esos clientes dejan de recibirlos hasta reconectar con la clave nueva.
+
+| Pieza | Qué es | Poder |
+|---|---|---|
+| `api_key` pública (`sproj_...`) | Vive en el navegador. Es la que manda en el flujo del widget. Regenerable por el admin | Identifica el proyecto. Una filtración es un riesgo aceptado (se rota) |
+| Validación de dominio (`Origin` / `Referer`) | Una capa adicional del flujo de navegador (`/projects/verify`). Opción por proyecto `enforce_domain` (activa por defecto) | No sustituye a la clave. Fuera de un navegador cualquiera envía el `Origin` que quiera. Apagarla deja la `api_key` como única protección |
+| Clave de servidor (`sk_live_...`) | SOLO en el backend del comercio | Crea órdenes pagadas |
+| Slug | Etiqueta interna generada por el servidor | Ninguno: nunca da acceso |
+
+### Integrar pagos (ingreso de órdenes)
+
+Un sitio comercial (tienda de ropa, servicios de programación, boosts de juegos...) envía a Suportum la confirmación de una orden pagada y aparece en vivo en la app Órdenes. Spec: `features/21-feature-order-intake.md`. Guía para comercios con ejemplos: `docs/integrations/order-intake.md`.
+
+**Dos claves, dos trabajos. Nada que viaje por un navegador es un secreto.**
+
+| Clave | Vive en | Sirve para | NUNCA sirve para |
+|---|---|---|---|
+| `api_key` pública (`sproj_...`) | navegador, widget | identificar el proyecto en el flujo del widget | crear órdenes de pago |
+| Clave de servidor (`sk_live_...`) | SOLO el backend del comercio (variable de entorno) | crear órdenes confirmadas por pago | usarse desde un navegador |
+
+La `api_key` pública la puede copiar cualquiera, y el chequeo de dominio (`Origin` / `Referer`, b09) solo frena a un navegador en OTRO sitio: `curl` o un script mandan el `Origin` que quieran. Por eso el chequeo de dominio no protege el endpoint server a server. Un pago nunca lo confirma el navegador: el backend del comercio lo verifica con su pasarela (Stripe, PayPal, MercadoPago...) y recién entonces llama a `POST /api/v1/integrations/orders` con su clave de servidor. Suportum no valida el pago, confía en quien tiene la clave.
+
+| Endpoint | Quién | Para qué |
+|---|---|---|
+| `POST /api/v1/integrations/orders` | clave de servidor | Crear una orden (`201`), o `200 duplicate: true` en un reintento |
+| `GET /api/v1/integrations/orders/{order_id}` | clave de servidor | Orden por id de Suportum (uuid) o por referencia `ORD-XXXXXXXX` (`404` si no existe o es de otro proyecto) |
+| `GET /api/v1/integrations/orders?payment_id=` | clave de servidor | Órdenes del proyecto con ese id de pago del comercio (hasta 50) |
+| `POST /api/v1/integrations/keys` | admin | `{ label, allowed_ips? }`: la clave completa se muestra UNA vez |
+| `GET /api/v1/integrations/keys` | admin | Claves solo con prefijo, nunca la clave |
+| `DELETE /api/v1/integrations/keys/{id}` | admin | Revocar (la fila queda como auditoría) |
+
+- Claves: `sk_live_` + 32 bytes aleatorios en base64url. Solo se guarda el `sha256` y el prefijo de 12 caracteres (tabla `project_server_keys`, migración `012_order_intake.sql`). Máximo 5 claves activas por proyecto. Lista opcional de hasta 20 IPs permitidas (sin rangos). Para rotar: crear una nueva, cambiarla en el comercio y revocar la vieja.
+- Defensas, en orden: topes por IP (20 intentos fallidos por minuto, 240 peticiones por minuto), cabecera `Origin` prohibida (`403 SERVER_KEY_IN_BROWSER`), búsqueda por hash con la misma respuesta para clave ausente, malformada, revocada o de proyecto inactivo (`401 AUTH_TOKEN_INVALID`), IPs permitidas (`403 IP_NOT_ALLOWED`), 60 peticiones por minuto por clave (`429 RATE_LIMITED` con `Retry-After`). El endpoint nunca recibe cabeceras CORS.
+- **Dos ids por orden**: `id` (uuid generado por Suportum, la identidad real, siempre atado a su `project_id`) y `payment_id` (el `payment.id` que manda el comercio: texto libre, NO único, NO validado, jamás usado como llave). `reference` es `ORD-` + los 8 primeros caracteres de `id` en mayúsculas (derivada, no se guarda): es lo que el comprador cita en un ticket. Las búsquedas aceptan la referencia con o sin `ORD-`.
+- Un `payment.id` repetido no se rechaza: se crea otra orden y la respuesta trae `"warnings": ["PAYMENT_ID_REPEATED"]` si el mismo proyecto ya tenía una. El comercio lo ve en los `warnings` de esa respuesta; el panel del staff muestra un aviso en el detalle de la orden (lo calcula el frontend con las órdenes cargadas, no se guarda nada).
+- Reintentos de red: cabecera opcional `Idempotency-Key` (1 a 120 caracteres, única por proyecto). Misma clave y mismo cuerpo responde `200` con `duplicate: true` y no emite nada; misma clave con otro cuerpo responde `409 IDEMPOTENCY_CONFLICT`. Sin la cabecera cada petición crea una orden. Si un admin borra una orden, su `Idempotency-Key` queda libre otra vez.
+- `Content-Type: application/json` es recomendado pero no se exige (el cuerpo se lee como JSON igual). `due_at` acepta `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM` y `YYYY-MM-DDTHH:MM:SS` con fracción opcional de 1 a 9 dígitos y zona opcional (`Z`, `+HH:MM`, `-HH:MM`); una `Z` final se guarda como `+00:00`; cualquier otro formato es `400 VALIDATION_ERROR`. `payment.currency` son exactamente 3 letras mayúsculas.
+- Solo `payment.status = "paid"` crea orden (`422 PAYMENT_NOT_CONFIRMED`). Cuerpo de hasta 50 KB (`413 UPLOAD_TOO_LARGE`).
+- **Toda orden creada por el endpoint es de invitado** (`client_id` siempre `null`, solo la ven agents y admins). NO se vincula a una cuenta del chat por correo, ni al crearla ni después, porque el registro no verifica el correo (alguien podría registrarse con el correo de un comprador y leer sus órdenes). El comprador la vincula reclamándola con su comprobante (`POST /api/v1/orders/claim`, abajo) o cita `ORD-XXXXXXXX` o el id de pago en un ticket.
+- `GET /api/v1/orders` filtra, busca, ordena y pagina en el servidor (b22). Parámetros opcionales, todos validados (inválido: `400 VALIDATION_ERROR`): `status` (separado por comas), `type` (separado por comas, hasta 20), `priority` (`low|normal|high|urgent`, una prioridad ausente cuenta como `normal`), `assignment` (`all|mine|unassigned`, solo staff), `source` (`chat|api`, solo staff), `agent_id` (admite `me`, staff), `client_id` (staff), `q` (máx 100 caracteres, sin distinguir mayúsculas ni acentos, busca en título, referencia con o sin `ORD-`, tipo, nombre del cliente, nombre del agente, correo del comprador, id de pago e id externo; `%`, `_` y `\` son literales), `sort` (`activity` = `updated_at` (por defecto), `created`, `amount`, `priority`), `dir` (`asc|desc`, por defecto `desc`), `limit` (por defecto 500; un `limit` explícito junto con `offset` o `sort` es como máximo 200; sin ellos hasta 1000 por compatibilidad) y `offset` (por defecto 0). Los montos ausentes van siempre al final y `id` desempata. Un cliente solo ve sus propias órdenes, ningún parámetro lo amplía. Respuesta: `{ orders, total, limit, offset, counts, types }`: `total` es cuántas cumplen todos los filtros, `counts` es `{ pending, active, taken, completed, cancelled }` con todos los filtros MENOS `status`, `types` lista los tipos distintos (alfabético, hasta 50) con todos los filtros MENOS `type`. Sin parámetros sigue devolviendo hasta 500 órdenes, la actividad más reciente primero.
+- `POST /api/v1/orders/claim` (JWT, solo rol `client`): el comprador vincula una compra de invitado a su cuenta probando que tiene el comprobante. Cuerpo `{ "reference": "ORD-1A2B3C4D", "payment_id": "pi_..." }` (ningún otro campo). Solo funciona si, dentro del proyecto del token, una orden de invitado por API coincide con la referencia Y con el id de pago, su `customer_email` es igual al correo de la cuenta (sin distinguir mayúsculas) y la cuenta está activa y no bloqueada. `200 { order }` con `client_id` asignado, y se emite `order:updated` (`action: "updated"`). TODO fallo (formato malo, inexistente, id de pago distinto, otro correo, ya vinculada, de otro proyecto, orden del chat) responde el mismo `404 NOT_FOUND`, haciendo el mismo trabajo con comparaciones en tiempo constante. Límites: 5 fallos por hora por usuario y 20 por hora por IP, luego `429 RATE_LIMITED` con `Retry-After: 3600` (los éxitos no cuentan). Una orden vinculada no se puede reclamar otra vez ni desvincular desde el cliente. `security_events`: `order_claim_failed` (agregado por IP, usuario y hora, sin referencia ni id de pago) y `order_claim_success`. Agents y admins: `403 FORBIDDEN`.
+- Nota de seguridad: la `api_key` pública (la de Vite) y la validación de dominio no son secretos: cualquiera puede copiarlas. La clave de servidor `sk_` es la que protege el ingreso de pagos. El comprador vincula su compra reclamándola con su comprobante.
+- `PATCH /api/v1/orders/{id}` sobre una orden con `source = 'api'`: un cliente no puede cambiar `details` (`403 FORBIDDEN`) y, para el staff, las claves `reference`, `amount`, `currency`, `payment` e `items` conservan su valor original. Un cliente sí puede editar `details` de sus propias órdenes de chat (sin cambios). Una transición que la máquina de estados no permite es `400 INVALID_TRANSITION`.
+- **Aislamiento entre proyectos**: el proyecto sale siempre de la clave de servidor o del JWT, nunca del cuerpo, la URL ni los parámetros. Todo SQL sobre `orders` y `project_server_keys` filtra por `project_id` (helper `app/core/orders_scope.py`, verificado por el test estático `tests/test_orders_project_scope.py` y el test de dos proyectos `tests/test_project_isolation.py`).
+- Eventos de seguridad (`security_events`): `server_key_invalid` y `server_key_ip_denied` (agregados por IP y hora), `server_key_created` y `server_key_revoked`. Solo llevan el prefijo de la clave, nunca la clave. La clave, la cabecera `Authorization` y el cuerpo jamás se registran en logs.
+- **IP real**: la lista de IPs y los topes por IP usan el helper compartido descrito en "Supuesto de red" (`TRUSTED_PROXY_CIDRS`). Restringe el origen a Cloudflare en nginx.
+
 ### Script de Datos de Prueba de Órdenes
 
-`scripts\seed_orders.py` puebla un proyecto con 60 órdenes realistas (reproducibles, semilla fija) para trabajar la interfaz. Usa la misma base que la app (`DATABASE_URL`) y muestra la ruta antes de actuar. Las órdenes sembradas llevan `"_seed": "orders-v1"` en `details`; los usuarios creados son `seed_*` con correo `@seed.invalid` y no pueden iniciar sesión. `--clean` solo borra lo marcado.
+`scripts\seed_orders.py` puebla un proyecto con 60 órdenes realistas (reproducibles, semilla fija) para trabajar la interfaz. Usa la misma base que la app (`DATABASE_URL`) y muestra la ruta antes de actuar. Las órdenes sembradas llevan `"_seed": "orders-v1"` en `details`; los usuarios creados son `seed_*` con correo `@seed.invalid` y no pueden iniciar sesión. Además de `details._seed`, cada orden sembrada lleva `idempotency_key = seed:orders-v1:NNN`, una columna que un cliente del chat no puede fijar: `--clean` solo borra órdenes con ambas marcas y usuarios `seed_*` de rol client o agent (jamás un admin), y una orden real que solo copie `_seed` ni se borra ni bloquea la siembra. Si la base no es la de desarrollo por defecto (`backend/data/suportum.db`) el script imprime un aviso y exige `--yes` para sembrar o limpiar. 12 de las 60 órdenes siguen el contrato de ingreso por API (`source = 'api'`, invitados, `payment_id`, `external_order_id`, `customer_email`, `details.payment`, `details.items` como objetos); la referencia `ORD-XXXXXXXX` la deriva el backend, no se siembra. `--clean-legacy` borra las órdenes de la versión anterior del script (`source='chat'`, sin `idempotency_key`, `_seed` y `details.reference` tipo `ORD-1xxx`, o details solo con la marca) solo del proyecto indicado, en una transacción y mostrando antes cuántas; se puede combinar con `--reset`, y sembrar se rechaza mientras existan.
 
 ```powershell
 python scripts\seed_orders.py --project <slug o api_key>            # siembra (aborta si ya hay datos sembrados)
 python scripts\seed_orders.py --project <slug o api_key> --reset    # borra lo sembrado y vuelve a sembrar
 python scripts\seed_orders.py --project <slug o api_key> --clean    # solo borra lo sembrado
+python scripts\seed_orders.py --project <slug o api_key> --yes      # --yes es obligatorio si DATABASE_URL no es la de desarrollo
+python scripts\seed_orders.py --project <slug o api_key> --clean-legacy # migración: borra las órdenes sembradas por la versión anterior del script
 python scripts\seed_orders.py --list-projects                       # lista los slugs disponibles
 ```
 
@@ -537,7 +664,7 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 |---|---|---|
 | `USERNAME_TAKEN` | 409 | Nombre de usuario ya registrado en este proyecto |
 | `EMAIL_TAKEN` | 409 | Correo ya registrado en este proyecto |
-| `DATA_IN_USE` | 409 | Registro público y setup público: correo, usuario o slug ya en uso (no indica cuál). La creación por admin conserva `EMAIL_TAKEN` / `USERNAME_TAKEN` |
+| `DATA_IN_USE` | 409 | Registro público y setup público: correo o usuario ya en uso (no indica cuál). También si 5 slugs generados seguidos chocan (prácticamente nunca). La creación por admin conserva `EMAIL_TAKEN` / `USERNAME_TAKEN` |
 
 ### Errores de Subida de Archivos
 
@@ -554,11 +681,22 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 | `RATE_LIMITED` | 429 | Cliente superó el umbral de solicitudes por IP, o cualquier bloqueo del registro (límites, circuito, abuso de captcha). Un solo código para todos, con `Retry-After` grueso |
 | `CAPTCHA_INVALID` | 400 | Captcha del registro faltante, vencido, reutilizado o incorrecto (indistinguibles). El error trae un `captcha` nuevo |
 
+### Errores de Integración de Pagos
+
+| Código | HTTP | Causa |
+|---|---|---|
+| `AUTH_TOKEN_INVALID` | 401 | Clave de servidor ausente, malformada, inexistente, revocada o de un proyecto inactivo (siempre la misma respuesta) |
+| `SERVER_KEY_IN_BROWSER` | 403 | La petición de ingreso trae cabecera `Origin`: la clave `sk_` no se usa en un navegador |
+| `IP_NOT_ALLOWED` | 403 | La clave tiene lista de IPs y la IP de quien llama no está en ella |
+| `PAYMENT_NOT_CONFIRMED` | 422 | `payment.status` distinto de `paid` |
+| `IDEMPOTENCY_CONFLICT` | 409 | Misma `Idempotency-Key` con otro cuerpo |
+| `LIMIT_REACHED` | 409 | Máximo de 5 claves de servidor activas por proyecto |
+
 ### Errores de Lógica de Negocio
 
 | Código | HTTP | Causa |
 |---|---|---|
-| `INVALID_TRANSITION` | 422 | Transición de estado no permitida (ej. ticket cerrado no puede reabrirse) |
+| `INVALID_TRANSITION` | 400 | Transición de estado de la orden no permitida por la máquina de estados (ej. una orden completada no puede cambiar) |
 | `MESSAGE_TOO_LONG` | 422 | El cuerpo del mensaje supera 4000 caracteres |
 | `INVALID_ROOM_ID` | 422 | Formato de ID de sala inválido |
 | `DIRECT_CLOSED` | 409 | El chat directo está cerrado (solo lectura). En `POST /upload`: 403 |

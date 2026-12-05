@@ -25,7 +25,7 @@ const MAX_TEXT = 300
 const MAX_JSON = 120
 
 type DetailsLike = Record<string, unknown> | null | undefined
-type OrderLike = { id: string; details?: DetailsLike }
+type OrderLike = { id: string; reference?: unknown; details?: DetailsLike }
 
 function asRecord(details: unknown): Record<string, unknown> {
   return details !== null && typeof details === 'object' && !Array.isArray(details)
@@ -77,11 +77,88 @@ export function formatAmount(value: OrderAmount, locale: string): string {
   }
 }
 
-/** Codigo corto visible: `details.reference` si es texto, si no los 6 primeros caracteres del id en mayusculas. */
+/** Codigo corto visible: `order.reference` (ORD-...), si no `details.reference`, si no los 6 primeros caracteres del id en mayusculas. */
 export function readReference(order: OrderLike): string {
-  const own = cleanText(asRecord(order.details).reference, MAX_REFERENCE)
+  const own = cleanText(order.reference, MAX_REFERENCE) ?? cleanText(asRecord(order.details).reference, MAX_REFERENCE)
   if (own !== null) return own
   return String(order.id ?? '').slice(0, 6).toUpperCase()
+}
+
+export interface OrderPayment {
+  provider: string | null
+  /** Id de pago del comercio (texto libre, no unico). */
+  id: string | null
+  /** Estado tal como lo informo el comercio ("paid", ...). */
+  status: string | null
+}
+
+/**
+ * Pago de una orden que llego por la API de ingreso (`details.payment`). Cada campo se lee por separado: un tipo
+ * inesperado se ignora (queda en null) y sin ningun campo usable devuelve null. Nunca lanza.
+ */
+export function readPayment(details: DetailsLike): OrderPayment | null {
+  const raw = asRecord(details).payment
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const record = raw as Record<string, unknown>
+  const payment: OrderPayment = {
+    provider: cleanText(record.provider, 40),
+    id: cleanText(record.id, 200),
+    status: cleanText(record.status, 40),
+  }
+  return payment.provider === null && payment.id === null && payment.status === null ? null : payment
+}
+
+/** La orden trae un pago confirmado (`payment.status === "paid"`). */
+export function isPaid(details: DetailsLike): boolean {
+  return readPayment(details)?.status?.toLowerCase() === 'paid'
+}
+
+export interface OrderItem {
+  sku: string | null
+  name: string | null
+  /** Cantidad (numero finito) o null si no vino como numero. */
+  quantity: number | null
+  /** Importe unitario (numero finito) o null. */
+  unitAmount: number | null
+}
+
+const MAX_ITEMS = 50
+
+/**
+ * Articulos de una orden (`details.items`). Se ignora lo que no sea un arreglo y cada elemento que no sea un objeto o que
+ * no tenga ni `sku` ni `name` utilizables. Los campos con otro tipo quedan en null. Maximo 50. Nunca lanza.
+ */
+export function readItems(details: DetailsLike): OrderItem[] {
+  const raw = asRecord(details).items
+  if (!Array.isArray(raw)) return []
+  const items: OrderItem[] = []
+  for (const entry of raw) {
+    if (entry === null || typeof entry !== 'object' || Array.isArray(entry)) continue
+    const record = entry as Record<string, unknown>
+    const sku = cleanText(record.sku, 60)
+    const name = cleanText(record.name, 120)
+    if (sku === null && name === null) continue
+    const quantity = typeof record.quantity === 'number' && Number.isFinite(record.quantity) ? record.quantity : null
+    const unitAmount = typeof record.unit_amount === 'number' && Number.isFinite(record.unit_amount) ? record.unit_amount : null
+    items.push({ sku, name, quantity, unitAmount })
+    if (items.length >= MAX_ITEMS) break
+  }
+  return items
+}
+
+/** Origen de la orden: `api` solo si el servidor lo dice; cualquier otro valor (o su ausencia) es `chat`. */
+export function readSource(order: { source?: unknown }): 'chat' | 'api' {
+  return order.source === 'api' ? 'api' : 'chat'
+}
+
+/** Comprador sin cuenta en el chat: el servidor manda `client_id` nulo. Si el campo falta no se asume invitado. */
+export function isGuestOrder(order: { client_id?: string | null }): boolean {
+  return order.client_id === null
+}
+
+/** Texto de un campo externo opcional (correo, referencia) o null. Recorta y limita el largo. */
+export function readExternalText(value: unknown, max = 254): string | null {
+  return cleanText(value, max)
 }
 
 /** Notas de la orden (texto) o null. */
@@ -101,7 +178,19 @@ export function readDueAt(details: DetailsLike): string | null {
 export function isOverdue(order: { status: OrderStatus; details?: DetailsLike }, now: number): boolean {
   if (isFinalOrderStatus(order.status)) return false
   const due = readDueAt(order.details)
-  return due !== null && new Date(due).getTime() < now
+  return due !== null && dueEndMs(due) < now
+}
+
+const DATE_ONLY = /^(\d{4})-(\d{2})-(\d{2})$/
+
+/**
+ * Instante limite de una fecha limite. Una fecha sin hora (YYYY-MM-DD) vence al final de ESE dia en hora local (no a las
+ * 00:00 UTC, que adelantaria o atrasaria el vencimiento segun la zona). Con hora se usa tal cual.
+ */
+export function dueEndMs(due: string): number {
+  const match = DATE_ONLY.exec(due.trim())
+  if (match === null) return new Date(due).getTime()
+  return new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]), 23, 59, 59, 999).getTime()
 }
 
 /** "device_model" y "warehouse-id" pasan a "Device model" y "Warehouse id". */
@@ -153,8 +242,12 @@ function formatValue(value: unknown, labels: DetailLabels): string {
  */
 export function extraDetails(details: DetailsLike, labels: DetailLabels = {}): ExtraDetail[] {
   const result: ExtraDetail[] = []
+  // `payment` e `items` tienen seccion propia solo si su contenido es usable; si no, caen en los detalles como cualquier clave.
+  const hasPayment = readPayment(details) !== null
+  const hasItems = readItems(details).length > 0
   for (const [key, raw] of Object.entries(asRecord(details))) {
     if (key.startsWith('_') || KNOWN_KEYS.has(key)) continue
+    if ((key === 'payment' && hasPayment) || (key === 'items' && hasItems)) continue
     const value = formatValue(raw, labels)
     if (value === '') continue
     result.push({ key, label: humanizeKey(key), value })

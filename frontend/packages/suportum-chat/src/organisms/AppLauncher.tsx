@@ -2,7 +2,7 @@ import { useRef, useState, useEffect } from 'react'
 import { Power, Globe } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { useI18n, type Locale } from '../i18n'
-import { useNotificationStore } from '../store/notificationStore'
+import { selectNewOrderCount, useNotificationStore } from '../store/notificationStore'
 import { selectInboxDot, useInboxStore } from '../store/inboxStore'
 import { NotifyDot } from '../atoms/NotifyDot'
 import { TooltipBubble } from '../molecules/TooltipBubble'
@@ -10,6 +10,7 @@ import { SparkLayer } from '../molecules/SparkLayer'
 import { useSparkBurst } from '../hooks/useSparkBurst'
 import { useHoverTooltip } from '../hooks/useHoverTooltip'
 import { isStaffOnlyApp } from '../lib/launcherApps'
+import { formatBadgeCount } from '../lib/orderIntake'
 import { tipKeysForRole, type TooltipContent } from '../lib/tooltip'
 import { clearLauncherEntrance, peekLauncherEntrance } from '../lib/authAnimation'
 import { LANG_SPARKS_COUNT, langSparksCleanupMs, shouldFireLangSparks } from '../lib/langSparks'
@@ -57,11 +58,13 @@ interface IconBtnProps {
   /** Punto de aviso de hay algo nuevo sobre el icono. */
   badge?: boolean
   badgeLabel?: string
+  /** Contador de novedades sobre el icono (ordenes nuevas). 0 = sin insignia; tiene prioridad sobre el punto. */
+  badgeCount?: number
   /** Handlers y aria-describedby del tooltip de hover (hooks/useHoverTooltip). */
   tip: ReturnType<ReturnType<typeof useHoverTooltip>['bind']>
 }
 
-function IconBtn({ icon: Icon, label, color, index, count, entrance, onClick, danger, badge, badgeLabel, tip }: IconBtnProps) {
+function IconBtn({ icon: Icon, label, color, index, count, entrance, onClick, danger, badge, badgeLabel, badgeCount = 0, tip }: IconBtnProps) {
   // El escalonado va por CSS: JS solo publica variables (retraso, direccion del salto y color de la app)
   const delay = entrance === 'glitch' ? iconDelayMs(index, count) : entrance === 'soft' ? index * SOFT_STEP_MS : 0
   const entranceClass = entrance === 'glitch' ? 'app-icon-btn--glitch' : entrance === 'soft' ? 'app-icon-appear' : ''
@@ -75,7 +78,9 @@ function IconBtn({ icon: Icon, label, color, index, count, entrance, onClick, da
     >
       <div className="app-icon-box">
         <Icon size={26} strokeWidth={1.6} className="app-icon-inner" />
-        {badge && <NotifyDot className="app-icon-dot" label={badgeLabel} />}
+        {badgeCount > 0
+          ? <span className="app-icon-count" role="img" aria-label={`${badgeLabel ?? ''} ${badgeCount}`.trim()}>{formatBadgeCount(badgeCount)}</span>
+          : badge && <NotifyDot className="app-icon-dot" label={badgeLabel} />}
       </div>
 
       <span className="app-icon-label">
@@ -96,13 +101,15 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
   const generalIconDot = useNotificationStore((s) => s.generalIconDot)
   // Punto del Buzon: derivado de los no leidos que guarda el servidor (se apaga cuando todos estan en 0).
   const inboxIconDot = useInboxStore(selectInboxDot)
+  // Ordenes nuevas sin ver (solo el staff las acumula): insignia con numero sobre el icono de Ordenes.
+  const newOrderCount = useNotificationStore(selectNewOrderCount)
   const count = apps.length + 1
   // Glitch solo si hubo login o registro reciente (lectura pura, segura en StrictMode). Si no, aparicion suave.
   const [entrance, setEntrance] = useState<EntranceMode>(() => (peekLauncherEntrance() ? 'glitch' : 'soft'))
   const rootRef = useRef<HTMLDivElement>(null)
   // Chispas y racha de clics sobre el fondo (todo lo que no sea un control). onStreak: gancho del easter egg futuro, hoy sin usar.
   const sparkCanvasRef = useRef<HTMLCanvasElement>(null)
-  const onSparkPointerDown = useSparkBurst({ containerRef: rootRef, canvasRef: sparkCanvasRef })
+  const sparkPointer = useSparkBurst({ containerRef: rootRef, canvasRef: sparkCanvasRef })
   // Sin tooltip mientras los iconos animan su entrada
   const tooltip = useHoverTooltip({ containerRef: rootRef, disabled: entrance !== null })
   // Una app sin clave launcher.tips.<id> no muestra tooltip (t devuelve la propia clave si falta)
@@ -146,7 +153,7 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
     : ''
 
   return (
-    <div ref={rootRef} className="app-launcher widget-bg" onPointerDown={onSparkPointerDown}>
+    <div ref={rootRef} className="app-launcher widget-bg" {...sparkPointer}>
       {/* Decorativo: piso synthwave en perspectiva, solo CSS */}
       <div className="app-launcher-grid" aria-hidden="true" />
 
@@ -183,7 +190,8 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
             entrance={entrance}
             onClick={() => onOpen(app.id)}
             badge={(app.id === 'support' && supportIconDot) || (app.id === 'chat' && generalIconDot) || (app.id === 'inbox' && inboxIconDot)}
-            badgeLabel={t('widget.newMessages')}
+            badgeLabel={t(app.id === 'orders' ? 'orders.newBadge' : 'widget.newMessages')}
+            badgeCount={app.id === 'orders' ? newOrderCount : 0}
             tip={tooltip.bind(app.id, tipFor(app.id, t(app.labelKey as Parameters<typeof t>[0]), app.color))}
           />
         ))}

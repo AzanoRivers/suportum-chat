@@ -23,7 +23,8 @@ class RequestLoggerMiddleware(BaseHTTPMiddleware):
 
         user_id: Optional[str] = None
         auth = request.headers.get("Authorization", "")
-        if auth.startswith("Bearer "):
+        # Las claves de servidor (sk_) no son JWT: no se decodifican ni se tocan nunca (b21)
+        if auth.startswith("Bearer ") and not auth.startswith("Bearer sk_"):
             try:
                 payload = decode_token(auth[7:])
                 user_id = payload.get("sub")

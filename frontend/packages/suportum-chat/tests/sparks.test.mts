@@ -9,6 +9,8 @@ import {
 import { LABEL_FONT, drawSparks, type SparkCtx } from '../src/lib/sparksDraw.ts'
 import { SPARK_ZONE_TOP_RATIO, isInSparkRegion, isSparkZone } from '../src/lib/sparkZone.ts'
 import { createRng } from '../src/lib/captchaGlitch.ts'
+import { TAP_SLOP_PX, handleSparkClick, isTap, type SparkClickInput } from '../src/lib/sparkClick.ts'
+import { frameSteps, MAX_STEP_MS, MAX_STEPS_PER_FRAME } from '../src/lib/sparks.ts'
 
 test('racha: primer clic es 1, dentro de la ventana suma, fuera reinicia', () => {
   const a = nextStreak(null, 1000, STREAK_GAP_MS)
@@ -230,17 +232,66 @@ test('isInSparkRegion: solo la mitad inferior, borde exacto dentro', () => {
   assert.equal(isInSparkRegion(Number.NaN, 600), false)
 })
 
-test('region y zona: un clic prohibido no cambia la racha (la decision de racha solo ocurre si ambos filtros pasan)', () => {
-  let streak = nextStreak(null, 1000, STREAK_GAP_MS)
-  const launcher = node('div', { cls: 'app-launcher' })
-  const strip = node('div', { cls: 'app-user-strip', parent: launcher })
-  const click = (path: unknown[], y: number, at: number) => {
-    if (!isSparkZone(path, launcher) || !isInSparkRegion(y, 600)) return
-    streak = nextStreak(streak, at, STREAK_GAP_MS)
-  }
-  click([strip, launcher], 500, 1100)
-  click([node('div', { parent: launcher }), launcher], 100, 1200)
-  assert.equal(streak.count, 1)
-  click([node('div', { parent: launcher }), launcher], 400, 1300)
-  assert.equal(streak.count, 2)
+const base = (over: Partial<SparkClickInput> = {}): SparkClickInput => ({
+  locked: false, secondaryButton: false, inZone: () => true, y: 400, height: 600, now: 1000, streak: null, ...over,
+})
+
+test('handleSparkClick: clic valido abre la racha en 1', () => {
+  const a = handleSparkClick(base())
+  assert.deepEqual(a, { kind: 'burst', count: 1, liftoff: false, streak: { count: 1, at: 1000 } })
+})
+
+test('handleSparkClick: el bloqueo del despegue gana a todo y ni siquiera evalua la zona', () => {
+  let zoneCalls = 0
+  const streak = { count: 4, at: 900 }
+  const a = handleSparkClick(base({ locked: true, secondaryButton: true, streak, inZone: () => { zoneCalls++; return false } }))
+  assert.deepEqual(a, { kind: 'ignore', reason: 'locked', streak })
+  assert.equal(zoneCalls, 0)
+})
+
+test('handleSparkClick: orden boton, zona, region; un clic ignorado no toca la racha', () => {
+  const streak = { count: 3, at: 900 }
+  assert.deepEqual(handleSparkClick(base({ secondaryButton: true, inZone: () => false, y: 0, streak })), { kind: 'ignore', reason: 'button', streak })
+  assert.deepEqual(handleSparkClick(base({ inZone: () => false, y: 0, streak })), { kind: 'ignore', reason: 'zone', streak })
+  assert.deepEqual(handleSparkClick(base({ y: 100, streak })), { kind: 'ignore', reason: 'region', streak })
+  // Tras ignorados, un clic valido sigue la racha intacta.
+  const ok = handleSparkClick(base({ y: 400, now: 1100, streak }))
+  assert.equal(ok.kind === 'burst' && ok.count, 4)
+})
+
+test('handleSparkClick: la region es la mitad inferior (borde exacto dentro)', () => {
+  assert.equal(handleSparkClick(base({ y: 299.9 })).kind, 'ignore')
+  assert.equal(handleSparkClick(base({ y: 300 })).kind, 'burst')
+})
+
+test('handleSparkClick: el decimo clic seguido despega y reinicia la racha', () => {
+  const a = handleSparkClick(base({ streak: { count: 9, at: 900 }, now: 1000 }))
+  assert.deepEqual(a, { kind: 'burst', count: 10, liftoff: true, streak: null })
+})
+
+test('handleSparkClick: fuera de la ventana reinicia y un reloj que retrocede tambien', () => {
+  const late = handleSparkClick(base({ streak: { count: 5, at: 1000 }, now: 1000 + STREAK_GAP_MS + 1 }))
+  assert.equal(late.kind === 'burst' && late.count, 1)
+  const back = handleSparkClick(base({ streak: { count: 5, at: 5000 }, now: 4000 }))
+  assert.equal(back.kind === 'burst' && back.count, 1)
+})
+
+test('isTap: dentro del margen es toque, mas es arrastre (scroll)', () => {
+  assert.equal(isTap(0, 0), true)
+  assert.equal(isTap(TAP_SLOP_PX, 0), true)
+  assert.equal(isTap(8, 8), false)
+  assert.equal(isTap(0, 40), false)
+  assert.equal(isTap(Number.NaN, 0), false)
+})
+
+test('frameSteps: pasos de a lo sumo 50 ms que suman el tiempo real, con tope por fotograma', () => {
+  assert.deepEqual(frameSteps(0), { steps: 0, stepMs: 0 })
+  assert.deepEqual(frameSteps(16), { steps: 1, stepMs: 16 })
+  const slow = frameSteps(120)
+  assert.equal(slow.steps, 3)
+  assert.ok(slow.stepMs <= MAX_STEP_MS)
+  assert.ok(Math.abs(slow.steps * slow.stepMs - 120) < 1e-9)
+  const pause = frameSteps(60_000)
+  assert.equal(pause.steps, MAX_STEPS_PER_FRAME)
+  assert.ok(pause.steps * pause.stepMs <= MAX_STEP_MS * MAX_STEPS_PER_FRAME + 1e-9)
 })

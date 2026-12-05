@@ -1,5 +1,5 @@
 import { useCallback, useMemo } from 'react'
-import { MessageCircle, Headset, Tag, Package, User } from 'lucide-react'
+import { MessageCircle, Headset, Tag, Package, Settings } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { SlideStack } from '../organisms/SlideStack'
 import { useBackHandler } from '../hooks/useBackHandler'
@@ -12,7 +12,7 @@ import { TicketDetail } from '../organisms/TicketDetail'
 import { TicketActions } from '../organisms/TicketActions'
 import { OrdersList } from '../organisms/OrdersList'
 import { OrderDetail } from '../organisms/OrderDetail'
-import { ProfilePanel } from '../organisms/ProfilePanel'
+import { SettingsHub } from '../organisms/SettingsHub'
 import { SupportApp } from './SupportApp'
 import { OsShell } from './OsShell'
 import { INBOX_APP } from './InboxApp'
@@ -88,8 +88,6 @@ function OrderAgentApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderPro
         <OrderDetail
           order={selectedOrder}
           role={safeRole}
-          apiUrl={apiUrl}
-          apiKey={apiKey}
         />
       ) : null}
     />
@@ -128,10 +126,10 @@ const AGENT_DEFS: Record<(typeof AGENT_APP_IDS)[number], AppDef> = {
   inbox: INBOX_APP,
   profile: {
     id: 'profile',
-    icon: User,
-    labelKey: 'users.profile.title',
+    icon: Settings,
+    labelKey: 'settings.tab',
     color: '#C084FC',
-    render: ({ apiUrl }) => <ProfilePanel apiUrl={apiUrl} />,
+    render: ({ apiUrl, setBackHandler }) => <SettingsHub apiUrl={apiUrl} setBackHandler={setBackHandler} />,
   },
 }
 

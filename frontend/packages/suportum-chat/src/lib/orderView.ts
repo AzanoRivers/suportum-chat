@@ -1,11 +1,10 @@
-// Logica pura de la lista de Ordenes: filtrar, ordenar, buscar y contar. Sin React ni stores, para probarla sola.
-// Solo importa tipos del store, asi las pruebas de node la cargan sola. Nada muta los arreglos recibidos.
-import type { Order } from '../store/orderStore'
-import { ORDER_PRIORITIES, readAmount, readPriority, readReference, type OrderPriority, type OrderStatus } from './orderDetails.ts'
-import { buildSearchText, filterBySearchIndex } from './searchText.ts'
+// Vista de la lista de Ordenes: opciones, defectos y reglas que sigue usando la interfaz. Filtrar, buscar, ordenar y paginar
+// ocurre en el servidor (ver orderQuery.ts). Sin React ni stores, para probarla sola.
+import type { OrderPriority, OrderStatus } from './orderDetails.ts'
 
 export type PriorityFilter = 'all' | OrderPriority
 export type AssignmentFilter = 'all' | 'mine' | 'unassigned'
+export type SourceFilter = 'all' | 'chat' | 'api'
 export type OrderSortField = 'activity' | 'created' | 'amount' | 'priority'
 export type OrderSortDirection = 'desc' | 'asc'
 
@@ -15,12 +14,15 @@ export const DEFAULT_ORDER_STATUSES: readonly OrderStatus[] = ['pending', 'activ
 /** De mayor a menor urgencia, para las pildoras. */
 export const PRIORITY_FILTERS: readonly PriorityFilter[] = ['all', 'urgent', 'high', 'normal', 'low']
 export const ASSIGNMENT_FILTERS: readonly AssignmentFilter[] = ['all', 'mine', 'unassigned']
+/** Origen de la orden (solo staff): todas, creadas en el chat o enviadas por el sitio (Web). */
+export const SOURCE_FILTERS: readonly SourceFilter[] = ['all', 'chat', 'api']
 export const ORDER_SORT_FIELDS: readonly OrderSortField[] = ['activity', 'created', 'amount', 'priority']
 
 export const DEFAULT_ORDER_SORT_FIELD: OrderSortField = 'activity'
 export const DEFAULT_ORDER_SORT_DIRECTION: OrderSortDirection = 'desc'
 export const DEFAULT_PRIORITY_FILTER: PriorityFilter = 'all'
 export const DEFAULT_ASSIGNMENT_FILTER: AssignmentFilter = 'all'
+export const DEFAULT_SOURCE_FILTER: SourceFilter = 'all'
 
 export interface OrderFilterState {
   /** Vacio = todos los estados. */
@@ -29,118 +31,13 @@ export interface OrderFilterState {
   types: readonly string[]
   priority: PriorityFilter
   assignment: AssignmentFilter
-}
-
-type FilterableOrder = Pick<Order, 'status' | 'type' | 'details' | 'agent_id'>
-type SortableOrder = Pick<Order, 'id' | 'details' | 'created_at' | 'updated_at'>
-
-/** Prioridad efectiva: una orden sin prioridad declarada cuenta como `normal`. */
-export function effectivePriority(order: Pick<Order, 'details'>): OrderPriority {
-  return readPriority(order.details) ?? 'normal'
+  /** Ausente = todos los origenes. */
+  source?: SourceFilter
 }
 
 /**
- * Aplica estado, tipo, prioridad y asignacion a la vez. `userId` es la persona que mira (para "Mias").
- * Sin `userId`, "Mias" no coincide con nada.
- */
-export function filterOrders<T extends FilterableOrder>(
-  orders: readonly T[],
-  filters: OrderFilterState,
-  userId: string | null,
-): T[] {
-  return orders.filter((o) => {
-    if (filters.statuses.length > 0 && !filters.statuses.includes(o.status)) return false
-    if (filters.types.length > 0 && !filters.types.includes(o.type)) return false
-    if (filters.priority !== 'all' && effectivePriority(o) !== filters.priority) return false
-    if (filters.assignment === 'unassigned' && o.agent_id) return false
-    if (filters.assignment === 'mine' && (userId === null || o.agent_id !== userId)) return false
-    return true
-  })
-}
-
-function timeOf(order: SortableOrder, field: 'activity' | 'created'): number {
-  return new Date(field === 'activity' ? order.updated_at : order.created_at).getTime()
-}
-
-function priorityRank(order: Pick<Order, 'details'>): number {
-  return ORDER_PRIORITIES.indexOf(effectivePriority(order))
-}
-
-function compareIds(a: SortableOrder, b: SortableOrder): number {
-  if (a.id === b.id) return 0
-  return a.id < b.id ? -1 : 1
-}
-
-/**
- * Ordena por actividad (updated_at), creacion, importe o prioridad. Estable y determinista: ante empate desempata por
- * id ascendente sin importar el sentido. Lo que no tiene valor (fecha invalida, sin importe) va siempre al final.
- * No muta el arreglo.
- */
-export function sortOrders<T extends SortableOrder>(
-  orders: readonly T[],
-  field: OrderSortField,
-  direction: OrderSortDirection,
-): T[] {
-  const sign = direction === 'desc' ? -1 : 1
-  const value = (o: T): number => {
-    if (field === 'amount') return readAmount(o.details)?.amount ?? Number.NaN
-    if (field === 'priority') return priorityRank(o)
-    return timeOf(o, field)
-  }
-  return [...orders].sort((a, b) => {
-    const va = value(a)
-    const vb = value(b)
-    const aBad = Number.isNaN(va)
-    const bBad = Number.isNaN(vb)
-    if (aBad !== bBad) return aBad ? 1 : -1
-    if (!aBad && va !== vb) return (va - vb) * sign
-    return compareIds(a, b)
-  })
-}
-
-/** Texto buscable de una orden: titulo, referencia, tipo, cliente y agente. */
-export function orderSearchText(order: Pick<Order, 'id' | 'title' | 'type' | 'client_name' | 'agent_name' | 'details'>): string {
-  return buildSearchText([order.title, readReference(order), order.type, order.client_name, order.agent_name])
-}
-
-type SearchableOrder = Parameters<typeof orderSearchText>[0]
-
-/** Indice paralelo a la lista: un texto buscable por orden. Se recalcula solo cuando cambia la lista. */
-export function buildOrderSearchIndex(orders: readonly SearchableOrder[]): string[] {
-  return orders.map(orderSearchText)
-}
-
-/** Busqueda por todas las palabras (AND) sobre un indice ya calculado. Cadena vacia = sin filtro. */
-export function searchOrders<T>(orders: readonly T[], index: readonly string[], query: unknown): readonly T[] {
-  return filterBySearchIndex(orders, index, query)
-}
-
-/** Cuantas ordenes hay por estado (todos los estados presentes, con 0 si no hay). */
-export function countByStatus(orders: readonly Pick<Order, 'status'>[]): Record<OrderStatus, number> {
-  const counts: Record<OrderStatus, number> = { pending: 0, active: 0, taken: 0, completed: 0, cancelled: 0 }
-  for (const o of orders) {
-    if (o.status in counts) counts[o.status] += 1
-  }
-  return counts
-}
-
-/** Tipos presentes en los datos, sin repetir y en orden alfabetico (sin distinguir mayusculas). */
-export function typesOf(orders: readonly Pick<Order, 'type'>[]): string[] {
-  const unique = new Set<string>()
-  for (const o of orders) {
-    if (typeof o.type === 'string' && o.type !== '') unique.add(o.type)
-  }
-  return [...unique].sort((a, b) => {
-    const x = a.toLowerCase()
-    const y = b.toLowerCase()
-    if (x !== y) return x < y ? -1 : 1
-    return a < b ? -1 : a > b ? 1 : 0
-  })
-}
-
-/**
- * Cuantos grupos de filtro restringen la lista (estado, tipo, prioridad, asignacion). Estado vacio o con todos los
- * estados no restringe. `showAssignment` en false (cliente) ignora la asignacion. El orden no cuenta.
+ * Cuantos grupos de filtro restringen la lista (estado, tipo, prioridad, asignacion, origen). Estado vacio o con todos los
+ * estados no restringe. `showAssignment` en false (cliente) ignora la asignacion y el origen. El orden no cuenta.
  */
 export function appliedOrderFilterCount(filters: OrderFilterState, showAssignment = true): number {
   const statuses = new Set(filters.statuses.filter((s) => ALL_ORDER_STATUSES.includes(s)))
@@ -149,6 +46,40 @@ export function appliedOrderFilterCount(filters: OrderFilterState, showAssignmen
     (statusRestricts ? 1 : 0) +
     (filters.types.length > 0 ? 1 : 0) +
     (filters.priority !== 'all' ? 1 : 0) +
-    (showAssignment && filters.assignment !== 'all' ? 1 : 0)
+    (showAssignment && filters.assignment !== 'all' ? 1 : 0) +
+    (showAssignment && filters.source !== undefined && filters.source !== 'all' ? 1 : 0)
   )
+}
+
+/** Estado vacio de la lista: hay ordenes, no hay ninguna en el proyecto, o hay pero ninguna pasa los filtros. */
+export type ListEmptyKind = 'none' | 'empty' | 'noMatch'
+
+/** Hay algun filtro distinto del de estado (tipo, prioridad, asignacion, origen o busqueda). */
+export function hasNonStatusFilters(
+  view: { types: readonly string[]; priority: PriorityFilter; assignment: AssignmentFilter; source: SourceFilter; search: string },
+  staff: boolean,
+): boolean {
+  return (
+    view.types.length > 0 ||
+    view.priority !== 'all' ||
+    view.search.trim() !== '' ||
+    (staff && (view.assignment !== 'all' || view.source !== 'all'))
+  )
+}
+
+/**
+ * Que mostrar cuando la pagina viene vacia. `total` cuenta lo que pasa todos los filtros; `statusTotal` lo que pasa todos salvo
+ * el de estado (suma de `counts`). Sin filtros distintos del de estado y sin nada en ningun estado, el proyecto no tiene ordenes.
+ */
+export function listEmptyKind(total: number, statusTotal: number, nonStatusFilters: boolean): ListEmptyKind {
+  if (total > 0) return 'none'
+  return !nonStatusFilters && statusTotal === 0 ? 'empty' : 'noMatch'
+}
+
+/**
+ * Accion del estado "ninguna coincide": con filtros de tipo, prioridad, asignacion, origen o busqueda, limpiarlos; si solo
+ * restringe el estado, "Ver todas" (estados vacios = todos), que tambien muestra las finales.
+ */
+export function noMatchAction(nonStatusFilters: boolean): 'clear' | 'showAll' {
+  return nonStatusFilters ? 'clear' : 'showAll'
 }

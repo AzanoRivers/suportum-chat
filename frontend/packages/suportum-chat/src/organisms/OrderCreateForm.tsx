@@ -3,18 +3,16 @@ import { X } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { Button } from '../atoms/Button'
 import { FormField } from '../molecules/FormField'
-import { useOrders } from '../hooks/useOrders'
+import { useOrderActions } from '../hooks/useOrders'
 
 interface OrderCreateFormProps {
-  apiUrl: string
-  apiKey: string
   onCreated: () => void
   onClose: () => void
 }
 
-export function OrderCreateForm({ apiUrl, apiKey, onCreated, onClose }: OrderCreateFormProps) {
+export function OrderCreateForm({ onCreated, onClose }: OrderCreateFormProps) {
   const { t } = useI18n()
-  const { createOrder } = useOrders(apiUrl, apiKey, false)
+  const { createOrder } = useOrderActions()
 
   const [type, setType] = useState('')
   const [title, setTitle] = useState('')
