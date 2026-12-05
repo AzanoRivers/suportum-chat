@@ -1,11 +1,11 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { UserRound } from 'lucide-react'
 import { WalletAccounts } from './WalletAccounts'
 import { useI18n } from '../i18n'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
-import { ChoiceGroup } from '../molecules/ChoiceGroup'
 import { CurrencySelect } from '../molecules/CurrencySelect'
 import { ConfirmDialog } from '../molecules/ConfirmDialog'
+import { SegmentedControl } from '../molecules/SegmentedControl'
 import { SettingsFrame } from '../molecules/SettingsFrame'
 import { SettingsSection } from '../molecules/SettingsSection'
 import { sendTransfer } from '../hooks/useWallet'
@@ -15,12 +15,24 @@ import { formatMinor, normalizeCurrency } from '../lib/money'
 import { initialCurrency } from '../lib/currency'
 import { useProjectCurrency } from '../hooks/useProjectCurrency'
 import { newIdempotencyKey } from '../lib/orderPaymentFlow'
-import { TRANSFER_CONCEPT_MAX, buildTransfer, type TransferRequest } from '../lib/walletTransfer'
-import { balanceIn, type WalletAccount, type WalletKind } from '../lib/walletQuery'
+import {
+  TRANSFER_CONCEPT_MAX,
+  TRANSFER_OPERATIONS,
+  buildTransfer,
+  operationNeedsAccount,
+  sourceBalances,
+  transferErrorKey,
+  transferValidationKey,
+  type TransferOperation,
+  type TransferRequest,
+} from '../lib/walletTransfer'
+import { balanceIn, freshViewedAccount, type WalletAccount } from '../lib/walletQuery'
 import { fillTemplate } from '../lib/template'
+import { useAuthStore } from '../store/authStore'
+import { useWalletStore } from '../store/walletStore'
 
 interface WalletSendProps {
-  /** Se llama tras un envio confirmado (la app vuelve al wallet). */
+  /** Se llama tras una operacion confirmada (la app vuelve al wallet). */
   onDone: () => void
 }
 
@@ -31,16 +43,23 @@ interface Pending {
   opener: HTMLElement | null
 }
 
-// "Ajustar saldo" (solo admin): cuenta destino, tipo (Añadir suma, Quitar resta), monto, moneda y concepto obligatorio. Antes
-// de enviar se muestra un resumen en un dialogo de confirmacion. Cada envio lleva su Idempotency-Key (un reintento dentro del
-// mismo dialogo la reutiliza). El monto se convierte a unidades menores sin floats (lib/money.ts).
+// "Gestionar saldo" (solo admin): recargar (suma a la propia cuenta), enviar (del admin a otra cuenta) o retirar (de otra cuenta
+// al admin). Monto, moneda y concepto obligatorio. Enviar y retirar validan el saldo de ESA moneda antes de enviar (el servidor
+// decide igual con 409). Antes de enviar se muestra un resumen en un dialogo de confirmacion. Cada operacion lleva su
+// Idempotency-Key (un reintento dentro del mismo dialogo la reutiliza). El monto se convierte a unidades menores sin floats.
 export function WalletSend({ onDone }: WalletSendProps) {
   const { t, locale } = useI18n()
   const rootRef = useRef<HTMLDivElement>(null)
   const { defaultCurrency, supported } = useProjectCurrency()
-  const [account, setAccount] = useState<WalletAccount | null>(null)
+  const adminId = useAuthStore((s) => s.userId)
+  const ownBalances = useWalletStore((s) => s.balances)
+  const ownLoaded = useWalletStore((s) => s.balancesLoaded)
+  const accounts = useWalletStore((s) => s.accounts)
+  const [operation, setOperation] = useState<TransferOperation>('topup')
+  const [picked, setPicked] = useState<WalletAccount | null>(null)
+  // La copia elegida se pone al dia con la lista (saldos nuevos tras un evento) sin perderse si una busqueda no la trae.
+  const account = useMemo(() => freshViewedAccount(picked, accounts), [picked, accounts])
   const [picking, setPicking] = useState(false)
-  const [kind, setKind] = useState<WalletKind>('asset')
   const [amountText, setAmountText] = useState('')
   // null = la moneda por defecto del chat (aunque llegue despues de montar); al elegir una, esa manda.
   const [chosenCurrency, setChosenCurrency] = useState<string | null>(null)
@@ -49,35 +68,34 @@ export function WalletSend({ onDone }: WalletSendProps) {
   const [error, setError] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<Feedback | null>(null)
   const [pending, setPending] = useState<Pending | null>(null)
-  // El envio se confirmo: al cerrarse el dialogo la app vuelve al wallet (un ref evita leer un estado viejo).
+  const [failCode, setFailCode] = useState<string | null>(null)
+  // La operacion se confirmo: al cerrarse el dialogo la app vuelve al wallet (un ref evita leer un estado viejo).
   const sent = useRef(false)
 
-  const kindOptions: { value: WalletKind; label: string }[] = [
-    { value: 'asset', label: t('wallet.send.asset') },
-    { value: 'liability', label: t('wallet.send.liability') },
-  ]
+  const needsAccount = operationNeedsAccount(operation)
+  const currency = normalizeCurrency(currencyText)
+  const source = sourceBalances(operation, ownLoaded ? ownBalances : undefined, account?.balances)
+  const operationOptions = TRANSFER_OPERATIONS.map((value) => ({ value, label: t(`wallet.send.operations.${value}`) }))
 
   const review = () => {
     setFeedback(null)
     const built = buildTransfer({
+      operation,
       userId: account?.id ?? null,
-      kind,
+      adminId,
       amountText,
       currencyText,
       concept,
       supported,
-      balances: account?.balances,
+      ownBalances: ownLoaded ? ownBalances : undefined,
+      accountBalances: account?.balances,
     })
     if (!built.ok) {
-      const key = built.error === 'accountRequired' || built.error === 'conceptRequired' || built.error === 'conceptTooLong'
-        ? `wallet.send.errors.${built.error}`
-        : built.error === 'insufficientBalance'
-          ? 'wallet.send.errors.insufficientBalance'
-          : `money.errors.${built.error}`
-      setError(t(key))
+      setError(t(transferValidationKey(built.error, operation)))
       return
     }
     setError(null)
+    setFailCode(null)
     const active = activeElementOf(rootRef.current)
     setPending({
       request: built.request,
@@ -94,7 +112,9 @@ export function WalletSend({ onDone }: WalletSendProps) {
       sent.current = true
       setAmountText('')
       setConcept('')
-      setFeedback({ type: 'success', message: t('wallet.send.done') })
+      setFeedback({ type: 'success', message: t(`wallet.send.done.${pending.request.operation}`) })
+    } else {
+      setFailCode(outcome.code)
     }
     return outcome
   }, [pending, t])
@@ -110,47 +130,53 @@ export function WalletSend({ onDone }: WalletSendProps) {
   const fallbackFocus = useCallback((): HTMLElement | null => rootRef.current, [])
 
   const summary = pending
-    ? fillTemplate(t('wallet.send.confirmBody'), {
-        kind: t(pending.request.kind === 'asset' ? 'wallet.kind.asset' : 'wallet.kind.liability'),
+    ? fillTemplate(t(`wallet.send.confirmBody.${pending.request.operation}`), {
         amount: formatMinor(pending.request.amount, pending.request.currency, locale),
         name: pending.accountName,
         concept: pending.request.concept,
       })
     : ''
-  const currency = normalizeCurrency(currencyText)
+
+  const hintKey = operation === 'send' ? 'wallet.send.ownBalanceIn' : 'wallet.send.balanceIn'
+  const showHint = source !== undefined && currency !== null && (operation === 'send' || account !== null)
 
   return (
     <SettingsFrame title={t('wallet.send.title')}>
       <div ref={rootRef} tabIndex={-1} className="wallet-send">
         <SettingsSection title={t('wallet.send.section')} icon={UserRound}>
           <div className="wallet-send__field">
-            <span className="pay-field__label">{t('wallet.send.account')}</span>
-            {picking ? (
-              <div className="wallet-send__picker">
-                <WalletAccounts onSelect={(a) => { setAccount(a); setPicking(false); setError(null) }} />
-              </div>
-            ) : (
-              <div className="wallet-send__chosen">
-                <span className={account ? 'wallet-send__name' : 'wallet-send__name wallet-send__name--empty'}>
-                  {account ? account.name : t('wallet.send.pick')}
-                </span>
-                <button type="button" className="estimate-btn" onClick={() => setPicking(true)}>
-                  {account ? t('wallet.send.change') : t('wallet.send.pick')}
-                </button>
-              </div>
-            )}
+            <span className="pay-field__label">{t('wallet.send.type')}</span>
+            <SegmentedControl<TransferOperation>
+              label={t('wallet.send.type')}
+              options={operationOptions}
+              value={operation}
+              onChange={(value) => { setOperation(value); setError(null); setFeedback(null) }}
+            />
+            <span className="pay-field__hint">{t(`wallet.send.help.${operation}`)}</span>
           </div>
 
-          <div className="wallet-send__field">
-            <span className="pay-field__label">{t('wallet.send.type')}</span>
-            <ChoiceGroup<WalletKind>
-              label={t('wallet.send.type')}
-              name="wallet-send-kind"
-              options={kindOptions}
-              value={kind}
-              onChange={setKind}
-            />
-          </div>
+          {needsAccount && (
+            <div className="wallet-send__field">
+              <span className="pay-field__label">{t('wallet.send.account')}</span>
+              {picking ? (
+                <div className="wallet-send__picker">
+                  <WalletAccounts
+                    excludeId={adminId}
+                    onSelect={(a) => { setPicked(a); setPicking(false); setError(null) }}
+                  />
+                </div>
+              ) : (
+                <div className="wallet-send__chosen">
+                  <span className={account ? 'wallet-send__name' : 'wallet-send__name wallet-send__name--empty'}>
+                    {account ? account.name : t('wallet.send.pick')}
+                  </span>
+                  <button type="button" className="estimate-btn" onClick={() => setPicking(true)}>
+                    {account ? t('wallet.send.change') : t('wallet.send.pick')}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
 
           <div className="pay-panel__fields">
             <label className="pay-field">
@@ -174,11 +200,11 @@ export function WalletSend({ onDone }: WalletSendProps) {
                 supported={supported}
                 onChange={(code) => { setChosenCurrency(code); setError(null) }}
               />
-              {account !== null && currency !== null && (
+              {showHint && source !== undefined && currency !== null && (
                 <span className="pay-field__hint">
-                  {fillTemplate(t('wallet.send.balanceIn'), {
+                  {fillTemplate(t(hintKey), {
                     currency,
-                    amount: formatMinor(balanceIn(account.balances, currency), currency, locale),
+                    amount: formatMinor(balanceIn(source, currency), currency, locale),
                   })}
                 </span>
               )}
@@ -209,12 +235,12 @@ export function WalletSend({ onDone }: WalletSendProps) {
 
       {pending && (
         <ConfirmDialog
-          title={t('wallet.send.confirmTitle')}
+          title={t(`wallet.send.confirmTitle.${pending.request.operation}`)}
           description={summary}
           confirmLabel={t('wallet.send.confirm')}
           cancelLabel={t('wallet.send.cancel')}
           busyLabel={t('wallet.send.busy')}
-          errorText={t('wallet.send.error')}
+          errorText={t(`wallet.send.errors.${transferErrorKey(failCode, pending.request.operation)}`)}
           tone="warning"
           onConfirm={confirm}
           onClosed={closed}

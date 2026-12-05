@@ -6,6 +6,7 @@ import {
   buildAccountsQuery,
   buildWalletQuery,
   currenciesOf,
+  entryOperationLabel,
   freshViewedAccount,
   parseAccountsResponse,
   parseWalletBalance,
@@ -13,6 +14,7 @@ import {
   parseWalletEntry,
   parseWalletEvent,
   parseWalletResponse,
+  withoutAccount,
   type WalletView,
 } from '../src/lib/walletQuery.ts'
 import {
@@ -27,7 +29,7 @@ import {
   paySummary,
   showPaymentPanel,
 } from '../src/lib/orderPaymentFlow.ts'
-import { buildTransfer, defaultTransferCurrency } from '../src/lib/walletTransfer.ts'
+import { buildTransfer, defaultTransferCurrency, sourceBalances, transferErrorKey, transferValidationKey } from '../src/lib/walletTransfer.ts'
 import { orderLinkState, readOrderLinkId } from '../src/lib/orderLink.ts'
 
 const baseView: WalletView = {
@@ -87,6 +89,7 @@ test('parseWalletEntry: lectura defensiva', () => {
   assert.deepEqual(ok, {
     id: 'e1', kind: 'asset', amount: 2550, currency: 'USD', concept: 'Pago', source: 'order',
     orderId: 'o1', orderReference: 'ORD-1A2B3C4D', reversalOf: null, reversed: false, createdAt: '2026-12-04T10:00:00Z',
+    operation: null, transferId: null, counterparty: null,
   })
   const base = { id: 'e', kind: 'liability', amount: 5, currency: 'USD', created_at: 'x' }
   assert.equal(parseWalletEntry({ ...base, kind: 'other' }), null)
@@ -260,13 +263,20 @@ test('newIdempotencyKey: unica por envio y estable en el formato', () => {
   assert.match(newIdempotencyKey(seq, () => 1234), /^sup-[0-9a-z]+-[0-9a-f]{16}$/)
 })
 
-// ── Ajustar saldo ────────────────────────────────────────────────
+// ── Gestionar saldo ──────────────────────────────────────────────
 
-test('buildTransfer: valida en orden y arma el cuerpo en unidades menores', () => {
-  const ok = { userId: 'u1', kind: 'asset' as const, amountText: '10,50', currencyText: 'usd', concept: '  Bono  ' }
-  assert.deepEqual(buildTransfer(ok), { ok: true, request: { user_id: 'u1', kind: 'asset', amount: 1050, currency: 'USD', concept: 'Bono' } })
-  assert.deepEqual(buildTransfer({ ...ok, kind: 'liability' }), { ok: true, request: { user_id: 'u1', kind: 'liability', amount: 1050, currency: 'USD', concept: 'Bono' } })
+const usd = (balance: number) => [{ currency: 'USD', balance, assets: Math.max(0, balance), liabilities: 0 }]
+
+test('buildTransfer: valida en orden y arma el cuerpo por operacion en unidades menores', () => {
+  const ok = { operation: 'send' as const, userId: 'u1', adminId: 'a1', amountText: '10,50', currencyText: 'usd', concept: '  Bono  ' }
+  assert.deepEqual(buildTransfer(ok), { ok: true, request: { operation: 'send', user_id: 'u1', amount: 1050, currency: 'USD', concept: 'Bono' } })
+  assert.deepEqual(buildTransfer({ ...ok, operation: 'withdraw' }), { ok: true, request: { operation: 'withdraw', user_id: 'u1', amount: 1050, currency: 'USD', concept: 'Bono' } })
+  // Recargar no lleva cuenta (aunque se pase) y no valida saldo.
+  assert.deepEqual(buildTransfer({ ...ok, operation: 'topup', ownBalances: [], accountBalances: [] }), { ok: true, request: { operation: 'topup', amount: 1050, currency: 'USD', concept: 'Bono' } })
+  assert.deepEqual(buildTransfer({ ...ok, operation: 'topup', userId: null }).ok, true)
+  assert.equal('kind' in (buildTransfer(ok).ok ? (buildTransfer(ok) as { request: object }).request : {}), false)
   assert.deepEqual(buildTransfer({ ...ok, userId: null }), { ok: false, error: 'accountRequired' })
+  assert.deepEqual(buildTransfer({ ...ok, operation: 'withdraw', userId: '' }), { ok: false, error: 'accountRequired' })
   assert.deepEqual(buildTransfer({ ...ok, currencyText: 'US' }), { ok: false, error: 'currencyInvalid' })
   assert.deepEqual(buildTransfer({ ...ok, amountText: '' }), { ok: false, error: 'empty' })
   assert.deepEqual(buildTransfer({ ...ok, amountText: '0' }), { ok: false, error: 'notPositive' })
@@ -275,6 +285,83 @@ test('buildTransfer: valida en orden y arma el cuerpo en unidades menores', () =
   assert.deepEqual(buildTransfer({ ...ok, concept: '   ' }), { ok: false, error: 'conceptRequired' })
   assert.deepEqual(buildTransfer({ ...ok, concept: 'x'.repeat(201) }), { ok: false, error: 'conceptTooLong' })
   assert.equal(buildTransfer({ ...ok, concept: 'x'.repeat(200) }).ok, true)
+})
+
+test('buildTransfer: el propio admin no es contraparte, salvo al recargar', () => {
+  const base = { userId: 'a1', adminId: 'a1', amountText: '5', currencyText: 'USD', concept: 'x' }
+  assert.deepEqual(buildTransfer({ ...base, operation: 'send' }), { ok: false, error: 'selfAccount' })
+  assert.deepEqual(buildTransfer({ ...base, operation: 'withdraw' }), { ok: false, error: 'selfAccount' })
+  assert.equal(buildTransfer({ ...base, operation: 'topup' }).ok, true)
+})
+
+test('buildTransfer: enviar valida el saldo propio y retirar el de la cuenta, siempre en esa moneda', () => {
+  const base = { userId: 'u1', adminId: 'a1', amountText: '10', currencyText: 'USD', concept: 'x' }
+  // Enviar: saldo del admin (1000 alcanza justo, 999 no). El saldo de la cuenta no cuenta.
+  assert.equal(buildTransfer({ ...base, operation: 'send', ownBalances: usd(1000), accountBalances: usd(0) }).ok, true)
+  assert.deepEqual(buildTransfer({ ...base, operation: 'send', ownBalances: usd(999), accountBalances: usd(99999) }), { ok: false, error: 'insufficientBalance' })
+  // Otra moneda no compensa.
+  assert.deepEqual(buildTransfer({ ...base, operation: 'send', currencyText: 'EUR', ownBalances: usd(99999) }), { ok: false, error: 'insufficientBalance' })
+  // Retirar: saldo de la cuenta. El del admin no cuenta.
+  assert.equal(buildTransfer({ ...base, operation: 'withdraw', ownBalances: usd(0), accountBalances: usd(1000) }).ok, true)
+  assert.deepEqual(buildTransfer({ ...base, operation: 'withdraw', ownBalances: usd(99999), accountBalances: usd(999) }), { ok: false, error: 'insufficientBalance' })
+  // Saldos aun no conocidos: no se bloquea (decide el servidor).
+  assert.equal(buildTransfer({ ...base, operation: 'send' }).ok, true)
+  assert.equal(buildTransfer({ ...base, operation: 'withdraw' }).ok, true)
+})
+
+test('sourceBalances y claves de error', () => {
+  const own = usd(1)
+  const acc = usd(2)
+  assert.equal(sourceBalances('send', own, acc), own)
+  assert.equal(sourceBalances('withdraw', own, acc), acc)
+  assert.equal(sourceBalances('topup', own, acc), undefined)
+  assert.equal(transferValidationKey('insufficientBalance', 'send'), 'wallet.send.errors.insufficientOwn')
+  assert.equal(transferValidationKey('insufficientBalance', 'withdraw'), 'wallet.send.errors.insufficientAccount')
+  assert.equal(transferValidationKey('selfAccount', 'send'), 'wallet.send.errors.selfAccount')
+  assert.equal(transferValidationKey('tooLarge', 'send'), 'money.errors.tooLarge')
+  assert.equal(transferErrorKey('INSUFFICIENT_BALANCE', 'send'), 'insufficientOwn')
+  assert.equal(transferErrorKey('INSUFFICIENT_BALANCE', 'withdraw'), 'insufficientAccount')
+  assert.equal(transferErrorKey('IDEMPOTENCY_CONFLICT'), 'idempotencyConflict')
+  assert.equal(transferErrorKey('NOT_FOUND'), 'notFound')
+  assert.equal(transferErrorKey('RATE_LIMITED'), 'rateLimited')
+  assert.equal(transferErrorKey('INTERNAL_ERROR'), 'generic')
+  assert.equal(transferErrorKey(null), 'generic')
+})
+
+test('withoutAccount: el admin no se ofrece como contraparte', () => {
+  const mk = (id: string) => ({ id, name: id, role: 'agent' as const, balances: [] })
+  const list = [mk('a1'), mk('u1'), mk('u2')]
+  assert.deepEqual(withoutAccount(list, 'a1').map((a) => a.id), ['u1', 'u2'])
+  assert.equal(withoutAccount(list, null), list)
+  assert.equal(withoutAccount(list, 'zzz'), list)
+})
+
+test('parseWalletEntry: operacion, transferencia y contraparte', () => {
+  const base = { id: 'e', kind: 'liability', amount: 5, currency: 'USD', created_at: 't' }
+  const sent = parseWalletEntry({ ...base, operation: 'send_out', transfer_id: 'tr1', counterparty: { user_id: 'u2', username: 'ana' } })
+  assert.equal(sent?.operation, 'send_out')
+  assert.equal(sent?.transferId, 'tr1')
+  assert.deepEqual(sent?.counterparty, { userId: 'u2', username: 'ana' })
+  // Viejos y de ordenes: todo null. Valores raros tambien.
+  const old = parseWalletEntry({ ...base, operation: null, transfer_id: null, counterparty: null })
+  assert.deepEqual([old?.operation, old?.transferId, old?.counterparty], [null, null, null])
+  assert.equal(parseWalletEntry({ ...base, operation: 'hack' })?.operation, null)
+  assert.equal(parseWalletEntry({ ...base })?.operation, null)
+  assert.equal(parseWalletEntry({ ...base, counterparty: { user_id: '' } })?.counterparty, null)
+  assert.deepEqual(parseWalletEntry({ ...base, counterparty: { user_id: 'u9', username: null } })?.counterparty, { userId: 'u9', username: null })
+})
+
+test('entryOperationLabel: etiqueta segun operacion y cuenta que la ve', () => {
+  const cp = { userId: 'u2', username: 'ana' }
+  assert.equal(entryOperationLabel({ operation: null, counterparty: cp }), null)
+  assert.deepEqual(entryOperationLabel({ operation: 'topup', counterparty: { userId: 'a1', username: 'root' } }), { key: 'topup', name: null })
+  assert.deepEqual(entryOperationLabel({ operation: 'send_out', counterparty: cp }), { key: 'send_out', name: 'ana' })
+  assert.deepEqual(entryOperationLabel({ operation: 'send_in', counterparty: cp }), { key: 'send_in', name: 'ana' })
+  // La cuenta retirada no nombra a nadie ("Retiro por admin"); el admin ve de quien retiro.
+  assert.deepEqual(entryOperationLabel({ operation: 'withdraw_out', counterparty: { userId: 'a1', username: 'root' } }), { key: 'withdraw_out', name: null })
+  assert.deepEqual(entryOperationLabel({ operation: 'withdraw_in', counterparty: cp }), { key: 'withdraw_in', name: 'ana' })
+  // Cuenta borrada: sin nombre.
+  assert.deepEqual(entryOperationLabel({ operation: 'send_in', counterparty: null }), { key: 'send_in', name: null })
 })
 
 test('defaultTransferCurrency: la primera que la cuenta use, si no USD', () => {

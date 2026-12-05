@@ -45,7 +45,8 @@ async def _pay(world, payload, order_id=OID, user="admin_a"):
 
 
 async def _transfer(world, **over):
-    payload = {"user_id": "agent_a", "kind": "asset", "amount": 1000, "currency": "USD", "concept": "Bono"}
+    """Recarga propia del admin (topup) por defecto; `operation`, `user_id` etc. se pueden pisar."""
+    payload = {"operation": "topup", "amount": 1000, "currency": "USD", "concept": "Bono"}
     payload.update(over)
     return await world.ac.post(WALLET + "/transfer", json=payload, headers=H(world, "admin_a"))
 
@@ -235,7 +236,7 @@ async def test_default_currency_always_appears_even_without_movements_others_onl
     assert data["default_currency"] == "USD" and data["counts"]["entries"] == 0
     await world.ac.put(PROJECTS + "/currency", json={"default": "CLP"}, headers=H(world, "admin_a"))
     await _transfer(world, currency="EUR", amount=500)
-    data = await _wallet(world)
+    data = await _wallet(world, "admin_a")
     assert [b["currency"] for b in data["balances"]] == ["CLP", "EUR"]
     assert data["balances"][0] == {"currency": "CLP", "balance": 0, "assets": 0, "liabilities": 0}
     assert data["default_currency"] == "CLP"
@@ -245,8 +246,8 @@ async def test_default_currency_always_appears_even_without_movements_others_onl
 
 async def test_a_currency_with_movements_netting_zero_still_appears(world):
     await _transfer(world, currency="EUR", amount=500)
-    await _transfer(world, currency="EUR", amount=500, kind="liability", concept="Retiro")
-    data = await _wallet(world)
+    await _transfer(world, operation="send", user_id="agent_a", currency="EUR", amount=500, concept="Envio")
+    data = await _wallet(world, "admin_a")
     assert [b["currency"] for b in data["balances"]] == ["USD", "EUR"]
     assert data["balances"][1]["balance"] == 0
 
@@ -260,21 +261,21 @@ async def test_transfer_in_a_currency_outside_the_list_is_422(world):
 
 async def test_a_withdrawal_in_eur_without_eur_balance_fails_even_with_usd(world):
     assert (await _transfer(world, currency="USD", amount=5000)).status_code == 201
-    resp = await _transfer(world, currency="EUR", amount=100, kind="liability", concept="Retiro")
+    resp = await _transfer(world, operation="send", user_id="agent_a", currency="EUR", amount=100, concept="Envio")
     assert resp.status_code == 409 and resp.json() == {"error": {"code": "INSUFFICIENT_BALANCE"}}
-    assert [r["currency"] for r in await world.sql("SELECT currency FROM wallet_entries")] == ["USD"]
+    assert [r["currency"] for r in await world.sql("SELECT currency FROM wallet_entries")] == ["USD"]  # solo la recarga
     # con saldo EUR alcanza, y nunca mezcla monedas en el mismo movimiento
     assert (await _transfer(world, currency="EUR", amount=300)).status_code == 201
-    assert (await _transfer(world, currency="EUR", amount=300, kind="liability", concept="Retiro")).status_code == 201
-    assert (await _transfer(world, currency="EUR", amount=1, kind="liability", concept="Retiro")).status_code == 409
+    assert (await _transfer(world, operation="send", user_id="agent_a", currency="EUR", amount=300, concept="Envio")).status_code == 201
+    assert (await _transfer(world, operation="send", user_id="agent_a", currency="EUR", amount=1, concept="Envio")).status_code == 409
     rows = await world.sql("SELECT currency, kind, amount FROM wallet_entries ORDER BY rowid")
-    assert all(r["currency"] in ("USD", "EUR") for r in rows) and len(rows) == 3
+    assert all(r["currency"] in ("USD", "EUR") for r in rows) and len(rows) == 4
 
 
 async def test_a_withdrawal_replay_with_the_same_key_is_still_a_duplicate(world):
     await _transfer(world, amount=1000)
     headers = {**H(world, "admin_a"), "Idempotency-Key": "k1"}
-    payload = {"user_id": "agent_a", "kind": "liability", "amount": 1000, "currency": "USD", "concept": "Retiro"}
+    payload = {"operation": "send", "user_id": "agent_a", "amount": 1000, "currency": "USD", "concept": "Envio"}
     first = await world.ac.post(WALLET + "/transfer", json=payload, headers=headers)
     again = await world.ac.post(WALLET + "/transfer", json=payload, headers=headers)
     assert first.status_code == 201 and again.status_code == 200 and again.json()["duplicate"] is True
@@ -283,18 +284,18 @@ async def test_a_withdrawal_replay_with_the_same_key_is_still_a_duplicate(world)
 async def test_entries_filter_by_currency_and_totals_are_per_currency(world):
     await _transfer(world, currency="USD", amount=1000)
     await _transfer(world, currency="EUR", amount=700)
-    await _transfer(world, currency="EUR", amount=200, kind="liability", concept="Retiro")
-    allrows = (await world.ac.get(WALLET + "/entries", headers=H(world, "agent_a"))).json()
+    await _transfer(world, operation="send", user_id="agent_a", currency="EUR", amount=200, concept="Envio")
+    allrows = (await world.ac.get(WALLET + "/entries", headers=H(world, "admin_a"))).json()
     assert allrows["total"] == 3
     assert allrows["totals"] == [
         {"currency": "EUR", "balance": 500, "assets": 700, "liabilities": 200, "entries": 2},
         {"currency": "USD", "balance": 1000, "assets": 1000, "liabilities": 0, "entries": 1},
     ]
-    eur = (await world.ac.get(WALLET + "/entries?currency=EUR", headers=H(world, "agent_a"))).json()
+    eur = (await world.ac.get(WALLET + "/entries?currency=EUR", headers=H(world, "admin_a"))).json()
     assert eur["total"] == 2 and {e["currency"] for e in eur["entries"]} == {"EUR"}
     assert eur["totals"] == [{"currency": "EUR", "balance": 500, "assets": 700, "liabilities": 200, "entries": 2}]
-    assert (await world.ac.get(WALLET + "/entries?currency=GBP", headers=H(world, "agent_a"))).json()["total"] == 0
-    assert (await world.ac.get(WALLET + "/entries?currency=usd", headers=H(world, "agent_a"))).status_code == 400
+    assert (await world.ac.get(WALLET + "/entries?currency=GBP", headers=H(world, "admin_a"))).json()["total"] == 0
+    assert (await world.ac.get(WALLET + "/entries?currency=usd", headers=H(world, "admin_a"))).status_code == 400
 
 
 async def test_void_reverses_in_the_entry_currency_even_after_a_default_change(world):

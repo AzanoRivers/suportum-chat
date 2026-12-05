@@ -124,7 +124,7 @@ async def test_paid_on_completed_settles_and_moves_money(world, emit):
     entry = by_user["agent_a"]
     assert set(entry) == {
         "id", "user_id", "kind", "amount", "currency", "concept", "source", "order_id", "order_reference", "order_title",
-        "order_payment_id", "reversal_of", "reversed", "created_by", "created_at",
+        "order_payment_id", "reversal_of", "reversed", "created_by", "created_at", "operation", "transfer_id", "counterparty",
     }
     assert entry["amount"] == 5000 and entry["source"] == "order" and entry["concept"] == "ORDER_PAYMENT"
     assert entry["order_id"] == OID and entry["order_reference"] == "ORD-1A2B3C4D" and entry["order_payment_id"] == payment["id"]
@@ -439,7 +439,7 @@ async def test_a_failed_transfer_leaves_nothing(world, emit, monkeypatch):
 
     monkeypatch.setattr(wallet, "create_entry", broken)
     resp = await world.ac.post(
-        WALLET + "/transfer", json={"user_id": "agent_a", "kind": "asset", "amount": 5, "currency": "USD", "concept": "x"},
+        WALLET + "/transfer", json={"operation": "topup", "amount": 5, "currency": "USD", "concept": "x"},
         headers=H(world, "admin_a"),
     )
     assert resp.status_code == 500
@@ -678,7 +678,9 @@ async def test_accounts_filter_by_role_search_and_page(world, emit):
 # Transfer del admin
 # ---------------------------------------------------------------------------
 
-TRANSFER = {"user_id": "agent_a", "kind": "asset", "amount": 2500, "currency": "usd".upper(), "concept": "Bono de mayo"}
+TRANSFER = {"operation": "topup", "amount": 2500, "currency": "USD", "concept": "Bono de mayo"}
+SEND = {"operation": "send", "user_id": "agent_a", "amount": 1000, "currency": "USD", "concept": "Pago de mayo"}
+WITHDRAW = {"operation": "withdraw", "user_id": "agent_a", "amount": 400, "currency": "USD", "concept": "Devolucion"}
 
 
 async def _transfer(world, payload=None, user="admin_a", key=None):
@@ -688,30 +690,138 @@ async def _transfer(world, payload=None, user="admin_a", key=None):
     return await world.ac.post(WALLET + "/transfer", json=TRANSFER if payload is None else payload, headers=headers)
 
 
-async def test_admin_transfer_adds_an_asset_and_a_liability(world, emit):
+async def _fund(world, user="agent_a", amount=5000, currency="USD"):
+    """Deja saldo a una cuenta con un movimiento directo (no por la API)."""
+    await world.exec(
+        "INSERT INTO wallet_entries (id, project_id, user_id, kind, amount, currency, concept, source, created_by, created_at)"
+        " VALUES (?, 'proj-a', ?, 'asset', ?, ?, 'seed', 'admin', 'admin_a', '2026-01-01T00:00:00Z')",
+        ("seed-" + user + currency, user, amount, currency),
+    )
+
+
+async def test_topup_creates_one_own_entry_without_balance_check(world, emit):
     resp = await _transfer(world)
     assert resp.status_code == 201
     data = resp.json()
-    assert set(data) == {"entry", "balances", "duplicate"} and data["duplicate"] is False
+    assert set(data) == {"entries", "entry", "balances", "duplicate"} and data["duplicate"] is False
+    assert len(data["entries"]) == 1 and data["entries"][0] == data["entry"]
     entry = data["entry"]
     assert entry["kind"] == "asset" and entry["amount"] == 2500 and entry["source"] == "admin"
     assert entry["concept"] == "Bono de mayo" and entry["created_by"] == "admin_a" and entry["order_id"] is None
-    assert entry["user_id"] == "agent_a" and entry["currency"] == "USD"
+    assert entry["user_id"] == "admin_a" and entry["currency"] == "USD"
+    assert entry["operation"] == "topup" and entry["transfer_id"] is None
+    assert entry["counterparty"] == {"user_id": "admin_a", "username": "admin_a"}
     assert data["balances"] == [{"currency": "USD", "balance": 2500, "assets": 2500, "liabilities": 0}]
-    out = await _transfer(world, {**TRANSFER, "kind": "liability", "amount": 1000, "concept": "Retiro"})
-    assert out.json()["balances"] == [{"currency": "USD", "balance": 1500, "assets": 2500, "liabilities": 1000}]
-    assert (await _balance(world, "agent_a"))[0]["balance"] == 1500
-    # b28: un retiro nunca supera el saldo de su moneda
-    over = await _transfer(world, {**TRANSFER, "kind": "liability", "amount": 1501, "concept": "Retiro"})
-    assert over.status_code == 409 and over.json() == {"error": {"code": "INSUFFICIENT_BALANCE"}}
-    assert len(await world.sql("SELECT * FROM order_payments")) == 0
+    assert len(await _entries(world)) == 1
+    # el propio admin como user_id tambien vale; otra cuenta no
+    assert (await _transfer(world, {**TRANSFER, "user_id": "admin_a"})).status_code == 201
+    assert (await _transfer(world, {**TRANSFER, "user_id": "agent_a"})).status_code == 400
 
 
-async def test_transfer_emits_wallet_updated_only_to_the_target(world, emit):
-    await _transfer(world)
+async def test_send_needs_balance_in_that_currency(world, emit):
+    resp = await _transfer(world, SEND)
+    assert resp.status_code == 409 and resp.json() == {"error": {"code": "INSUFFICIENT_BALANCE"}}
+    await _fund(world, "admin_a", 5000, "EUR")
+    resp = await _transfer(world, SEND)  # USD sigue sin saldo aunque haya EUR
+    assert resp.status_code == 409
+    assert len(await _entries(world)) == 1  # solo el saldo EUR inicial
+
+
+@pytest.mark.parametrize("target", ["agent_a", "client_ana", "other_admin"])
+async def test_send_creates_two_linked_entries_and_balances_add_up(world, emit, target):
+    await world.exec(
+        "INSERT INTO users (id, project_id, email, username, password, role) VALUES ('other_admin', 'proj-a', 'o@a.test', 'otro_admin', 'x', 'admin')"
+    )
+    world.users["other_admin"] = {"id": "other_admin", "project": "proj-a", "role": "admin"}
+    await _fund(world, "admin_a", 3000)
+    resp = await _transfer(world, {**SEND, "user_id": target, "amount": 1200})
+    assert resp.status_code == 201
+    data = resp.json()
+    assert len(data["entries"]) == 2
+    out = next(e for e in data["entries"] if e["user_id"] == "admin_a")
+    inn = next(e for e in data["entries"] if e["user_id"] == target)
+    assert data["entry"] == out
+    assert out["kind"] == "liability" and out["operation"] == "send_out" and out["counterparty"]["user_id"] == target
+    assert inn["kind"] == "asset" and inn["operation"] == "send_in" and inn["counterparty"]["user_id"] == "admin_a"
+    assert out["transfer_id"] and out["transfer_id"] == inn["transfer_id"]
+    assert out["amount"] == inn["amount"] == 1200 and out["concept"] == inn["concept"] == "Pago de mayo"
+    assert data["balances"] == [{"currency": "USD", "balance": 1800, "assets": 3000, "liabilities": 1200}]
+    assert (await _balance(world, target))[0]["balance"] == 1200
+    # cada cuenta ve su movimiento con la contraparte
+    mine = (await world.ac.get(WALLET + "/entries", headers=H(world, target))).json()["entries"]
+    assert [e["operation"] for e in mine] == ["send_in"] and mine[0]["counterparty"]["username"] == "admin_a"
+    assert set(mine[0]["counterparty"]) == {"user_id", "username"}
+    theirs = (await world.ac.get(WALLET + "/entries?operation=send_out", headers=H(world, "admin_a"))).json()
+    assert theirs["total"] == 1 and theirs["entries"][0]["counterparty"]["user_id"] == target
+
+
+async def test_send_to_self_unknown_inactive_or_other_project(world, emit):
+    await _fund(world, "admin_a", 3000)
+    assert (await _transfer(world, {**SEND, "user_id": "admin_a"})).status_code == 400
+    for target in ("agent_b", "client_b", "nadie"):
+        resp = await _transfer(world, {**SEND, "user_id": target})
+        assert resp.status_code == 404 and resp.json() == {"error": {"code": "NOT_FOUND"}}
+    await world.exec("UPDATE users SET is_active = 0 WHERE id = 'client_otro'")
+    assert (await _transfer(world, {**SEND, "user_id": "client_otro"})).status_code == 404
+    assert len(await _entries(world)) == 1  # solo el saldo inicial
+    assert (await _transfer(world, SEND, user="admin_b")).status_code in (404, 409)
+
+
+async def test_withdraw_needs_the_account_balance_and_returns_it_to_the_admin(world, emit):
+    resp = await _transfer(world, WITHDRAW)
+    assert resp.status_code == 409 and resp.json() == {"error": {"code": "INSUFFICIENT_BALANCE"}}
+    await _fund(world, "agent_a", 1000)
+    resp = await _transfer(world, WITHDRAW)
+    assert resp.status_code == 201
+    data = resp.json()
+    assert len(data["entries"]) == 2
+    assert data["entry"]["user_id"] == "admin_a" and data["entry"]["operation"] == "withdraw_in"
+    assert data["entry"]["kind"] == "asset" and data["entry"]["counterparty"]["user_id"] == "agent_a"
+    assert data["balances"] == [{"currency": "USD", "balance": 400, "assets": 400, "liabilities": 0}]
+    assert (await _balance(world, "agent_a"))[0]["balance"] == 600
+    other = next(e for e in data["entries"] if e["user_id"] == "agent_a")
+    assert other["operation"] == "withdraw_out" and other["kind"] == "liability"
+    assert other["transfer_id"] == data["entry"]["transfer_id"]
+    assert (await _transfer(world, {**WITHDRAW, "user_id": "admin_a"})).status_code == 400
+    assert (await _transfer(world, {**WITHDRAW, "amount": 601})).status_code == 409
+
+
+async def test_a_failed_pair_leaves_a_single_entry_never(world, emit, monkeypatch):
+    await _fund(world, "admin_a", 3000)
+    real = wallet.create_entry
+    calls = {"n": 0}
+
+    async def flaky(*args, **kwargs):
+        calls["n"] += 1
+        if calls["n"] == 2:
+            raise RuntimeError("boom")
+        return await real(*args, **kwargs)
+
+    monkeypatch.setattr(wallet, "create_entry", flaky)
+    resp = await _transfer(world, SEND)
+    assert resp.status_code == 500
+    assert len(await _entries(world)) == 1
+    assert emit.await_count == 0
+
+
+async def test_parallel_sends_that_exceed_the_balance_only_one_passes(world, emit):
+    await _fund(world, "admin_a", 1500)
+    results = await asyncio.gather(*[_transfer(world, SEND) for _ in range(3)])
+    assert sorted(r.status_code for r in results) == [201, 409, 409]
+    assert (await _balance(world, "admin_a"))[0]["balance"] == 500
+    assert len(await world.sql("SELECT id FROM wallet_entries WHERE operation IS NOT NULL")) == 2
+
+
+async def test_transfer_emits_wallet_updated_to_both_accounts_with_their_own_balance(world, emit):
+    await _fund(world, "admin_a", 3000)
+    await _transfer(world, SEND)
     calls = [c for c in emit.await_args_list if c.args[0] == "wallet:updated"]
-    assert [c.kwargs["room"] for c in calls] == ["user:agent_a"]
-    assert calls[0].args[1]["user_id"] == "agent_a"
+    assert sorted(c.kwargs["room"] for c in calls) == ["user:admin_a", "user:agent_a"]
+    for c in calls:
+        assert c.args[1]["user_id"] == c.kwargs["room"][5:]
+    emit.reset_mock()
+    await _transfer(world)
+    assert [c.kwargs["room"] for c in emit.await_args_list if c.args[0] == "wallet:updated"] == ["user:admin_a"]
 
 
 @pytest.mark.parametrize("user", ["agent_a", "client_ana"])
@@ -720,22 +830,11 @@ async def test_only_the_admin_transfers(world, emit, user):
     assert resp.status_code == 403 and await _entries(world) == []
 
 
-async def test_transfer_to_another_project_or_unknown_or_inactive_is_404(world, emit):
-    for target in ("agent_b", "client_b", "nadie"):
-        resp = await _transfer(world, {**TRANSFER, "user_id": target})
-        assert resp.status_code == 404 and resp.json() == {"error": {"code": "NOT_FOUND"}}
-    await world.exec("UPDATE users SET is_active = 0 WHERE id = 'client_otro'")
-    assert (await _transfer(world, {**TRANSFER, "user_id": "client_otro"})).status_code == 404
-    assert await _entries(world) == []
-    # y desde el otro proyecto no se alcanza una cuenta de este
-    assert (await _transfer(world, user="admin_b")).status_code == 404
-
-
 @pytest.mark.parametrize("patch", [
     {"amount": 0}, {"amount": -1}, {"amount": 1.5}, {"amount": 2.0}, {"amount": 10 ** 12 + 1}, {"amount": "10"},
-    {"amount": True}, {"amount": None}, {"kind": "other"}, {"kind": None}, {"currency": "usd"}, {"currency": "US"},
+    {"amount": True}, {"amount": None}, {"operation": "other"}, {"operation": None}, {"currency": "usd"}, {"currency": "US"},
     {"currency": None}, {"concept": ""}, {"concept": "   "}, {"concept": "c" * 201}, {"concept": None}, {"concept": 5},
-    {"concept": "a\x00b"}, {"user_id": ""}, {"user_id": None}, {"user_id": 5}, {"extra": 1},
+    {"concept": "a\x00b"}, {"user_id": ""}, {"user_id": 5}, {"extra": 1}, {"kind": "asset"},
 ])
 async def test_transfer_rejects_invalid_bodies(world, emit, patch):
     resp = await _transfer(world, {**TRANSFER, **patch})
@@ -744,9 +843,10 @@ async def test_transfer_rejects_invalid_bodies(world, emit, patch):
 
 
 async def test_transfer_missing_fields_are_rejected(world, emit):
-    for field in ("user_id", "kind", "amount", "currency", "concept"):
+    for field in ("operation", "amount", "currency", "concept"):
         payload = {k: v for k, v in TRANSFER.items() if k != field}
         assert (await _transfer(world, payload)).status_code == 400
+    assert (await _transfer(world, {k: v for k, v in SEND.items() if k != "user_id"})).status_code == 400
     assert await _entries(world) == []
 
 
@@ -768,6 +868,23 @@ async def test_transfer_idempotency(world, emit):
     assert len(await _entries(world)) == 2
 
 
+async def test_send_idempotency_never_creates_the_pair_twice(world, emit):
+    await _fund(world, "admin_a", 5000)
+    first = await _transfer(world, SEND, key="s-1")
+    again = await _transfer(world, SEND, key="s-1")
+    assert first.status_code == 201 and again.status_code == 200 and again.json()["duplicate"] is True
+    assert [e["id"] for e in again.json()["entries"]] == [e["id"] for e in first.json()["entries"]]
+    assert len(again.json()["entries"]) == 2
+    assert len(await world.sql("SELECT id FROM wallet_entries WHERE operation IS NOT NULL")) == 2
+    other_op = await _transfer(world, {**WITHDRAW, "amount": 1000}, key="s-1")
+    assert other_op.status_code == 409 and other_op.json() == {"error": {"code": "IDEMPOTENCY_CONFLICT"}}
+    other_user = await _transfer(world, {**SEND, "user_id": "client_ana"}, key="s-1")
+    assert other_user.status_code == 409
+    parallel = await asyncio.gather(*[_transfer(world, {**SEND, "amount": 10}, key="s-2") for _ in range(4)])
+    assert sorted(r.status_code for r in parallel) == [200, 200, 200, 201]
+    assert len(await world.sql("SELECT id FROM wallet_entries WHERE operation IS NOT NULL")) == 4
+
+
 async def test_transfer_records_a_security_event_without_the_concept(world, emit):
     resp = await _transfer(world, {**TRANSFER, "concept": "secreto del negocio"})
     assert resp.status_code == 201
@@ -775,14 +892,32 @@ async def test_transfer_records_a_security_event_without_the_concept(world, emit
     assert len(events) == 1 and events[0]["project_id"] == "proj-a" and events[0]["severity"] == "info"
     payload = json.loads(events[0]["payload"])
     assert payload == {
-        "actor_id": "admin_a", "user_id": "agent_a", "kind": "asset", "amount": 2500, "currency": "USD",
-        "entry_id": resp.json()["entry"]["id"],
+        "actor_id": "admin_a", "operation": "topup", "amount": 2500, "currency": "USD", "counterparty_id": "admin_a",
     }
     assert "secreto" not in events[0]["payload"]
     assert security_events.KIND_WALLET_TRANSFER == "wallet_transfer"
     await _transfer(world, key="same")
     await _transfer(world, key="same")
     assert len(await world.sql("SELECT id FROM security_events WHERE kind = 'wallet_transfer'")) == 2  # el reintento no suma
+
+
+async def test_old_entries_keep_operation_null(world, emit):
+    await _fund(world, "agent_a", 100)
+    entries = (await world.ac.get(WALLET + "/entries", headers=H(world, "agent_a"))).json()["entries"]
+    assert entries[0]["operation"] is None and entries[0]["transfer_id"] is None and entries[0]["counterparty"] is None
+
+
+async def test_counterparty_of_a_deleted_account_has_null_username(world, emit):
+    await _fund(world, "admin_a", 3000)
+    await _transfer(world, SEND)
+    await world.exec("DELETE FROM users WHERE id = 'agent_a'")
+    entries = (await world.ac.get(WALLET + "/entries?operation=send_out", headers=H(world, "admin_a"))).json()["entries"]
+    assert entries[0]["counterparty"] == {"user_id": "agent_a", "username": None}
+
+
+async def test_entries_operation_filter_rejects_unknown_values(world, emit):
+    resp = await world.ac.get(WALLET + "/entries?operation=bogus", headers=H(world, "admin_a"))
+    assert resp.status_code in (400, 422)
 
 
 async def test_transfer_is_rate_limited(world, emit):
@@ -817,16 +952,16 @@ async def test_http_cannot_edit_or_delete_entries(world, emit):
 
 async def test_wallets_are_isolated_between_projects(world, emit):
     await _transfer(world)
-    await _transfer(world, {**TRANSFER, "user_id": "agent_b", "amount": 77}, user="admin_b")
-    assert (await _balance(world, "agent_a"))[0]["balance"] == 2500
-    assert (await _balance(world, "agent_b"))[0]["balance"] == 77
-    a = (await world.ac.get(WALLET + "/entries", headers=H(world, "agent_a"))).json()
+    await _transfer(world, {**TRANSFER, "amount": 77}, user="admin_b")
+    assert (await _balance(world, "admin_a"))[0]["balance"] == 2500
+    assert (await _balance(world, "admin_b"))[0]["balance"] == 77
+    a = (await world.ac.get(WALLET + "/entries", headers=H(world, "admin_a"))).json()
     assert [e["amount"] for e in a["entries"]] == [2500]
     accounts_b = (await world.ac.get(WALLET + "/accounts", headers=H(world, "admin_b"))).json()["accounts"]
-    assert {x["user_id"]: x["balances"] for x in accounts_b}["agent_b"][0]["balance"] == 77
+    assert {x["user_id"]: x["balances"] for x in accounts_b}["admin_b"][0]["balance"] == 77
     # misma Idempotency-Key en dos proyectos no choca
     assert (await _transfer(world, key="k")).status_code == 201
-    assert (await _transfer(world, {**TRANSFER, "user_id": "agent_b"}, user="admin_b", key="k")).status_code == 201
+    assert (await _transfer(world, TRANSFER, user="admin_b", key="k")).status_code == 201
 
 
 async def test_deleting_an_order_keeps_the_ledger_history(world, emit):

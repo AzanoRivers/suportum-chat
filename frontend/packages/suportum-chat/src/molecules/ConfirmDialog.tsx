@@ -34,6 +34,10 @@ export interface ConfirmDialogProps {
   returnFocusTo?: HTMLElement | null
   /** Donde mandar el foco si `returnFocusTo` ya no existe (por ejemplo, la tarjeta se borro). */
   fallbackFocus?: () => HTMLElement | null
+  /** cyber: borde de acento, esquinas cortadas y brillo interior (estetica del widget). Defecto: el aviso de advertencia. */
+  variant?: 'default' | 'cyber'
+  /** Un clic en el fondo (fuera de la tarjeta) cancela, igual que Escape. Defecto: no. */
+  dismissOnOutside?: boolean
 }
 
 // Margen para desmontar despues del ultimo frame de la salida glitch.
@@ -50,7 +54,7 @@ const FOCUSABLE = 'button:not(:disabled)'
  */
 export function ConfirmDialog({
   title, description, confirmLabel, cancelLabel, busyLabel, errorText, tone = 'danger',
-  onConfirm, onClosed, returnFocusTo, fallbackFocus,
+  onConfirm, onClosed, returnFocusTo, fallbackFocus, variant = 'default', dismissOnOutside = false,
 }: ConfirmDialogProps) {
     const uid = useId()
   const [state, dispatch] = useReducer(confirmReduce, CONFIRM_IDLE)
@@ -164,10 +168,11 @@ export function ConfirmDialog({
       className={`dialog-overlay ${leaving ? 'suportum-glitch-out' : 'suportum-glitch-in'}`}
       style={BODY_VARS}
       aria-hidden={leaving ? true : undefined}
+      onClick={dismissOnOutside ? (e) => { if (e.target === e.currentTarget) cancel() } : undefined}
     >
       <div
         ref={dialogRef}
-        className={['dialog', pulsing ? 'dialog--pulsing' : ''].filter(Boolean).join(' ')}
+        className={['dialog', variant === 'cyber' ? 'dialog--cyber' : '', pulsing ? 'dialog--pulsing' : ''].filter(Boolean).join(' ')}
         role="alertdialog"
         aria-modal="true"
         aria-labelledby={titleId}

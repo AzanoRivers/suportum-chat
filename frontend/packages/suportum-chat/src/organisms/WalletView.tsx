@@ -27,7 +27,7 @@ interface WalletViewProps {
   apiKey: string
   /** Solo admin: abre el selector de cuenta. */
   onOpenAccounts?: () => void
-  /** Solo admin: abre "Ajustar saldo". */
+  /** Solo admin: abre "Gestionar saldo". */
   onOpenSend?: () => void
   /** Abre el detalle de la orden de un movimiento (en la app de Ordenes). */
   onOpenOrder: (orderId: string) => void

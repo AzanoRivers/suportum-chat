@@ -1,5 +1,7 @@
+import { useCallback, useState } from 'react'
 import { Ban, X } from 'lucide-react'
 import { Button } from '../atoms/Button'
+import { SignOutDialog } from '../molecules/SignOutDialog'
 import { WindowControls } from '../atoms/WindowControls'
 import { useI18n } from '../i18n'
 import { useAuthStore } from '../store/authStore'
@@ -22,6 +24,10 @@ export function BannedAccountView({ apiUrl, onClose }: BannedAccountViewProps) {
   const { t } = useI18n()
   const clearSession = useAuthStore((s) => s.clearSession)
   const until = useBanStore((s) => s.until)
+
+  // El boton abre la confirmacion; la sesion se cierra al confirmar.
+  const [asking, setAsking] = useState<{ opener: HTMLElement | null } | null>(null)
+  const closeAsk = useCallback(() => setAsking(null), [])
 
   const signOut = () => {
     fetch(`${apiUrl}/api/v1/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {})
@@ -57,11 +63,18 @@ export function BannedAccountView({ apiUrl, onClose }: BannedAccountViewProps) {
               : t('chat.bannedAgentPermanent')}
           </p>
           <p className="text-xs text-(--color-text-muted)">{t('chat.bannedAgentBody')}</p>
-          <Button type="button" variant="ghost" size="sm" onClick={signOut}>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={(e) => setAsking({ opener: e.currentTarget })}
+          >
             {t('auth.signOut')}
           </Button>
         </div>
       </div>
+
+      {asking && <SignOutDialog onSignOut={signOut} onClosed={closeAsk} returnFocusTo={asking.opener} />}
     </div>
   )
 }

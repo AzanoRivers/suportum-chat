@@ -17,6 +17,16 @@ export const WALLET_MAX_PAGE_SIZE = 100
 /** Pausa antes de volver a pedir por un evento en vivo (varios eventos seguidos = una peticion). */
 export const WALLET_REFETCH_DEBOUNCE_MS = 600
 
+/** Valores de `operation` que el servidor pone en cada movimiento (b30). Un valor desconocido se lee como null. */
+export type EntryOperation = 'topup' | 'send_out' | 'send_in' | 'withdraw_out' | 'withdraw_in'
+export const ENTRY_OPERATIONS: readonly EntryOperation[] = ['topup', 'send_out', 'send_in', 'withdraw_out', 'withdraw_in']
+
+/** La otra cuenta de un envio o retiro. `username` es null si la cuenta se borro o no tiene nombre. */
+export interface WalletCounterparty {
+  userId: string
+  username: string | null
+}
+
 export interface WalletEntry {
   id: string
   kind: WalletKind
@@ -33,6 +43,21 @@ export interface WalletEntry {
   /** Ya fue revertido por un contra-movimiento. */
   reversed: boolean
   createdAt: string
+  /** Operacion del admin (b30); null en movimientos viejos y de ordenes. */
+  operation: EntryOperation | null
+  /** Une los dos movimientos de un envio o retiro. */
+  transferId: string | null
+  counterparty: WalletCounterparty | null
+}
+
+/** Clave i18n (bajo `wallet.op.`) y nombre de la contraparte de un movimiento con operacion; null si no tiene. */
+export function entryOperationLabel(entry: Pick<WalletEntry, 'operation' | 'counterparty'>): { key: string; name: string | null } | null {
+  if (entry.operation === null) return null
+  const name = entry.counterparty?.username ?? null
+  // Recargar y los movimientos "salientes" de un retiro (la cuenta que pierde) no nombran a nadie: la contraparte es el admin
+  // o la accion fue del admin.
+  const named = entry.operation === 'send_out' || entry.operation === 'send_in' || entry.operation === 'withdraw_in'
+  return { key: entry.operation, name: named ? name : null }
 }
 
 export interface WalletBalance {
@@ -159,7 +184,20 @@ export function parseWalletEntry(raw: unknown): WalletEntry | null {
     reversalOf: text(raw.reversal_of),
     reversed: raw.reversed === true,
     createdAt,
+    operation: parseOperation(raw.operation),
+    transferId: text(raw.transfer_id),
+    counterparty: parseCounterparty(raw.counterparty),
   }
+}
+
+function parseOperation(value: unknown): EntryOperation | null {
+  return typeof value === 'string' && (ENTRY_OPERATIONS as readonly string[]).includes(value) ? (value as EntryOperation) : null
+}
+
+function parseCounterparty(raw: unknown): WalletCounterparty | null {
+  if (!isRecord(raw)) return null
+  const userId = text(raw.user_id)
+  return userId === null ? null : { userId, username: text(raw.username) }
 }
 
 /** Un saldo de la API, o null si no es usable. */
@@ -264,6 +302,12 @@ export function buildAccountsQuery(role: AccountRoleFilter, search: string): str
   const q = cleanWalletSearch(search)
   if (q !== '') params.set('q', q)
   return params.toString()
+}
+
+/** La lista sin la cuenta indicada (el admin no se ofrece como contraparte de si mismo). Misma lista si no hay nada que quitar. */
+export function withoutAccount(accounts: readonly WalletAccount[], excludeId: string | null): readonly WalletAccount[] {
+  if (excludeId === null || excludeId === '') return accounts
+  return accounts.some((a) => a.id === excludeId) ? accounts.filter((a) => a.id !== excludeId) : accounts
 }
 
 /** Suma de los saldos de una cuenta en una moneda (0 si no tiene). */

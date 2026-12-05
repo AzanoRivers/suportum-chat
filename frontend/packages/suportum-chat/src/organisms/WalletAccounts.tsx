@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Search, UserRound } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { Spinner } from '../atoms/Spinner'
@@ -7,6 +7,7 @@ import { formatMinor } from '../lib/money'
 import {
   ACCOUNT_ROLE_FILTERS,
   buildAccountsQuery,
+  withoutAccount,
   type AccountRoleFilter,
   type WalletAccount,
 } from '../lib/walletQuery'
@@ -16,16 +17,19 @@ import { useWalletStore } from '../store/walletStore'
 interface WalletAccountsProps {
   /** Se llama con la cuenta elegida (la vista del wallet la mira, o el formulario de envio la usa de destino). */
   onSelect: (account: WalletAccount) => void
+  /** Cuenta que no se ofrece (por ejemplo el propio admin al enviar o retirar). */
+  excludeId?: string | null
 }
 
 const SEARCH_DEBOUNCE_MS = 300
 
 // Selector de cuenta del admin: lista de las cuentas del proyecto con su saldo, busqueda por nombre y filtro por rol. Es una
 // lista de tarjetas (no tabla). Solo se monta para el admin (el servidor lo exige tambien).
-export function WalletAccounts({ onSelect }: WalletAccountsProps) {
+export function WalletAccounts({ onSelect, excludeId = null }: WalletAccountsProps) {
   const { t, locale } = useI18n()
   const myId = useAuthStore((s) => s.userId)
-  const accounts = useWalletStore((s) => s.accounts)
+  const allAccounts = useWalletStore((s) => s.accounts)
+  const accounts = useMemo(() => withoutAccount(allAccounts, excludeId), [allAccounts, excludeId])
   const loaded = useWalletStore((s) => s.accountsLoaded)
   const failed = useWalletStore((s) => s.accountsFailed)
   const [role, setRole] = useState<AccountRoleFilter>('all')

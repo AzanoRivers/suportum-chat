@@ -4,6 +4,8 @@ import { useAuthStore } from '../store/authStore'
 import { useI18n } from '../i18n'
 import { WindowControls } from '../atoms/WindowControls'
 import { AppLauncher } from '../organisms/AppLauncher'
+import { SignOutDialog } from '../molecules/SignOutDialog'
+import { activeElementOf } from '../lib/domScope'
 import { disconnectSocket } from '../lib/socket'
 import { requestAuthAnimation } from '../lib/authAnimation'
 import { resolveBackAction } from '../lib/backNav'
@@ -30,6 +32,9 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
   const [renderedApp, setRenderedApp]     = useState<AppDef | null>(null)
   const [renderedInitialState, setRenderedInitialState] = useState<unknown>(null)
 
+  const shellRef         = useRef<HTMLDivElement>(null)
+  // Confirmacion de "Cerrar sesion" abierta (con el elemento al que vuelve el foco si se cancela).
+  const [signOutAsk, setSignOutAsk] = useState<{ opener: HTMLElement | null } | null>(null)
   const closeTimerRef    = useRef<ReturnType<typeof setTimeout> | null>(null)
   // Manejador de "atras" de la app abierta (navegacion interna); null = volver al launcher
   const backHandlerRef   = useRef<(() => void) | null>(null)
@@ -69,7 +74,14 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
     else if (action === 'launcher') goHome()
   }, [activeApp, goHome])
 
-  // Cerrar sesión
+  // Cerrar sesión: el boton del launcher solo abre la confirmacion; la sesion se cierra al confirmar.
+  const askSignOut = useCallback(() => {
+    const active = activeElementOf(shellRef.current)
+    setSignOutAsk({ opener: active instanceof HTMLElement ? active : null })
+  }, [])
+  const closeSignOutAsk = useCallback(() => setSignOutAsk(null), [])
+  const shellFocus = useCallback((): HTMLElement | null => shellRef.current, [])
+
   const handleDisconnect = useCallback(() => {
     fetch(`${apiUrl}/api/v1/auth/logout`, {
       method: 'POST',
@@ -87,7 +99,7 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
     : t('widget.support')
 
   return (
-    <div className="os-shell">
+    <div ref={shellRef} className="os-shell">
 
       {/* OS Header */}
       <header className="os-header">
@@ -135,7 +147,7 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
             username={username}
             role={role}
             onOpen={openApp}
-            onDisconnect={handleDisconnect}
+            onDisconnect={askSignOut}
           />
         </div>
 
@@ -151,6 +163,15 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
           })}
         </div>
       </div>
+
+      {signOutAsk && (
+        <SignOutDialog
+          onSignOut={handleDisconnect}
+          onClosed={closeSignOutAsk}
+          returnFocusTo={signOutAsk.opener}
+          fallbackFocus={shellFocus}
+        />
+      )}
     </div>
   )
 }

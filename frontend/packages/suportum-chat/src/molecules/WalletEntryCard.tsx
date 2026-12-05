@@ -3,7 +3,8 @@ import { ArrowDownLeft, ArrowUpRight, ExternalLink, Undo2 } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { formatNumericDateTime } from '../lib/dateFormat'
 import { formatSigned } from '../lib/money'
-import type { WalletEntry } from '../lib/walletQuery'
+import { entryOperationLabel, type WalletEntry } from '../lib/walletQuery'
+import { fillTemplate } from '../lib/template'
 
 interface WalletEntryCardProps {
   entry: WalletEntry
@@ -24,6 +25,11 @@ export const WalletEntryCard = memo(function WalletEntryCard({ entry, onOpenOrde
   const Icon = asset ? ArrowDownLeft : ArrowUpRight
   const reference = entry.orderReference ?? ''
   const style = { '--i': index } as CSSProperties
+  // Operacion y contraparte ("Enviado a Ana"): solo los movimientos con `operation`; el resto se ve como siempre.
+  const operation = entryOperationLabel(entry)
+  const operationText = operation === null
+    ? ''
+    : fillTemplate(t(`wallet.op.${operation.key}`), { name: operation.name ?? t('wallet.op.unknownAccount') })
   return (
     <article
       style={style}
@@ -49,6 +55,7 @@ export const WalletEntryCard = memo(function WalletEntryCard({ entry, onOpenOrde
         )}
       </header>
       <span className="wallet-card__amount">{formatSigned(entry.kind, entry.amount, entry.currency, locale)}</span>
+      {operation !== null && <span className="wallet-card__op" title={operationText}>{operationText}</span>}
       <span className="wallet-card__concept" title={entry.concept}>{entry.concept}</span>
       <footer className="wallet-card__foot">
         <time className="wallet-card__date" dateTime={entry.createdAt}>{formatNumericDateTime(entry.createdAt)}</time>

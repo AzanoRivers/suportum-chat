@@ -4,7 +4,8 @@ Wallet (b26): saldo y movimientos de la cuenta propia, y cuentas del proyecto pa
 GET  /wallet                 -> { balances: [{currency, balance, assets, liabilities}], default_currency, counts: {entries, assets, liabilities} }
 GET  /wallet/entries         -> { entries, total, limit, offset, totals } (propios; el admin puede pasar ?user_id=)
 GET  /wallet/accounts        -> admin: { accounts, total, limit, offset }
-POST /wallet/transfer        -> admin: 201 { entry, balances, duplicate } (200 si es un reintento con la misma Idempotency-Key)
+POST /wallet/transfer        -> admin: 201 { entries, entry (el del admin), balances (del admin), duplicate } (200 si es un reintento
+                                con la misma Idempotency-Key). Body { operation: topup|send|withdraw, user_id?, amount, currency, concept }
 
 Los movimientos son INMUTABLES: este modulo no tiene rutas PUT, PATCH ni DELETE sobre ellos. El dinero siempre son enteros.
 `project_id` sale SIEMPRE del JWT y TODA sentencia sobre `wallet_entries` lo filtra (test estatico `tests/test_wallet_scope.py`).
@@ -44,8 +45,8 @@ _DATE_RE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 class TransferRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     # Los tipos se validan a mano para responder siempre `400 VALIDATION_ERROR`
+    operation: Optional[Any] = None
     user_id: Optional[Any] = None
-    kind: Optional[Any] = None
     amount: Optional[Any] = None
     currency: Optional[Any] = None
     concept: Optional[Any] = None
@@ -105,6 +106,7 @@ async def get_wallet(
 @router.get("/entries")
 async def list_entries(
     kind: Optional[Literal["asset", "liability"]] = Query(default=None),
+    operation: Optional[Literal["topup", "send_out", "send_in", "withdraw_out", "withdraw_in"]] = Query(default=None),
     currency: Optional[str] = Query(default=None, max_length=3),
     order_id: Optional[str] = Query(default=None, max_length=64),
     q: Optional[str] = Query(default=None, max_length=MAX_SEARCH),
@@ -137,6 +139,9 @@ async def list_entries(
     if kind is not None:
         conditions.append("e.kind = ?")
         params.append(kind)
+    if operation is not None:
+        conditions.append("e.operation = ?")
+        params.append(operation)
     if currency is not None:
         conditions.append("e.currency = ?")
         params.append(currency)
@@ -253,11 +258,13 @@ async def list_accounts(
 
 
 def _parse_transfer(body: TransferRequest) -> Optional[dict]:
-    user_id = body.user_id
-    if not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 64:
+    operation = body.operation
+    if operation not in wallet.TRANSFER_OPERATIONS:
         return None
-    kind = body.kind
-    if kind not in (wallet.KIND_ASSET, wallet.KIND_LIABILITY):
+    user_id = body.user_id
+    if user_id is not None and (not isinstance(user_id, str) or not user_id.strip() or len(user_id) > 64):
+        return None
+    if operation != wallet.OP_TOPUP and user_id is None:
         return None
     if not wallet.valid_amount(body.amount) or not wallet.valid_currency(body.currency):
         return None
@@ -267,7 +274,9 @@ def _parse_transfer(body: TransferRequest) -> Optional[dict]:
     concept = concept.strip()
     if len(concept) < 1 or len(concept) > CONCEPT_MAX or _CONTROL_RE.search(concept):
         return None
-    return {"user_id": user_id, "kind": kind, "amount": body.amount, "currency": body.currency, "concept": concept}
+    return {
+        "operation": operation, "user_id": user_id, "amount": body.amount, "currency": body.currency, "concept": concept,
+    }
 
 
 @router.post("/transfer")
@@ -292,13 +301,19 @@ async def transfer(
     parsed = _parse_transfer(body)
     if parsed is None:
         return error_response("VALIDATION_ERROR", 400)
+    # b30: recargar solo se hace sobre uno mismo; enviar y retirar exigen OTRA cuenta
+    if parsed["operation"] == wallet.OP_TOPUP:
+        if parsed["user_id"] is not None and parsed["user_id"] != admin_id:
+            return error_response("VALIDATION_ERROR", 400)
+    elif parsed["user_id"] == admin_id:
+        return error_response("VALIDATION_ERROR", 400)
     # b28: moneda bien formada pero fuera de la lista cerrada
     if not currencies.is_supported(parsed["currency"]):
         return currencies.not_supported_response()
 
     async def work(conn: aiosqlite.Connection) -> Any:
         return await wallet.apply_transfer(
-            conn, project_id, admin_id, parsed["user_id"], parsed["kind"], parsed["amount"], parsed["currency"],
+            conn, project_id, admin_id, parsed["operation"], parsed["user_id"], parsed["amount"], parsed["currency"],
             parsed["concept"], idem_key,
         )
 
@@ -309,30 +324,35 @@ async def transfer(
         return error_response(result.code, result.status)
 
     duplicate: bool = result["duplicate"]
-    async with db.execute(
-        wallet.ENTRY_SELECT + " WHERE e.project_id = ? AND e.id = ?", (project_id, result["entry_id"])
-    ) as cursor:
-        entry_row = await cursor.fetchone()
-    if entry_row is None:
-        return error_response("INTERNAL_ERROR", 500)
+    entries: List[dict] = []
+    for entry_id in result["entry_ids"]:
+        async with db.execute(
+            wallet.ENTRY_SELECT + " WHERE e.project_id = ? AND e.id = ?", (project_id, entry_id)
+        ) as cursor:
+            entry_row = await cursor.fetchone()
+        if entry_row is None:
+            return error_response("INTERNAL_ERROR", 500)
+        entries.append(wallet.entry_to_dict(entry_row))
+    admin_entry = next((e for e in entries if e["id"] == result["entry_id"]), entries[0])
 
     if not duplicate:
-        # Solo ids y monto: el concepto (texto libre) no se registra
+        # Solo ids, operacion y monto: el concepto (texto libre) no se registra
         await security_events.record_event(
             db, security_events.KIND_WALLET_TRANSFER, "info",
             {
-                "actor_id": admin_id, "user_id": parsed["user_id"], "kind": parsed["kind"],
-                "amount": parsed["amount"], "currency": parsed["currency"], "entry_id": result["entry_id"],
+                "actor_id": admin_id, "operation": parsed["operation"], "amount": parsed["amount"],
+                "currency": parsed["currency"], "counterparty_id": result["counterparty_id"],
             },
             project_id=project_id, ip=client_ip(request),
         )
-        await wallet.emit_wallet_updated(db, project_id, [parsed["user_id"]])
+        await wallet.emit_wallet_updated(db, project_id, result["user_ids"])
 
     return JSONResponse(
         status_code=200 if duplicate else 201,
         content={
-            "entry": wallet.entry_to_dict(entry_row),
-            "balances": await wallet.balances(db, project_id, parsed["user_id"]),
+            "entries": entries,
+            "entry": admin_entry,
+            "balances": await wallet.balances(db, project_id, admin_id),
             "duplicate": duplicate,
         },
     )

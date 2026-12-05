@@ -8,19 +8,18 @@ interface WalletBalanceCardProps {
   balance: WalletBalance
 }
 
-// Saldo de una moneda: el saldo grande y, debajo, el total de activos (entra) y de pasivos (sale). Una tarjeta por moneda.
+// Saldo de una moneda (compacta): el saldo y el codigo de moneda en una fila y, debajo, el total de activos (entra) y de pasivos (sale). Una tarjeta por moneda.
 export const WalletBalanceCard = memo(function WalletBalanceCard({ balance }: WalletBalanceCardProps) {
   const { t, locale } = useI18n()
   const negative = balance.balance < 0
   return (
     <section className="wallet-balance" aria-label={`${t('wallet.balance')} ${balance.currency}`}>
-      <header className="wallet-balance__head">
-        <span className="wallet-balance__label">{t('wallet.balance')}</span>
+      <div className="wallet-balance__main">
+        <span className={['wallet-balance__value', negative ? 'wallet-balance__value--negative' : ''].filter(Boolean).join(' ')}>
+          {formatMinor(balance.balance, balance.currency, locale)}
+        </span>
         <span className="wallet-balance__code">{balance.currency}</span>
-      </header>
-      <span className={['wallet-balance__value', negative ? 'wallet-balance__value--negative' : ''].filter(Boolean).join(' ')}>
-        {formatMinor(balance.balance, balance.currency, locale)}
-      </span>
+      </div>
       <dl className="wallet-balance__split">
         <div className="wallet-balance__part wallet-balance__part--asset">
           <dt>

@@ -146,10 +146,11 @@ def order_currency(details_raw: Optional[str]) -> Optional[str]:
 
 ENTRY_SELECT = (
     "SELECT e.id, e.user_id, e.kind, e.amount, e.currency, e.concept, e.source, e.order_id, e.order_payment_id,"
-    " e.reversal_of, e.created_by, e.created_at,"
-    " o.title AS order_title,"
+    " e.reversal_of, e.created_by, e.created_at, e.operation, e.transfer_id, e.counterparty_id,"
+    " o.title AS order_title, cu.username AS counterparty_username,"
     " EXISTS(SELECT 1 FROM wallet_entries r WHERE r.reversal_of = e.id AND r.project_id = e.project_id) AS reversed"
     " FROM wallet_entries e LEFT JOIN orders o ON o.id = e.order_id AND o.project_id = e.project_id"
+    " LEFT JOIN users cu ON cu.id = e.counterparty_id AND cu.project_id = e.project_id"
 )
 
 
@@ -171,6 +172,12 @@ def entry_to_dict(row: aiosqlite.Row) -> dict:
         "reversed": bool(row["reversed"]),
         "created_by": row["created_by"],
         "created_at": row["created_at"],
+        "operation": row["operation"],
+        "transfer_id": row["transfer_id"],
+        "counterparty": (
+            {"user_id": row["counterparty_id"], "username": row["counterparty_username"] or None}
+            if row["counterparty_id"] else None
+        ),
     }
 
 
@@ -300,15 +307,18 @@ async def create_entry(
     reversal_of: Optional[str] = None,
     idempotency_key: Optional[str] = None,
     created_at: Optional[str] = None,
+    operation: Optional[str] = None,
+    transfer_id: Optional[str] = None,
+    counterparty_id: Optional[str] = None,
 ) -> str:
     entry_id = str(uuid4())
     await conn.execute(
         "INSERT INTO wallet_entries (id, project_id, user_id, kind, amount, currency, concept, source, order_id,"
-        " order_payment_id, reversal_of, idempotency_key, created_by, created_at)"
-        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        " order_payment_id, reversal_of, idempotency_key, created_by, created_at, operation, transfer_id, counterparty_id)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (
             entry_id, project_id, user_id, kind, amount, currency, concept, source, order_id, order_payment_id,
-            reversal_of, idempotency_key, created_by, created_at or now_iso(),
+            reversal_of, idempotency_key, created_by, created_at or now_iso(), operation, transfer_id, counterparty_id,
         ),
     )
     return entry_id
@@ -474,58 +484,114 @@ async def ledger_state(conn: aiosqlite.Connection, project_id: str, order_id: st
     return has_live_paid(payments), len(await _unreversed_entries(conn, project_id, order_id)) > 0
 
 
+OP_TOPUP = "topup"
+OP_SEND = "send"
+OP_WITHDRAW = "withdraw"
+TRANSFER_OPERATIONS = (OP_TOPUP, OP_SEND, OP_WITHDRAW)
+ENTRY_OPERATIONS = ("topup", "send_out", "send_in", "withdraw_out", "withdraw_in")
+
+
+async def _balance_in_currency(conn: aiosqlite.Connection, project_id: str, user_id: str, currency: str) -> int:
+    async with conn.execute(
+        "SELECT COALESCE(SUM(CASE WHEN kind = 'asset' THEN amount END), 0)"
+        " - COALESCE(SUM(CASE WHEN kind = 'liability' THEN amount END), 0) AS balance"
+        " FROM wallet_entries WHERE project_id = ? AND user_id = ? AND currency = ?",
+        (project_id, user_id, currency),
+    ) as cursor:
+        row = await cursor.fetchone()
+    return int(row["balance"]) if row is not None else 0
+
+
+async def _entry_ids_of_transfer(conn: aiosqlite.Connection, project_id: str, transfer_id: str) -> List[str]:
+    async with conn.execute(
+        "SELECT id FROM wallet_entries WHERE project_id = ? AND transfer_id = ? ORDER BY rowid ASC",
+        (project_id, transfer_id),
+    ) as cursor:
+        return [r["id"] for r in await cursor.fetchall()]
+
+
 async def apply_transfer(
     conn: aiosqlite.Connection,
     project_id: str,
     admin_id: str,
-    user_id: str,
-    kind: str,
+    operation: str,
+    user_id: Optional[str],
     amount: int,
     currency: str,
     concept: str,
     idempotency_key: Optional[str],
 ) -> Any:
     """
-    Movimiento manual del admin a una cuenta ACTIVA del proyecto. Devuelve TxFail o {duplicate, entry_id}. Un pasivo
-    (retiro) exige saldo suficiente en la moneda del movimiento (`INSUFFICIENT_BALANCE`, 409).
+    Operacion manual del admin (b30), toda dentro de la transaccion abierta. Devuelve TxFail o
+    {duplicate, entry_id (el del admin), entry_ids (todos), user_ids (cuentas afectadas), counterparty_id}.
+      topup    : el admin se suma saldo (1 movimiento, sin validar saldo).
+      send     : admin -> cuenta activa del proyecto; exige saldo del admin en ESA moneda (`INSUFFICIENT_BALANCE`, 409).
+      withdraw : cuenta activa -> admin; exige saldo de la cuenta en ESA moneda.
+    En envio y retiro el par comparte `transfer_id`; la `Idempotency-Key` va solo en el movimiento del admin (indice unico).
     """
+    counterparty_id = admin_id if operation == OP_TOPUP else user_id
+    if counterparty_id is None or (operation != OP_TOPUP and counterparty_id == admin_id):
+        return TxFail("VALIDATION_ERROR", 400)
+
+    admin_operation = {OP_TOPUP: "topup", OP_SEND: "send_out", OP_WITHDRAW: "withdraw_in"}[operation]
     if idempotency_key is not None:
         async with conn.execute(
-            "SELECT id, user_id, kind, amount, currency, concept FROM wallet_entries"
+            "SELECT id, user_id, amount, currency, concept, operation, counterparty_id, transfer_id FROM wallet_entries"
             " WHERE project_id = ? AND idempotency_key = ?",
             (project_id, idempotency_key),
         ) as cursor:
             previous = await cursor.fetchone()
         if previous is not None:
             same = (
-                previous["user_id"] == user_id and previous["kind"] == kind and int(previous["amount"]) == amount
+                previous["user_id"] == admin_id and previous["operation"] == admin_operation
+                and previous["counterparty_id"] == counterparty_id and int(previous["amount"]) == amount
                 and previous["currency"] == currency and previous["concept"] == concept
             )
             if not same:
                 return TxFail("IDEMPOTENCY_CONFLICT", 409)
-            return {"duplicate": True, "entry_id": previous["id"]}
-    async with conn.execute(
-        "SELECT id FROM users WHERE id = ? AND project_id = ? AND is_active = 1", (user_id, project_id)
-    ) as cursor:
-        target = await cursor.fetchone()
-    if target is None:
-        return TxFail("NOT_FOUND", 404)
-    # b28: un retiro (pasivo) solo sale del saldo de ESA moneda: nunca se compensa con el saldo de otra
-    if kind == KIND_LIABILITY:
+            entry_ids = [previous["id"]]
+            if previous["transfer_id"]:
+                entry_ids = await _entry_ids_of_transfer(conn, project_id, previous["transfer_id"])
+            return {"duplicate": True, "entry_id": previous["id"], "entry_ids": entry_ids, "user_ids": [],
+                    "counterparty_id": counterparty_id}
+
+    if operation != OP_TOPUP:
         async with conn.execute(
-            "SELECT COALESCE(SUM(CASE WHEN kind = 'asset' THEN amount END), 0)"
-            " - COALESCE(SUM(CASE WHEN kind = 'liability' THEN amount END), 0) AS balance"
-            " FROM wallet_entries WHERE project_id = ? AND user_id = ? AND currency = ?",
-            (project_id, user_id, currency),
+            "SELECT id FROM users WHERE id = ? AND project_id = ? AND is_active = 1", (counterparty_id, project_id)
         ) as cursor:
-            balance_row = await cursor.fetchone()
-        if balance_row is None or int(balance_row["balance"]) < amount:
+            target = await cursor.fetchone()
+        if target is None:
+            return TxFail("NOT_FOUND", 404)
+        # b28/b30: nunca se compensa con el saldo de otra moneda
+        payer = admin_id if operation == OP_SEND else counterparty_id
+        if await _balance_in_currency(conn, project_id, payer, currency) < amount:
             return TxFail("INSUFFICIENT_BALANCE", 409)
-    entry_id = await create_entry(
-        conn, project_id, user_id, kind, amount, currency, concept, SOURCE_ADMIN, admin_id,
-        idempotency_key=idempotency_key,
+
+    created_at = now_iso()
+    if operation == OP_TOPUP:
+        entry_id = await create_entry(
+            conn, project_id, admin_id, KIND_ASSET, amount, currency, concept, SOURCE_ADMIN, admin_id,
+            idempotency_key=idempotency_key, created_at=created_at, operation="topup", counterparty_id=admin_id,
+        )
+        return {"duplicate": False, "entry_id": entry_id, "entry_ids": [entry_id], "user_ids": [admin_id],
+                "counterparty_id": admin_id}
+
+    transfer_id = str(uuid4())
+    if operation == OP_SEND:
+        admin_kind, other_kind, other_operation = KIND_LIABILITY, KIND_ASSET, "send_in"
+    else:
+        admin_kind, other_kind, other_operation = KIND_ASSET, KIND_LIABILITY, "withdraw_out"
+    admin_entry = await create_entry(
+        conn, project_id, admin_id, admin_kind, amount, currency, concept, SOURCE_ADMIN, admin_id,
+        idempotency_key=idempotency_key, created_at=created_at, operation=admin_operation, transfer_id=transfer_id,
+        counterparty_id=counterparty_id,
     )
-    return {"duplicate": False, "entry_id": entry_id}
+    other_entry = await create_entry(
+        conn, project_id, counterparty_id, other_kind, amount, currency, concept, SOURCE_ADMIN, admin_id,
+        created_at=created_at, operation=other_operation, transfer_id=transfer_id, counterparty_id=admin_id,
+    )
+    return {"duplicate": False, "entry_id": admin_entry, "entry_ids": [admin_entry, other_entry],
+            "user_ids": [admin_id, counterparty_id], "counterparty_id": counterparty_id}
 
 
 # ---------------------------------------------------------------------------

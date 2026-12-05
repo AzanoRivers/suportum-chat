@@ -688,3 +688,11 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 ### Sesion 2026-12-05 (novena parte): boton del chat
 
 - Boton flotante con mas linea grafica: degradado teñido con el acento, borde neon, anillo exterior de arcos cortados, halo de glow, beacon fino y entrada animada; icono en color de acento y marcas con token de superficie (ya no negro ni blanco fijo). Hover solo con `@media (hover: hover)` y `prefers-reduced-motion` respetado.
+
+### Sesion 2026-12-05 (decima parte): operaciones del Wallet y confirmacion de logout
+
+- b30/f31 (migracion 020): el admin ahora tiene Recargar (propia, sin validar, evento de seguridad), Enviar (exige saldo propio en esa moneda, dos movimientos enlazados con `transfer_id` y contraparte) y Retirar (exige saldo de la cuenta, se lo devuelve al admin). El boton pasa a "Gestionar saldo". Las tarjetas muestran la operacion y la contraparte.
+- Tarjeta de saldo del Wallet mas baja (unos 98 px a unos 60 px, sin etiqueta visible "SALDO").
+- Modal cyberpunk de confirmacion al cerrar sesion (launcher y vista de agente bloqueado); los cierres automaticos no lo piden.
+- Verificacion: backend 3787 tests, frontend 985 tests, typecheck, build y audit-css limpios, sin em dash.
+- Pendiente: puntuacion 3.7 (el usuario la esta pensando), filtro por operacion en el Wallet (opcional).

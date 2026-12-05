@@ -155,6 +155,19 @@
   }
 }
 
+/* ── Variante cyber (cerrar sesion): borde de acento, dos esquinas cortadas y brillo interior. Los colores salen de los tokens.
+   El clip-path recorta el brillo exterior, por eso el brillo de esta variante es interior (inset). ── */
+.suportum-root .dialog--cyber {
+  border-color: color-mix(in srgb, var(--color-accent) 75%, transparent);
+  background-color: color-mix(in srgb, var(--color-accent) 7%, var(--color-bg-elevated));
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+}
+.suportum-root .dialog--cyber::after {
+  box-shadow: inset 0 0 22px -6px color-mix(in srgb, var(--color-accent) 80%, transparent);
+}
+.suportum-root .dialog--cyber .dialog__icon,
+.suportum-root .dialog--cyber .dialog__title { color: var(--color-accent); }
+
 /* ── Efecto de advertencia: pulso del icono y del brillo, pocas repeticiones ── */
 @keyframes suportum-dialog-icon-pulse {
   0%, 100% { transform: scale(1); }

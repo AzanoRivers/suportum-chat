@@ -179,26 +179,26 @@ test('totales del filtro: uno por moneda, sin mezclar', () => {
 })
 
 test('buildTransfer: la moneda debe estar en la lista aceptada', () => {
-  const ok = { userId: 'u1', kind: 'asset' as const, amountText: '10', currencyText: 'eur', concept: 'Bono' }
-  assert.deepEqual(buildTransfer(ok), { ok: true, request: { user_id: 'u1', kind: 'asset', amount: 1000, currency: 'EUR', concept: 'Bono' } })
+  const ok = { operation: 'send' as const, userId: 'u1', amountText: '10', currencyText: 'eur', concept: 'Bono' }
+  assert.deepEqual(buildTransfer(ok), { ok: true, request: { operation: 'send', user_id: 'u1', amount: 1000, currency: 'EUR', concept: 'Bono' } })
   assert.deepEqual(buildTransfer({ ...ok, currencyText: 'JPY' }), { ok: false, error: 'currencyNotSupported' })
   assert.deepEqual(buildTransfer({ ...ok, currencyText: 'EUR', supported: ['USD'] }), { ok: false, error: 'currencyNotSupported' })
   assert.equal(buildTransfer({ ...ok, currencyText: 'JPY', supported: ['JPY'] }).ok, true)
   // Los decimales son los de ESA moneda
   assert.deepEqual(buildTransfer({ ...ok, currencyText: 'CLP', amountText: '10.5' }), { ok: false, error: 'tooManyDecimals' })
-  assert.deepEqual(buildTransfer({ ...ok, currencyText: 'CLP', amountText: '1500' }), { ok: true, request: { user_id: 'u1', kind: 'asset', amount: 1500, currency: 'CLP', concept: 'Bono' } })
+  assert.deepEqual(buildTransfer({ ...ok, currencyText: 'CLP', amountText: '1500' }), { ok: true, request: { operation: 'send', user_id: 'u1', amount: 1500, currency: 'CLP', concept: 'Bono' } })
 })
 
-test('buildTransfer: quitar saldo exige saldo suficiente en ESA moneda (tener USD no sirve para EUR)', () => {
+test('buildTransfer: retirar exige saldo suficiente de la cuenta en ESA moneda (tener USD no sirve para EUR)', () => {
   const balances = [bal('USD', 100000), bal('EUR', 500)]
-  const base = { userId: 'u1', kind: 'liability' as const, concept: 'Ajuste', balances }
+  const base = { operation: 'withdraw' as const, userId: 'u1', concept: 'Ajuste', accountBalances: balances }
   assert.deepEqual(buildTransfer({ ...base, amountText: '10', currencyText: 'EUR' }), { ok: false, error: 'insufficientBalance' })
   assert.equal(buildTransfer({ ...base, amountText: '5', currencyText: 'EUR' }).ok, true)
   assert.equal(buildTransfer({ ...base, amountText: '10', currencyText: 'USD' }).ok, true)
   // Sin saldo en esa moneda
   assert.deepEqual(buildTransfer({ ...base, amountText: '1', currencyText: 'MXN' }), { ok: false, error: 'insufficientBalance' })
-  // Sumar saldo (activo) nunca exige saldo previo
-  assert.equal(buildTransfer({ ...base, kind: 'asset', amountText: '10', currencyText: 'MXN' }).ok, true)
+  // Recargar nunca exige saldo previo
+  assert.equal(buildTransfer({ ...base, operation: 'topup', amountText: '10', currencyText: 'MXN' }).ok, true)
 })
 
 test('i18n: textos de moneda, saldo y errores de moneda en es y en', () => {
@@ -214,7 +214,8 @@ test('i18n: textos de moneda, saldo y errores de moneda en es y en', () => {
     for (const key of ['title', 'description', 'label', 'notice', 'example']) assert.equal(typeof l.settings.currency[key], 'string', key)
     assert.ok(l.settings.currency.example.includes('{amount}'))
     assert.ok(l.wallet.send.balanceIn.includes('{currency}') && l.wallet.send.balanceIn.includes('{amount}'))
-    assert.equal(typeof l.wallet.send.errors.insufficientBalance, 'string')
+    assert.equal(typeof l.wallet.send.errors.insufficientOwn, 'string')
+    assert.equal(typeof l.wallet.send.errors.insufficientAccount, 'string')
     assert.equal(typeof l.money.errors.currencyNotSupported, 'string')
     assert.equal(typeof l.orders.payFlow.currencyLocked, 'string')
     // El mensaje de moneda no admitida nombra todas las aceptadas (la constante unica manda)
