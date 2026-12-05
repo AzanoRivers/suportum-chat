@@ -10,7 +10,7 @@ _NO_CORS_PREFIX = "/api/v1/integrations/orders"
 
 class DynamicCORSMiddleware(BaseHTTPMiddleware):
     _ALLOW_METHODS  = "GET,POST,PUT,PATCH,DELETE,OPTIONS"
-    _ALLOW_HEADERS  = "Authorization,Content-Type"
+    _ALLOW_HEADERS  = "Authorization,Content-Type,Idempotency-Key"
     # Sin esto un widget en otro origen no puede leer Retry-After de un 429
     _EXPOSE_HEADERS = "Retry-After"
 
