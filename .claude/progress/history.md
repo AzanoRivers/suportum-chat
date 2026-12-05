@@ -684,3 +684,7 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 - b29/f30 color de notas (migracion 019): hex `#rrggbb` validado, circulo cromatico con luminosidad y colores rapidos, contraste AA automatico.
 - "Enviar dinero" del admin pasa a "Ajustar saldo" (Añadir saldo y Quitar saldo).
 - Verificacion: backend 3776 tests, frontend 978 tests, typecheck, build y audit-css limpios, sin em dash. Sin reviewers por indicacion del usuario.
+
+### Sesion 2026-12-05 (novena parte): boton del chat
+
+- Boton flotante con mas linea grafica: degradado teñido con el acento, borde neon, anillo exterior de arcos cortados, halo de glow, beacon fino y entrada animada; icono en color de acento y marcas con token de superficie (ya no negro ni blanco fijo). Hover solo con `@media (hover: hover)` y `prefers-reduced-motion` respetado.

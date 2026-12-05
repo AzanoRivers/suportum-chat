@@ -35,16 +35,72 @@
   .mini-btn--close:hover { color: var(--color-status-cancelled); border-color: rgba(255,90,122,0.35); }
 }
 
-/* Chat button flotante */
+/* Chat button flotante: Dragon UI (fondo profundo con tinte del acento, borde neon, anillo segmentado, icono en acento).
+   Todo sale de tokens del tema: el icono NO usa --color-text-on-accent (casi negro) sino el acento sobre fondo oscuro/claro. */
+.chat-btn-wrap { animation: suportum-chat-btn-in 380ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
 .beacon {
   position: absolute; inset: 0; border-radius: 50%;
-  border: 2px solid var(--color-accent);
+  border: 1px solid var(--color-accent);
   animation: suportum-beacon 2.8s ease-out infinite;
   pointer-events: none;
 }
-.chat-btn { position: relative; transition: transform 220ms ease-out, box-shadow 200ms ease-out, background-color 150ms ease-out; }
+.chat-btn-ring {
+  position: absolute; inset: -6px; border-radius: 50%; pointer-events: none;
+  background: conic-gradient(
+    from 20deg,
+    var(--color-accent) 0deg 56deg, transparent 56deg 90deg,
+    var(--color-accent) 90deg 146deg, transparent 146deg 180deg,
+    var(--color-accent) 180deg 236deg, transparent 236deg 270deg,
+    var(--color-accent) 270deg 326deg, transparent 326deg 360deg
+  );
+  -webkit-mask-image: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1.5px));
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 1.5px), #000 calc(100% - 1.5px));
+  opacity: 0.55;
+  animation: suportum-chat-ring 24s linear infinite;
+  transition: opacity 200ms ease-out;
+}
+.chat-btn {
+  position: relative;
+  background:
+    radial-gradient(circle at 30% 25%, color-mix(in srgb, var(--color-accent) 34%, transparent), transparent 62%),
+    linear-gradient(155deg, color-mix(in srgb, var(--color-accent) 16%, var(--color-bg-elevated)), var(--color-bg-base));
+  border: 1px solid color-mix(in srgb, var(--color-accent) 75%, transparent);
+  box-shadow:
+    0 0 14px color-mix(in srgb, var(--color-accent) 38%, transparent),
+    inset 0 0 12px color-mix(in srgb, var(--color-accent) 22%, transparent),
+    0 4px 20px var(--color-overlay);
+  transition: transform 220ms ease-out, box-shadow 200ms ease-out, border-color 150ms ease-out;
+}
+.chat-btn:active { transform: scale(0.94); }
 .chat-btn--normal  { transform: scale(1); }
 .chat-btn--winking { transform: scale(1.14); }
+@media (hover: hover) {
+  .chat-btn:hover {
+    border-color: var(--color-accent-hover);
+    box-shadow:
+      0 0 22px color-mix(in srgb, var(--color-accent) 55%, transparent),
+      inset 0 0 16px color-mix(in srgb, var(--color-accent) 30%, transparent),
+      0 6px 26px var(--color-overlay);
+  }
+  .chat-btn:hover ~ .chat-btn-ring,
+  .chat-btn-wrap:hover .chat-btn-ring { opacity: 0.95; }
+}
+.chat-btn:focus-visible { outline: 2px solid var(--color-accent-hover); outline-offset: 4px; }
+
+/* Icono: burbuja en acento con brillo; puntos y carita en el fondo de superficie (oscuro en tema oscuro, blanco en claro) */
+.chat-icon { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--color-accent) 60%, transparent)); }
+.chat-icon__bubble { fill: var(--color-accent); transition: fill 150ms ease-out; }
+.chat-icon__mark { fill: var(--color-bg-surface); }
+.chat-icon__stroke { stroke: var(--color-bg-surface); }
+@media (hover: hover) {
+  .chat-btn:hover .chat-icon__bubble { fill: var(--color-accent-hover); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-btn-wrap, .chat-btn-ring, .beacon { animation: none; }
+  .beacon { opacity: 0; }
+  .chat-btn { transition: none; }
+}
 
 /* SVG icon groups: opacity toggle */
 .chat-icon-group { transition: opacity 160ms ease-out; }
