@@ -4,6 +4,7 @@
 // por una cola de un solo envio en vuelo; si falla se vuelve al ultimo orden aceptado por el servidor.
 import { apiClient, ApiError } from './api'
 import { createOrderQueue, moveIndex, type OrderSendResult } from './noteOrder'
+import { reorderWithinPage } from './noteView'
 import { parseNote, parseNotes, type Note } from './notes'
 import { noteGate, onNoteStoreReset, useNoteStore } from '../store/noteStore'
 
@@ -126,20 +127,37 @@ const orderQueue = createOrderQueue(
   },
 )
 
+/** Aplica un orden nuevo al instante y encola su envio (un solo envio en vuelo, solo viaja el ultimo estado). */
+function commitOrder(ids: string[]): void {
+  const store = useNoteStore.getState()
+  store.applyIds(ids)
+  store.setReorderFailed(false)
+  pushEpoch = store.epoch
+  void orderQueue.push(ids)
+}
+
 /**
  * Mueve la nota de `from` a `to`: cambia la lista al instante y encola el envio del orden completo. Un movimiento nuevo con
  * otro en vuelo reemplaza lo encolado (solo viaja el ultimo estado). Devuelve el id movido o null si no hubo cambio.
  */
 export function moveNote(from: number, to: number): string | null {
-  const store = useNoteStore.getState()
-  const notes = store.notes
+  const notes = useNoteStore.getState().notes
   if (from < 0 || from >= notes.length) return null
   const target = Math.max(0, Math.min(notes.length - 1, to))
   if (target === from) return null
-  const next = moveIndex(notes, from, target)
-  store.applyIds(next.map((n) => n.id))
-  store.setReorderFailed(false)
-  pushEpoch = store.epoch
-  void orderQueue.push(next.map((n) => n.id))
+  commitOrder(moveIndex(notes, from, target).map((n) => n.id))
   return notes[from].id
+}
+
+/**
+ * Mueve una nota dentro de la pagina visible (indices relativos a la pagina, vista en orden manual y sin filtros): solo se
+ * reubican entre si las notas de esa pagina y el orden global del resto no cambia. Devuelve el id movido o null si no hubo cambio.
+ */
+export function moveNoteInPage(page: number, pageSize: number, from: number, to: number): string | null {
+  const notes = useNoteStore.getState().notes
+  const next = reorderWithinPage(notes.map((n) => n.id), page, pageSize, from, to)
+  if (next === null) return null
+  const movedId = notes[(Math.max(1, Math.floor(page) || 1) - 1) * pageSize + from]?.id ?? null
+  commitOrder(next)
+  return movedId
 }

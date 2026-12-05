@@ -696,3 +696,10 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 - Modal cyberpunk de confirmacion al cerrar sesion (launcher y vista de agente bloqueado); los cierres automaticos no lo piden.
 - Verificacion: backend 3787 tests, frontend 985 tests, typecheck, build y audit-css limpios, sin em dash.
 - Pendiente: puntuacion 3.7 (el usuario la esta pensando), filtro por operacion en el Wallet (opcional).
+
+### Sesion 2026-12-05 (undecima parte): velo de modales, CORS y filtros de notas
+
+- Velo translucido `--color-scrim` en los modales (dialogo de confirmacion, mantenimiento, aviso de sesion).
+- Fix CORS: `Idempotency-Key` permitido en el preflight (ajuste de saldo y pago de ordenes fallaban en navegador).
+- f32 filtros y paginacion de Notas: barra compartida con busqueda, color y orden (manual, recientes, antiguas, A-Z), paginacion 20/40/60, contador, arrastre solo con orden manual y sin filtros, reorden por pagina.
+- Verificacion: frontend 1003 tests, typecheck, build y audit-css limpios.

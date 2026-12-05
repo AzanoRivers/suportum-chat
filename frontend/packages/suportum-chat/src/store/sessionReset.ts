@@ -4,6 +4,7 @@ import { useCurrencyStore } from './currencyStore'
 import { useInboxStore } from './inboxStore'
 import { useInboxViewStore } from './inboxViewStore'
 import { useNoteStore } from './noteStore'
+import { useNoteViewStore } from './noteViewStore'
 import { useOrderStore } from './orderStore'
 import { useOrderViewStore } from './orderViewStore'
 import { useServerKeyStore } from './serverKeyStore'
@@ -29,6 +30,8 @@ function resetStaffStores(): void {
   useInboxStore.getState().reset()
   // Las notas son personales y privadas: se descartan con la sesion y al cambiar de dueno.
   useNoteStore.getState().reset()
+  // Y su vista (busqueda, color, orden y pagina) tambien: el filtro de color y la busqueda hablan de las notas de otro dueno.
+  useNoteViewStore.getState().reset()
   // El wallet (saldos y movimientos) es del usuario: se descarta con la sesion y al cambiar de dueno.
   useWalletStore.getState().reset()
   // La moneda del chat es del proyecto de la sesion que cierra.

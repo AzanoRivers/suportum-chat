@@ -1,13 +1,20 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Plus, StickyNote } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
+import { Plus, SearchX, StickyNote } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { Spinner } from '../atoms/Spinner'
 import { NoteCard } from '../molecules/NoteCard'
+import { Pagination } from '../molecules/Pagination'
+import { NoteFilters } from './NoteFilters'
 import { useNoteDrag } from '../hooks/useNoteDrag'
-import { fetchNotes, moveNote } from '../lib/notesApi'
+import { useListTransition } from '../hooks/useListTransition'
+import { useScrollTopOnChange } from '../hooks/useScrollTopOnChange'
+import { fetchNotes, moveNoteInPage } from '../lib/notesApi'
 import { MAX_NOTES, canCreateNote, positionLabel } from '../lib/notes'
+import { canReorderNotes, filterNotes, sortNotes } from '../lib/noteView'
+import { clampPage, sliceAt } from '../lib/pagination'
 import { useNoteStore } from '../store/noteStore'
+import { useNoteViewStore } from '../store/noteViewStore'
 import { claimListOwner } from '../store/sessionReset'
 import { fillTemplate } from '../lib/template'
 
@@ -17,9 +24,10 @@ interface NotesListProps {
   onCreate: () => void
 }
 
-// Lista de notas en cuadricula de microtarjetas con boton "Nueva nota" fijo en la barra. Reordenar: arrastre con Pointer Events
-// (hook useNoteDrag) o con el teclado desde el asa (flechas). El reorden es optimista (ver lib/notesApi.moveNote) y, mientras
-// viaja, crear queda en espera. Las notas se piden al abrir la app y solo viven en memoria.
+// Lista de notas en cuadricula de microtarjetas con boton "Nueva nota" fijo en la barra, filtros compartidos (busqueda, color,
+// orden) y paginacion en el cliente (f32). Reordenar: arrastre con Pointer Events (hook useNoteDrag) o con el teclado desde el
+// asa (flechas), solo con la vista en orden manual y sin filtros, y dentro de la pagina visible (ver lib/notesApi.moveNoteInPage).
+// El reorden es optimista y, mientras viaja, crear queda en espera. Las notas se piden al abrir la app y solo viven en memoria.
 export function NotesList({ apiUrl, onOpen, onCreate }: NotesListProps) {
   const { t } = useI18n()
   const notes = useNoteStore((s) => s.notes)
@@ -27,6 +35,16 @@ export function NotesList({ apiUrl, onOpen, onCreate }: NotesListProps) {
   const failed = useNoteStore((s) => s.failed)
   const ordering = useNoteStore((s) => s.ordering)
   const reorderFailed = useNoteStore((s) => s.reorderFailed)
+
+  const search = useNoteViewStore((s) => s.search)
+  const color = useNoteViewStore((s) => s.color)
+  const sort = useNoteViewStore((s) => s.sort)
+  const page = useNoteViewStore((s) => s.page)
+  const pageSize = useNoteViewStore((s) => s.pageSize)
+  const viewChange = useNoteViewStore((s) => s.viewChange)
+  const setPage = useNoteViewStore((s) => s.setPage)
+  const changePage = useNoteViewStore((s) => s.changePage)
+  const resetFilters = useNoteViewStore((s) => s.resetFilters)
 
   const scrollRef = useRef<HTMLDivElement>(null)
   const itemEls = useRef(new Map<string, HTMLElement>())
@@ -39,22 +57,41 @@ export function NotesList({ apiUrl, onOpen, onCreate }: NotesListProps) {
     void fetchNotes()
   }, [apiUrl])
 
-  const ids = useMemo(() => notes.map((n) => n.id), [notes])
+  const filtered = useMemo(() => sortNotes(filterNotes(notes, { search, color }), sort), [notes, search, color, sort])
+  const total = filtered.length
+  const safePage = clampPage(page, total, pageSize)
+  useEffect(() => {
+    if (hasLoaded && safePage !== page) setPage(safePage)
+  }, [hasLoaded, safePage, page, setPage])
+  const pageNotes = useMemo(() => sliceAt(filtered, safePage, pageSize), [filtered, safePage, pageSize])
+  useScrollTopOnChange(scrollRef, `${safePage}:${pageSize}`)
+  const grid = useListTransition(pageNotes, viewChange, true)
+
+  // Reordenar solo con orden manual y sin busqueda ni color: si no, la posicion que se ve no es la real. Tampoco mientras la
+  // grilla muestra la salida de la transicion (las tarjetas congeladas ya no son las de la pagina).
+  const reorderable = canReorderNotes({ search, color, sort })
+  const dragEnabled = hasLoaded && reorderable && pageNotes.length > 1 && grid.shown === pageNotes
+  const filtering = !reorderable
+  const ids = useMemo(() => pageNotes.map((n) => n.id), [pageNotes])
 
   const onMove = useCallback((from: number, to: number) => {
-    const id = moveNote(from, to)
+    const id = moveNoteInPage(safePage, pageSize, from, to)
     if (id === null) return
-    const moved = useNoteStore.getState().notes.find((n) => n.id === id)
-    const { position, total } = positionLabel(to, useNoteStore.getState().notes.length)
-    setAnnounce(fillTemplate(t('notes.moved'), { title: moved?.title ?? '', n: String(position), total: String(total) }))
-  }, [t])
+    const all = useNoteStore.getState().notes
+    const moved = all.find((n) => n.id === id)
+    const base = (safePage - 1) * pageSize
+    const last = Math.min(pageSize, all.length - base) - 1
+    const { position, total: count } = positionLabel(base + Math.max(0, Math.min(last, to)), all.length)
+    setAnnounce(fillTemplate(t('notes.moved'), { title: moved?.title ?? '', n: String(position), total: String(count) }))
+  }, [t, safePage, pageSize])
 
   const { drag, onCardPointerDown, consumeDragClick } = useNoteDrag({
-    ids, scrollRef, itemEls, onMove, enabled: hasLoaded && notes.length > 1,
+    ids, scrollRef, itemEls, onMove, enabled: dragEnabled,
   })
 
   const keyMove = (index: number, direction: -1 | 1) => {
-    const id = notes[index]?.id ?? null
+    if (!dragEnabled) return
+    const id = pageNotes[index]?.id ?? null
     onMove(index, index + direction)
     if (id) {
       setFocusId(id)
@@ -75,7 +112,7 @@ export function NotesList({ apiUrl, onOpen, onCreate }: NotesListProps) {
   )
 
   return (
-    <div className="notes-view">
+    <div className="notes-view" data-menu-bounds>
       <div className="notes-bar">
         <span className="notes-bar__count">
           {hasLoaded ? t('notes.count').replace('{n}', String(notes.length)).replace('{max}', String(MAX_NOTES)) : ''}
@@ -91,9 +128,13 @@ export function NotesList({ apiUrl, onOpen, onCreate }: NotesListProps) {
         </button>
       </div>
 
+      {hasLoaded && notes.length > 0 && <NoteFilters notes={notes} shown={total} />}
+
       <FeedbackBanner feedback={loadFeedback} effect="none" />
       <FeedbackBanner feedback={reorderFeedback} effect="none" />
       {!canCreate && <p className="notes-limit">{t('notes.limit').replace('{max}', String(MAX_NOTES))}</p>}
+
+      {filtering && notes.length > 1 && <p className="notes-hint">{t('notes.filters.reorderOff')}</p>}
 
       <p id="notes-reorder-hint" className="notes-sr">{t('notes.reorderHint')}</p>
       <div className="notes-sr" role="status" aria-live="polite">{announce}</div>
@@ -114,9 +155,22 @@ export function NotesList({ apiUrl, onOpen, onCreate }: NotesListProps) {
           </div>
         )}
 
-        {notes.length > 0 && (
-          <ul className={['notes-grid', drag ? 'notes-grid--dragging' : ''].filter(Boolean).join(' ')}>
-            {notes.map((note, index) => {
+        {hasLoaded && notes.length > 0 && total === 0 && (
+          <div className="notes-state tx-fade-in">
+            <SearchX size={32} strokeWidth={1.5} aria-hidden="true" />
+            <span className="notes-state__text">{t('notes.filters.noMatch')}</span>
+            <button type="button" className="filter-link filter-link--solid" onClick={resetFilters}>
+              {t('notes.filters.clearAll')}
+            </button>
+          </div>
+        )}
+
+        {grid.shown.length > 0 && (
+          <ul
+            className={['notes-grid', grid.className, drag ? 'notes-grid--dragging' : ''].filter(Boolean).join(' ')}
+            style={{ '--tx-step': grid.step } as CSSProperties}
+          >
+            {grid.shown.map((note, index) => {
               const lifted = drag?.id === note.id
               const offset = drag
                 ? lifted ? { dx: drag.dx, dy: drag.dy } : drag.shifts[drag.indexById[note.id]] ?? null
@@ -128,6 +182,8 @@ export function NotesList({ apiUrl, onOpen, onCreate }: NotesListProps) {
                   lifted={lifted}
                   dragging={drag !== null}
                   offset={offset}
+                  index={index}
+                  reorderable={dragEnabled}
                   focusHandle={focusId === note.id}
                   cardRef={(el) => {
                     if (el) itemEls.current.set(note.id, el)
@@ -143,6 +199,8 @@ export function NotesList({ apiUrl, onOpen, onCreate }: NotesListProps) {
           </ul>
         )}
       </div>
+
+      <Pagination page={safePage} total={total} pageSize={pageSize} onPage={changePage} />
     </div>
   )
 }

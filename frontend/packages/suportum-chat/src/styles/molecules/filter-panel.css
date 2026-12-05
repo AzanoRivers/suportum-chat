@@ -130,6 +130,22 @@
   font-weight: 600;
 }
 
+/* Pildora con muestra de color (filtro de color de Notas): la muestra recibe el hex en --swatch. Con solo la muestra, la pildora
+   es un circulo tactil comodo. Activa, el borde y el anillo marcan la eleccion. */
+.status-pill--swatch { display: inline-flex; align-items: center; gap: 6px; }
+.status-pill__swatch {
+  --swatch: transparent;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 1px solid color-mix(in srgb, var(--color-text-primary) 35%, transparent);
+  border-radius: 50%;
+  background: var(--swatch);
+}
+.status-pill--swatch-only { justify-content: center; padding: 0; aspect-ratio: 1; }
+.status-pill--swatch-only .status-pill__swatch { width: 16px; height: 16px; }
+.status-pill--swatch.status-pill--active .status-pill__swatch { box-shadow: 0 0 0 2px var(--color-accent); }
+
 /* Control segmentado (molecula SegmentedControl) */
 .segmented {
   display: flex;
@@ -196,6 +212,7 @@
   padding: 0 10px;
   font-size: 0.75rem;
 }
+.filter-panel .status-pill--swatch-only { width: 28px; padding: 0; }
 .filter-panel .segmented { padding: 2px; gap: 2px; }
 .filter-panel .segmented__option {
   min-height: 28px;
@@ -206,6 +223,7 @@
 /* Con el dedo el objetivo tactil vuelve a un tamano comodo */
 @media (pointer: coarse) {
   .filter-panel .status-pill { min-height: 36px; }
+  .filter-panel .status-pill--swatch-only { width: 36px; }
   .filter-panel .segmented__option { min-height: 36px; }
   .filter-panel__clear { min-height: 40px; }
 }

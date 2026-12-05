@@ -15,6 +15,10 @@ interface NoteCardProps {
   dragging: boolean
   /** Desplazamiento actual: de la levantada (sigue al puntero) o de una que cede su hueco. */
   offset: Offset | null
+  /** Posicion en la pagina: escalona la entrada de la grilla (custom property --i). */
+  index: number
+  /** Se puede reordenar (orden manual y sin filtros). Si no, el asa se ve apagada y no hace nada. */
+  reorderable: boolean
   /** Pedir el foco del asa (tras mover con el teclado, el nodo puede haberse movido de sitio). */
   focusHandle: boolean
   cardRef: Ref<HTMLLIElement>
@@ -30,7 +34,7 @@ interface NoteCardProps {
 // el fondo suave y el borde llevan ese color (--note-color) y el texto es claro u oscuro con contraste AA. Mismo
 // lenguaje que las tarjetas de Ordenes. Tocar el cuerpo abre el editor; el asa arrastra (o, con el teclado, flechas mueven).
 export function NoteCard({
-  note, lifted, dragging, offset, focusHandle, cardRef, onOpen, onPointerDown, onKeyMove, consumeDragClick,
+  note, lifted, dragging, offset, index, reorderable, focusHandle, cardRef, onOpen, onPointerDown, onKeyMove, consumeDragClick,
 }: NoteCardProps) {
   const { t, locale } = useI18n()
   const { theme } = useTheme()
@@ -54,7 +58,7 @@ export function NoteCard({
   // Posicion del arrastre y color de la nota solo como custom properties (el CSS aplica el transform, el fondo y el borde).
   const colorVars = noteColorVars(note.color, theme)
   const dragVars = offset ? { '--note-dx': `${offset.dx}px`, '--note-dy': `${offset.dy}px` } : null
-  const vars = colorVars || dragVars ? ({ ...colorVars, ...dragVars } as CSSProperties) : undefined
+  const vars = { ...colorVars, ...dragVars, '--i': index } as CSSProperties
   const cls = [
     'note-card',
     colorVars ? 'note-card--colored' : '',
@@ -78,9 +82,10 @@ export function NoteCard({
         type="button"
         className="note-card__handle"
         data-note-handle=""
+        disabled={!reorderable}
         aria-label={t('notes.handle').replace('{title}', note.title)}
-        aria-describedby="notes-reorder-hint"
-        title={t('notes.handleTip')}
+        aria-describedby={reorderable ? 'notes-reorder-hint' : undefined}
+        title={reorderable ? t('notes.handleTip') : undefined}
         onPointerDown={(e) => { e.stopPropagation(); onPointerDown(e, true) }}
         onKeyDown={handleKeyDown}
       >
