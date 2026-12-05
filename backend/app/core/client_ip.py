@@ -62,15 +62,9 @@ def is_trusted_proxy(peer: Optional[str]) -> bool:
     return any(addr.version == net.version and addr in net for net in trusted_networks())
 
 
-def client_ip(request: Request) -> str:
-    """IP del cliente, normalizada. Cabeceras de proxy solo si el socket es de un proxy de confianza."""
-    peer = request.client.host if request.client else ""
+def _pick_ip(peer: str, cf_connecting_ip: str, forwarded_for: str) -> str:
     if is_trusted_proxy(peer):
-        candidates = [
-            request.headers.get("CF-Connecting-IP", ""),
-            request.headers.get("X-Forwarded-For", "").split(",")[0],
-            peer,
-        ]
+        candidates = [cf_connecting_ip, forwarded_for.split(",")[0], peer]
     else:
         candidates = [peer]
     for candidate in candidates:
@@ -78,3 +72,17 @@ def client_ip(request: Request) -> str:
         if norm is not None:
             return norm
     return UNKNOWN_IP
+
+
+def client_ip(request: Request) -> str:
+    """IP del cliente, normalizada. Cabeceras de proxy solo si el socket es de un proxy de confianza."""
+    peer = request.client.host if request.client else ""
+    return _pick_ip(peer, request.headers.get("CF-Connecting-IP", ""), request.headers.get("X-Forwarded-For", ""))
+
+
+def client_ip_from_environ(environ: dict) -> str:
+    """Igual que `client_ip` para el handshake de Socket.IO (environ ASGI): mismas reglas de confianza en el proxy."""
+    scope = environ.get("asgi.scope") if isinstance(environ, dict) else None
+    client = scope.get("client") if isinstance(scope, dict) else None
+    peer = str(client[0]) if client else str(environ.get("REMOTE_ADDR", "")) if isinstance(environ, dict) else ""
+    return _pick_ip(peer, str(environ.get("HTTP_CF_CONNECTING_IP", "")), str(environ.get("HTTP_X_FORWARDED_FOR", "")))

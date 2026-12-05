@@ -59,13 +59,13 @@ async def db():
     conn.row_factory = aiosqlite.Row
     await conn.executescript(
         """
-        CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT, api_key TEXT, is_active INTEGER DEFAULT 1);
+        CREATE TABLE projects (id TEXT PRIMARY KEY, name TEXT, api_key TEXT, is_active INTEGER DEFAULT 1, domain TEXT, enforce_domain INTEGER DEFAULT 1);
         CREATE TABLE users (
             id TEXT PRIMARY KEY, project_id TEXT, username TEXT, email TEXT, role TEXT, is_active INTEGER DEFAULT 1,
             banned INTEGER NOT NULL DEFAULT 0, banned_until TEXT DEFAULT NULL,
             banned_at TEXT DEFAULT NULL, banned_by TEXT DEFAULT NULL, updated_at TEXT, created_at TEXT
         );
-        INSERT INTO projects (id, name, api_key, is_active) VALUES ('p1', 'P', 'key123', 1);
+        INSERT INTO projects (id, name, api_key, is_active, enforce_domain) VALUES ('p1', 'P', 'key123', 1, 0);
         INSERT INTO users (id, project_id, username, email, role) VALUES ('g1', 'p1', 'banned_agent', 'g1@x.com', 'agent');
         INSERT INTO users (id, project_id, username, email, role) VALUES ('g2', 'p1', 'free_agent', 'g2@x.com', 'agent');
         INSERT INTO users (id, project_id, username, email, role) VALUES ('g3', 'p1', 'expired_agent', 'g3@x.com', 'agent');
@@ -248,7 +248,7 @@ async def _connect(monkeypatch, db, user_id, role):
         return db
 
     async def fake_project(api_key, database):
-        return {"id": PROJECT}
+        return {"id": PROJECT, "enforce_domain": 0}  # el test no trata de dominio
 
     monkeypatch.setattr(events, "sio", sio)
     monkeypatch.setattr(events, "get_db", fake_get_db)

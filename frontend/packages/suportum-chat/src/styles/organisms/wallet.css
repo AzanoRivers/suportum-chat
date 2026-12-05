@@ -1,0 +1,393 @@
+/* Wallet y flujo de pago de la orden (f27). Mismo lenguaje que las tarjetas de Ordenes. Solo transform y opacity en las
+   animaciones, sin top o left, hover solo con (hover: hover). Los color-mix se declaran en la regla del propio elemento para
+   que sigan al tema claro. El monto de lo pagado se publica como --pay-fill (0 a 1) y la posicion como --i. */
+
+.status-accent--wallet-asset     { --card-accent: var(--color-status-completed); }
+.status-accent--wallet-liability { --card-accent: var(--color-status-cancelled); }
+
+.wallet-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg-base);
+}
+
+/* ── Parte superior: cuenta, aviso y saldos ─────────────────── */
+.wallet-top {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+}
+.wallet-account { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 8px; min-width: 0; }
+.wallet-account__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 0.8125rem;
+  font-weight: 700;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.wallet-account__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+
+.wallet-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  transition: border-color 120ms ease-out, filter 120ms ease-out;
+  -webkit-tap-highlight-color: transparent;
+}
+.wallet-btn--primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-text-on-accent, #fff); }
+.theme-light-clean .wallet-btn--primary { color: #fff; }
+.wallet-btn--ghost { background: transparent; color: var(--color-text-secondary); }
+/* Boton apagado que sigue respondiendo al toque (aviso de funcion deshabilitada): se ve deshabilitado pero no usa :disabled. */
+.wallet-btn--disabled { opacity: 0.55; cursor: not-allowed; }
+@media (hover: hover) {
+  .wallet-btn:hover:not(.wallet-btn--disabled) { border-color: var(--color-accent); }
+  .wallet-btn--primary:hover { filter: brightness(1.1); }
+}
+.wallet-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+.wallet-balances {
+  display: flex;
+  gap: 8px;
+  padding-bottom: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) var(--sb-track);
+  -webkit-overflow-scrolling: touch;
+}
+.wallet-balance {
+  flex: 1 0 168px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-default);
+  border-top: 3px solid var(--color-accent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--color-accent) 7%, var(--color-bg-surface));
+}
+.wallet-balance--empty { flex-direction: row; align-items: center; gap: 8px; color: var(--color-text-muted); font-size: 0.8125rem; }
+.wallet-balance__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.wallet-balance__label { color: var(--color-text-muted); font-size: 0.6875rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
+.wallet-balance__code {
+  padding: 1px 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+}
+.wallet-balance__value {
+  color: var(--color-text-primary);
+  font-size: 1.25rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+}
+.wallet-balance__value--negative { color: var(--color-status-cancelled); }
+.theme-light-clean .wallet-balance__value--negative { color: #b91c3c; }
+.wallet-balance__split { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0; }
+.wallet-balance__part { display: flex; flex-direction: column; gap: 1px; min-width: 0; margin: 0; }
+.wallet-balance__part dt { display: inline-flex; align-items: center; gap: 3px; color: var(--color-text-muted); font-size: 0.6875rem; }
+.wallet-balance__part dd { margin: 0; overflow: hidden; font-size: 0.75rem; font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.wallet-balance__part--asset dt,
+.wallet-balance__part--asset dd { color: var(--color-status-completed); }
+.wallet-balance__part--liability dt,
+.wallet-balance__part--liability dd { color: var(--color-status-cancelled); }
+.theme-light-clean .wallet-balance__part--asset dt,
+.theme-light-clean .wallet-balance__part--asset dd { color: #00805a; }
+.theme-light-clean .wallet-balance__part--liability dt,
+.theme-light-clean .wallet-balance__part--liability dd { color: #b91c3c; }
+
+/* ── Totales del filtro ─────────────────────────────────────── */
+.wallet-totals {
+  flex: none;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.wallet-totals__label { color: var(--color-text-muted); }
+.wallet-totals__row { display: inline-flex; gap: 10px; }
+.wallet-totals__in { color: var(--color-status-completed); }
+.wallet-totals__out { color: var(--color-status-cancelled); }
+.theme-light-clean .wallet-totals__in { color: #00805a; }
+.theme-light-clean .wallet-totals__out { color: #b91c3c; }
+
+/* ── Movimientos como tarjetas ──────────────────────────────── */
+.wallet-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+}
+@keyframes suportum-wallet-pulse {
+  0%   { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--card-accent, var(--color-accent)) 80%, transparent); }
+  100% { box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--card-accent, var(--color-accent)) 0%, transparent); }
+}
+.wallet-card {
+  --card-accent: var(--color-border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid var(--color-border-default);
+  border-top: 3px solid var(--card-accent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--card-accent) 9%, var(--color-bg-surface));
+  content-visibility: auto;
+  contain-intrinsic-size: auto 120px;
+}
+.wallet-card--asset { --card-accent: var(--color-status-completed); }
+.wallet-card--liability { --card-accent: var(--color-status-cancelled); }
+.wallet-card--fresh { animation: suportum-wallet-pulse 1400ms ease-out 1; }
+.wallet-card__head { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; overflow: hidden; }
+.wallet-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--card-accent);
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+.theme-light-clean .wallet-card--asset .wallet-kind { color: #00805a; }
+.theme-light-clean .wallet-card--liability .wallet-kind { color: #b91c3c; }
+.wallet-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 6px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 8px;
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+.wallet-card__amount {
+  color: var(--color-text-primary);
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.wallet-card__concept {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+.wallet-card__foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  min-width: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--color-border-subtle);
+}
+.wallet-card__date { color: var(--color-text-muted); font-size: 0.7rem; font-variant-numeric: tabular-nums; }
+.wallet-card__order {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  min-height: 28px;
+  position: relative;
+  padding: 0 8px;
+  border: 1px solid var(--color-border-default);
+  border-radius: 14px;
+  background: var(--color-bg-elevated);
+  color: var(--color-accent);
+  font: inherit;
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+/* Area tactil de 36px sin cambiar el aspecto (28px visibles + 4px por lado). */
+.wallet-card__order::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+.wallet-card__order-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (hover: hover) {
+  .wallet-card__order:hover { border-color: var(--color-accent); }
+}
+.wallet-card__order:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+/* ── Filtro de fechas ───────────────────────────────────────── */
+.wallet-date { display: flex; flex: 1 1 130px; flex-direction: column; gap: 2px; min-width: 0; }
+.wallet-date__label { color: var(--color-text-muted); font-size: 0.6875rem; }
+.wallet-date__input { min-width: 0; }
+
+/* ── Selector de cuenta ─────────────────────────────────────── */
+.wallet-accounts { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--color-bg-base); }
+.wallet-accounts__bar {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-bottom: 1px solid var(--color-border-subtle);
+  background: var(--color-bg-surface);
+}
+.wallet-accounts__search { display: flex; align-items: center; gap: 8px; color: var(--color-text-muted); }
+.wallet-accounts__input { flex: 1; min-width: 0; }
+.wallet-accounts__list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.wallet-account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-surface);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .wallet-account-card:hover { border-color: var(--color-accent); background: var(--color-bg-elevated); }
+}
+.wallet-account-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.wallet-account-card__head { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--color-text-primary); font-size: 0.8125rem; font-weight: 600; }
+.wallet-account-card__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wallet-account-card__balances { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+.wallet-account-card__balance { color: var(--color-text-secondary); }
+.wallet-account-card__balance--negative { color: var(--color-status-cancelled); }
+.wallet-account-card__none { color: var(--color-text-muted); font-style: italic; }
+.wallet-tag--role { margin-left: auto; }
+
+/* ── Enviar dinero ──────────────────────────────────────────── */
+.wallet-send { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.wallet-send__field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.wallet-send__chosen { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.wallet-send__name { min-width: 0; overflow: hidden; color: var(--color-text-primary); font-size: 0.875rem; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.wallet-send__name--empty { color: var(--color-text-muted); font-style: italic; font-weight: 400; }
+.wallet-send__picker {
+  display: flex;
+  flex-direction: column;
+  height: 360px;
+  max-height: 60vh;
+  max-height: 60dvh;
+  overflow: hidden;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+}
+.wallet-send__submit { align-self: flex-start; }
+
+/* ── Campos de dinero (pago de orden y enviar dinero) ───────── */
+.pay-panel { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding-top: 4px; border-top: 1px solid var(--color-border-subtle); outline: none; }
+.pay-panel__fields { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-start; }
+.pay-panel__fields .pay-field { flex: 2 1 160px; }
+.pay-panel__fields .pay-field--currency { flex: 1 1 90px; }
+.pay-panel__error { margin: 0; min-height: 1em; color: var(--color-status-cancelled); font-size: 0.75rem; line-height: 1.3; }
+.pay-panel__error:empty { min-height: 0; }
+.theme-light-clean .pay-panel__error { color: #b91c3c; }
+.pay-field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pay-field__label { color: var(--color-text-muted); font-size: 0.75rem; }
+.pay-field__hint { color: var(--color-text-muted); font-size: 0.6875rem; line-height: 1.3; }
+.pay-field__box { display: flex; align-items: stretch; min-width: 0; }
+.pay-field__prefix {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  padding: 0 8px;
+  border: 2px solid var(--color-border-strong);
+  border-right: 0;
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-secondary);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+}
+.pay-field__box .pay-field__input { border-radius: 0 var(--radius-md) var(--radius-md) 0; font-variant-numeric: tabular-nums; }
+.pay-field__input--code { text-transform: uppercase; font-family: var(--font-mono); }
+.estimate-btn--danger { border-color: var(--color-status-cancelled); background: transparent; color: var(--color-status-cancelled); }
+.theme-light-clean .estimate-btn--danger { color: #b91c3c; border-color: #b91c3c; }
+.pay-panel > .estimate-btn { align-self: flex-start; }
+
+.pay-summary { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 8px 10px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-sm); background: var(--color-bg-elevated); }
+.pay-summary__row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0; font-size: 0.8125rem; }
+.pay-summary__row dt { color: var(--color-text-muted); font-size: 0.75rem; }
+.pay-summary__row dd { min-width: 0; margin: 0; overflow: hidden; color: var(--color-text-primary); font-weight: 600; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.pay-summary__empty { color: var(--color-text-muted); font-style: italic; font-weight: 400; }
+
+/* ── Lo pagado frente al monto, y lista de pagos ────────────── */
+.pay-progress { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.pay-progress__text { color: var(--color-text-primary); font-size: 0.8125rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.pay-progress__bar { height: 6px; overflow: hidden; border-radius: 3px; background: var(--color-border-default); }
+.pay-progress__fill {
+  --pay-fill: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--color-pay-paid);
+  transform: scaleX(var(--pay-fill));
+  transform-origin: left center;
+  transition: transform 300ms ease-out;
+}
+.pay-progress__bar--over .pay-progress__fill { background: var(--color-pay-overpaid); }
+.pay-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.pay-list__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 6px 8px;
+  border: 1px solid var(--color-border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  min-width: 0;
+}
+.pay-list__main { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.pay-list__amount { color: var(--color-text-primary); font-size: 0.8125rem; font-variant-numeric: tabular-nums; font-weight: 600; }
+.pay-list__state { color: var(--color-text-secondary); font-size: 0.75rem; }
+.pay-list__meta { margin-left: auto; color: var(--color-text-muted); font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
+.pay-list__note { flex-basis: 100%; overflow-wrap: anywhere; color: var(--color-text-secondary); font-size: 0.75rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wallet-card--fresh { animation: none; }
+  .wallet-btn,
+  .pay-progress__fill { transition: none; }
+}

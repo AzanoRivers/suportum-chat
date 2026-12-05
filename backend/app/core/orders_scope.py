@@ -27,12 +27,17 @@ def scoped_order_query(project_id: str, condition: str, params: Tuple, limit: Op
     return sql, values
 
 
-async def find_order(db: aiosqlite.Connection, project_id: str, order_id: str) -> Optional[dict]:
-    """Orden por id de Suportum (uuid) dentro del proyecto. Otro proyecto o inexistente: None (no se distingue)."""
+async def find_order(
+    db: aiosqlite.Connection, project_id: str, order_id: str, include_payment_state: bool = False
+) -> Optional[dict]:
+    """
+    Orden por id de Suportum (uuid) dentro del proyecto. Otro proyecto o inexistente: None (no se distingue).
+    `include_payment_state` (b25) solo para el evento al tablero de staff: las respuestas al comercio nunca lo llevan.
+    """
     sql, values = scoped_order_query(project_id, "o.id = ?", (order_id,), 1)
     async with db.execute(sql, values) as cursor:
         row = await cursor.fetchone()
-    return _row_to_order(row) if row is not None else None
+    return _row_to_order(row, include_payment_state) if row is not None else None
 
 
 async def find_orders_by_payment_id(db: aiosqlite.Connection, project_id: str, payment_id: str) -> List[dict]:

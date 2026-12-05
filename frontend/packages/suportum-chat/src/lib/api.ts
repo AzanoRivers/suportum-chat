@@ -119,7 +119,7 @@ export async function verifyProject(
 
 export const apiClient = {
   get:      <T>(path: string)                        => request<T>(path),
-  post:     <T>(path: string, body: unknown)          => request<T>(path, { method: 'POST',   body: JSON.stringify(body) }),
+  post:     <T>(path: string, body: unknown, headers?: Record<string, string>) => request<T>(path, { method: 'POST', body: JSON.stringify(body), ...(headers ? { headers } : {}) }),
   postForm: <T>(path: string, formData: FormData)     => request<T>(path, { method: 'POST',   body: formData }),
   put:      <T>(path: string, body: unknown)          => request<T>(path, { method: 'PUT',    body: JSON.stringify(body) }),
   patch:    <T>(path: string, body: unknown)          => request<T>(path, { method: 'PATCH',  body: JSON.stringify(body) }),

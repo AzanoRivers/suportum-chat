@@ -214,6 +214,8 @@
         "support",
         "orders",
         "inbox",
+        "notes",
+        "wallet",
         "profile"
       ],
       "agent": [
@@ -222,6 +224,8 @@
         "tickets",
         "orders",
         "inbox",
+        "notes",
+        "wallet",
         "profile"
       ],
       "admin": [
@@ -231,6 +235,8 @@
         "orders",
         "users",
         "inbox",
+        "notes",
+        "wallet",
         "settings"
       ]
     },

@@ -9,6 +9,8 @@ import { OrderPriorityMark } from '../molecules/OrderPriorityMark'
 import { OrderSourceMark } from '../molecules/OrderSourceMark'
 import { OrderProgress } from '../molecules/OrderProgress'
 import { OrderStatusBadge } from '../molecules/OrderStatusBadge'
+import { OrderEstimateSection, OrderExtraSection, OrderPaymentStateSection } from './OrderExecutionSections'
+import { useMinuteClock } from '../hooks/useMinuteClock'
 import { useOrderActions } from '../hooks/useOrders'
 import { useSamePaymentCount } from '../hooks/useSamePaymentCount'
 import { activeElementOf } from '../lib/domScope'
@@ -89,7 +91,8 @@ export function OrderDetail({ order, role }: OrderDetailProps) {
   const amount = readAmount(order.details)
   const notes = readNotes(order.details)
   const dueAt = readDueAt(order.details)
-  const overdue = isOverdue(order, Date.now())
+  const now = useMinuteClock()
+  const overdue = isOverdue(order, now)
   const source = readSource(order)
   const guest = isGuestOrder(order)
   const payment = readPayment(order.details)
@@ -244,6 +247,9 @@ export function OrderDetail({ order, role }: OrderDetailProps) {
           )}
         </section>
 
+        <OrderEstimateSection order={order} role={role} now={now} />
+        <OrderPaymentStateSection order={order} role={role} />
+
         {paymentItems.length > 0 && (
           <section className="order-detail__section">
             <h3 className="order-detail__label">{t('orders.payment.title')}</h3>
@@ -286,6 +292,8 @@ export function OrderDetail({ order, role }: OrderDetailProps) {
             <DataList items={extraItems} />
           </section>
         )}
+
+        <OrderExtraSection order={order} />
       </div>
 
       {(feedback || transitions.length > 0) && (

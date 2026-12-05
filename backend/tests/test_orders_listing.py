@@ -71,7 +71,7 @@ async def test_response_shape_and_compatibility_without_parameters(world, data):
     body = resp.json()
     assert set(body) == {"orders", "total", "limit", "offset", "counts", "types"}
     assert body["total"] == 7 and body["limit"] == 500 and body["offset"] == 0
-    assert body["counts"] == {"pending": 3, "active": 1, "taken": 1, "completed": 1, "cancelled": 1}
+    assert body["counts"] == {"pending": 3, "active": 1, "taken": 1, "completed": 1, "settled": 0, "cancelled": 1}
     assert body["types"] == ["Consulting", "consulting", "custom", "purchase"]
     assert len(body["orders"]) == 7 and "b01" not in [o["id"] for o in body["orders"]]
     assert body["orders"][0]["id"] == "o07"  # defecto: activity desc
@@ -80,7 +80,7 @@ async def test_response_shape_and_compatibility_without_parameters(world, data):
 async def test_empty_project_has_zeroed_counts(world):
     body = (await _get(world)).json()
     assert body["orders"] == [] and body["total"] == 0 and body["types"] == []
-    assert body["counts"] == {"pending": 0, "active": 0, "taken": 0, "completed": 0, "cancelled": 0}
+    assert body["counts"] == {"pending": 0, "active": 0, "taken": 0, "completed": 0, "settled": 0, "cancelled": 0}
 
 
 # ---------------------------------------------------------------------------
@@ -136,12 +136,12 @@ async def test_combined_filters_and_aggregates(world, data):
     body = (await _get(world, status="pending", type="purchase", source="api")).json()
     assert [o["id"] for o in body["orders"]] == ["o06"] and body["total"] == 1
     # counts ignora status pero respeta el resto; types ignora type pero respeta el resto
-    assert body["counts"] == {"pending": 1, "active": 0, "taken": 0, "completed": 1, "cancelled": 0}
+    assert body["counts"] == {"pending": 1, "active": 0, "taken": 0, "completed": 1, "settled": 0, "cancelled": 0}
     assert body["types"] == ["purchase"]
 
     body = (await _get(world, status="pending", type="custom")).json()
     assert body["total"] == 0
-    assert body["counts"] == {"pending": 0, "active": 0, "taken": 1, "completed": 0, "cancelled": 1}
+    assert body["counts"] == {"pending": 0, "active": 0, "taken": 1, "completed": 0, "settled": 0, "cancelled": 1}
     assert body["types"] == ["Consulting", "purchase"]  # tipos de las pendientes (custom no cuenta: es el filtro que se ignora)
 
     body = (await _get(world, q="cafe", status="active")).json()
@@ -308,7 +308,7 @@ async def test_client_sees_only_own_orders_with_every_parameter(world, data):
         assert all(o["client_id"] == "client_ana" for o in resp.json()["orders"])
     # total, counts y types tambien salen solo de lo suyo
     body = (await _get(world, "client_ana", client_id="client_otro")).json()
-    assert body["total"] == 3 and body["counts"] == {"pending": 2, "active": 1, "taken": 0, "completed": 0, "cancelled": 0}
+    assert body["total"] == 3 and body["counts"] == {"pending": 2, "active": 1, "taken": 0, "completed": 0, "settled": 0, "cancelled": 0}
     assert body["types"] == ["Consulting", "consulting", "purchase"]
     body = (await _get(world, "client_ana", q="otro@correo.com")).json()
     assert body["orders"] == [] and body["total"] == 0 and sum(body["counts"].values()) == 0 and body["types"] == []

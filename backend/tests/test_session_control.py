@@ -49,7 +49,7 @@ async def app_env(tmp_path, monkeypatch):
 
 
 async def _login(app: Any, api_key: str) -> Dict[str, Any]:
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"Origin": "http://localhost:5173"}) as ac:
         resp = await ac.post("/api/v1/auth/login", json={"email": EMAIL, "password": PASSWORD, "api_key": api_key})
     assert resp.status_code == 200, resp.text
     return {"body": resp.json(), "resp": resp}
@@ -61,7 +61,7 @@ async def _call(app: Any, path: str, bearer: Optional[str] = None, cookie: Optio
         headers["Authorization"] = "Bearer " + bearer
     if cookie:
         headers["Cookie"] = "refresh_token=" + cookie
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"Origin": "http://localhost:5173"}) as ac:
         return await (ac.post(path, headers=headers) if post else ac.get(path, headers=headers))
 
 
@@ -310,7 +310,7 @@ async def test_auth_refresh_rejects_revoked_token(fake, monkeypatch):
 
 async def test_connect_rejects_revoked_token(fake, monkeypatch):
     async def fake_project(api_key: str, db: Any) -> Dict[str, str]:
-        return {"id": "p1"}
+        return {"id": "p1", "enforce_domain": 0}  # el test no trata de dominio
 
     async def fake_db() -> None:
         return None

@@ -6,6 +6,7 @@ Siempre sobre una base temporal (migraciones aplicadas a un archivo en tmp_path)
 """
 import importlib.util
 import json
+from datetime import datetime, timezone
 import sqlite3
 from pathlib import Path
 from typing import List, Optional
@@ -93,7 +94,7 @@ def test_seed_creates_60_orders_with_requested_distribution(db_path):
     for row in rows:
         counts[row["status"]] = counts.get(row["status"], 0) + 1
         assert json.loads(row["details"])["_seed"] == "orders-v1"
-    assert counts == {"pending": 12, "active": 10, "taken": 14, "completed": 16, "cancelled": 8}
+    assert counts == {"pending": 12, "active": 10, "taken": 14, "completed": 10, "settled": 6, "cancelled": 8}
     assert {r["type"] for r in rows} <= set(seed_orders.TYPES)
     # Sin usuarios reales: completa con seed_*
     users = _rows(db_path, "SELECT username, role, is_active, email FROM users")
@@ -109,7 +110,7 @@ def test_coherence_with_state_machine_and_dates(db_path):
     for row in _seeded(db_path):
         if row["status"] == "pending":
             assert row["agent_id"] is None
-        if row["status"] in ("taken", "completed"):
+        if row["status"] in ("taken", "completed", "settled"):
             assert row["agent_id"] in agents
         if row["agent_id"] is not None:
             assert row["agent_id"] in agents
@@ -293,7 +294,7 @@ async def test_seeded_orders_are_readable_through_the_orders_endpoint(db_path):
         assert order["details"] == json.loads(stored[order["id"]]["details"])
         assert order["details"]["_seed"] == "orders-v1"
         assert order["client_name"]
-        if order["status"] in ("taken", "completed"):
+        if order["status"] in ("taken", "completed", "settled"):
             assert order["agent_name"]
 
 
@@ -429,3 +430,100 @@ def test_reset_with_clean_legacy_leaves_the_database_ready(db_path):
     assert _run("--project", SLUG, "--reset", "--clean-legacy") == 0
     ids = {r["id"] for r in _seeded(db_path)}
     assert "old1" not in ids and len(ids) == 60
+
+
+def test_seed_fills_execution_fields_with_variety_and_is_reproducible(db_path):
+    assert _run("--project", SLUG) == 0
+    rows = _seeded(db_path)
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    estimated = [r["estimated_at"] for r in rows if r["estimated_at"]]
+    assert len(estimated) >= 10
+    assert any(e < now for e in estimated) and any(e > now for e in estimated)  # vencidas y futuras
+    states = {r["payment_state"] for r in rows}
+    assert {"paid", "held", "voided"} <= states and None in states and len(states - {None}) >= 5
+    assert states - {None} <= {"paid", "partial", "voided", "underpaid", "overpaid", "held"}
+    extras = [json.loads(r["extra_details"]) for r in rows if r["extra_details"]]
+    assert len(extras) >= 10
+    for items in extras:
+        assert 1 <= len(items) <= 4 and all(set(i) == {"label", "value"} and 1 <= len(i["label"]) <= 60 for i in items)
+    first = sorted((r["title"], str(r["payment_state"]), str(r["extra_details"])) for r in rows)
+    assert _run("--project", SLUG, "--reset") == 0
+    second = sorted((r["title"], str(r["payment_state"]), str(r["extra_details"])) for r in _seeded(db_path))
+    assert first == second  # idempotente: el reset vuelve al mismo estado
+    assert len(_seeded(db_path)) == 60
+
+
+def test_seed_creates_consistent_payments_and_wallet_entries_and_clean_removes_them(db_path):
+    assert _run("--project", SLUG) == 0
+    orders = {r["id"]: r for r in _seeded(db_path)}
+    statuses = {r["status"] for r in orders.values()}
+    assert "settled" in statuses
+    payments = _rows(db_path, "SELECT * FROM order_payments WHERE project_id = ? ORDER BY rowid", (PROJECT,))
+    entries = _rows(db_path, "SELECT * FROM wallet_entries WHERE project_id = ? ORDER BY rowid", (PROJECT,))
+    assert payments and entries
+    assert {p["order_id"] for p in payments} <= set(orders)
+    assert {e["order_id"] for e in entries} <= set(orders)
+    # settled siempre paid y con agente; las completed no quedan en paid
+    for row in orders.values():
+        if row["status"] == "settled":
+            assert row["payment_state"] == "paid" and row["agent_id"]
+        if row["status"] == "completed":
+            assert row["payment_state"] != "paid"
+        if row["payment_state"] in ("paid", "partial", "underpaid", "overpaid"):
+            assert row["agent_id"] and row["status"] != "cancelled"
+    # el saldo de cada orden con pagos vigentes = activos del agente y pasivos del cliente por el mismo monto
+    by_order = {}
+    for e in entries:
+        by_order.setdefault(e["order_id"], []).append(e)
+    for order_id, rows in by_order.items():
+        assets = sum(e["amount"] for e in rows if e["kind"] == "asset")
+        liabilities = sum(e["amount"] for e in rows if e["kind"] == "liability")
+        order = orders[order_id]
+        agent_rows = [e for e in rows if e["user_id"] == order["agent_id"]]
+        assert agent_rows
+        if order["client_id"] is None:
+            assert all(e["user_id"] == order["agent_id"] for e in rows)  # invitado: solo el agente
+        if order["payment_state"] == "voided":
+            assert assets == liabilities  # todo revertido: neto cero
+        for e in rows:
+            assert e["amount"] > 0 and e["currency"] and e["source"] == "order"
+            assert e["concept"] in ("ORDER_PAYMENT", "ORDER_REVERSAL")
+    # cada contra-movimiento apunta a uno real, opuesto y una sola vez
+    reversals = [e for e in entries if e["reversal_of"]]
+    ids = {e["id"]: e for e in entries}
+    assert len({e["reversal_of"] for e in reversals}) == len(reversals)
+    for rev in reversals:
+        original = ids[rev["reversal_of"]]
+        assert original["kind"] != rev["kind"] and original["amount"] == rev["amount"] and original["user_id"] == rev["user_id"]
+    assert _run("--project", SLUG, "--clean") == 0
+    assert _rows(db_path, "SELECT * FROM order_payments") == []
+    assert _rows(db_path, "SELECT * FROM wallet_entries") == []
+
+
+def test_clean_keeps_wallet_rows_that_are_not_from_the_seed(db_path):
+    _add_user(db_path, "real_agent", "real_agent", "agent")
+    assert _run("--project", SLUG) == 0
+    conn = sqlite3.connect(str(db_path))
+    conn.execute(
+        "INSERT INTO wallet_entries (id, project_id, user_id, kind, amount, currency, concept, source, created_by, created_at)"
+        " VALUES ('manual1', ?, 'real_agent', 'asset', 500, 'USD', 'Bono', 'admin', 'real_admin', '2026-01-01T00:00:00Z')",
+        (PROJECT,),
+    )
+    conn.commit()
+    conn.close()
+    assert _run("--project", SLUG, "--clean") == 0
+    left = _rows(db_path, "SELECT id FROM wallet_entries")
+    assert [r["id"] for r in left] == ["manual1"]
+
+
+def test_reset_reproduces_the_same_payments(db_path):
+    assert _run("--project", SLUG) == 0
+
+    def shape():
+        return sorted(
+            (r["state"], r["amount"], r["currency"]) for r in _rows(db_path, "SELECT state, amount, currency FROM order_payments")
+        )
+
+    first = shape()
+    assert _run("--project", SLUG, "--reset") == 0
+    assert shape() == first

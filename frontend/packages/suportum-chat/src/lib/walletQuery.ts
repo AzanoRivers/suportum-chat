@@ -1,0 +1,288 @@
+// Wallet (f27): tipos, consulta de movimientos dirigida por el servidor y lectura defensiva de sus respuestas. Funciones puras,
+// sin React ni stores. El dinero siempre llega como entero en unidades menores (ver money.ts).
+import { normalizeCurrency } from './money.ts'
+
+export type WalletKind = 'asset' | 'liability'
+export type WalletKindFilter = 'all' | WalletKind
+export type WalletSortField = 'created' | 'amount'
+export type WalletSortDirection = 'desc' | 'asc'
+
+export const WALLET_KIND_FILTERS: readonly WalletKindFilter[] = ['all', 'asset', 'liability']
+export const WALLET_SORT_FIELDS: readonly WalletSortField[] = ['created', 'amount']
+export const DEFAULT_WALLET_SORT_FIELD: WalletSortField = 'created'
+export const DEFAULT_WALLET_SORT_DIRECTION: WalletSortDirection = 'desc'
+/** Limites del contrato del servidor. */
+export const WALLET_MAX_QUERY_CHARS = 100
+export const WALLET_MAX_PAGE_SIZE = 100
+/** Pausa antes de volver a pedir por un evento en vivo (varios eventos seguidos = una peticion). */
+export const WALLET_REFETCH_DEBOUNCE_MS = 600
+
+export interface WalletEntry {
+  id: string
+  kind: WalletKind
+  /** Entero positivo en unidades menores. */
+  amount: number
+  currency: string
+  concept: string
+  source: 'order' | 'admin'
+  orderId: string | null
+  /** Referencia visible de la orden (`ORD-XXXXXXXX`) si el servidor la manda. */
+  orderReference: string | null
+  /** Es un contra-movimiento de otro. */
+  reversalOf: string | null
+  /** Ya fue revertido por un contra-movimiento. */
+  reversed: boolean
+  createdAt: string
+}
+
+export interface WalletBalance {
+  currency: string
+  /** Saldo: activos menos pasivos (puede ser negativo). */
+  balance: number
+  assets: number
+  liabilities: number
+}
+
+export interface WalletTotal {
+  currency: string | null
+  assets: number
+  liabilities: number
+}
+
+export interface WalletView {
+  kind: WalletKindFilter
+  /** `all` o un codigo de moneda. */
+  currency: string
+  /** Fechas `YYYY-MM-DD` (vacio = sin limite). */
+  from: string
+  to: string
+  search: string
+  sortField: WalletSortField
+  sortDirection: WalletSortDirection
+  /** 1 basada. */
+  page: number
+  pageSize: number
+}
+
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/
+
+function validDate(value: string): string {
+  const text = value.trim()
+  return DATE_ONLY.test(text) && !Number.isNaN(new Date(`${text}T00:00:00Z`).getTime()) ? text : ''
+}
+
+/** Moneda del filtro: un codigo valido, o null para "todas" (el valor `all` no es una moneda aunque tenga 3 letras). */
+export function currencyFilter(value: string): string | null {
+  return value.trim().toLowerCase() === 'all' ? null : normalizeCurrency(value)
+}
+
+/** Busqueda: espacios colapsados, recortada y acotada. */
+export function cleanWalletSearch(value: string): string {
+  return value.replace(/\s+/g, ' ').trim().slice(0, WALLET_MAX_QUERY_CHARS)
+}
+
+/**
+ * Parametros de `GET /wallet/entries`. Orden fijo y valores canonicos para que la misma vista siempre dé la misma cadena.
+ * `userId` (solo admin): ver los movimientos de otra cuenta. Un rango con `from` posterior a `to` se intercambia.
+ */
+export function buildWalletQuery(view: WalletView, userId: string | null = null): URLSearchParams {
+  const params = new URLSearchParams()
+  const size = Math.min(WALLET_MAX_PAGE_SIZE, Math.max(1, Math.floor(view.pageSize) || 1))
+  const page = Number.isFinite(view.page) ? Math.max(1, Math.floor(view.page)) : 1
+  params.set('limit', String(size))
+  params.set('offset', String((page - 1) * size))
+
+  if (view.kind !== 'all') params.set('kind', view.kind)
+  const currency = currencyFilter(view.currency)
+  if (currency !== null) params.set('currency', currency)
+  const q = cleanWalletSearch(view.search)
+  if (q !== '') params.set('q', q)
+
+  let from = validDate(view.from)
+  let to = validDate(view.to)
+  if (from !== '' && to !== '' && from > to) [from, to] = [to, from]
+  if (from !== '') params.set('from', from)
+  if (to !== '') params.set('to', to)
+
+  params.set('sort', view.sortField)
+  params.set('dir', view.sortDirection)
+  if (userId !== null && userId !== '') params.set('user_id', userId)
+  return params
+}
+
+export function walletQueryString(view: WalletView, userId: string | null = null): string {
+  return buildWalletQuery(view, userId).toString()
+}
+
+/** Cuantos grupos de filtro restringen la lista (tipo, moneda, fechas, busqueda). El orden no cuenta. */
+export function appliedWalletFilterCount(view: Pick<WalletView, 'kind' | 'currency' | 'from' | 'to' | 'search'>): number {
+  return (
+    (view.kind !== 'all' ? 1 : 0) +
+    (currencyFilter(view.currency) !== null ? 1 : 0) +
+    (validDate(view.from) !== '' || validDate(view.to) !== '' ? 1 : 0) +
+    (cleanWalletSearch(view.search) !== '' ? 1 : 0)
+  )
+}
+
+// ── Lectura defensiva de respuestas ──────────────────────────────
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value)
+}
+
+function wholeNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && Number.isInteger(value) ? value : null
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value.trim() !== '' ? value : null
+}
+
+/** Un movimiento de la API, o null si no es usable (sin id, tipo, monto entero positivo o fecha). */
+export function parseWalletEntry(raw: unknown): WalletEntry | null {
+  if (!isRecord(raw)) return null
+  const id = text(raw.id)
+  const amount = wholeNumber(raw.amount)
+  const createdAt = text(raw.created_at)
+  const currency = normalizeCurrency(raw.currency)
+  if (id === null || amount === null || amount <= 0 || createdAt === null || currency === null) return null
+  if (raw.kind !== 'asset' && raw.kind !== 'liability') return null
+  return {
+    id,
+    kind: raw.kind,
+    amount,
+    currency,
+    concept: typeof raw.concept === 'string' ? raw.concept : '',
+    source: raw.source === 'admin' ? 'admin' : 'order',
+    orderId: text(raw.order_id),
+    orderReference: text(raw.order_reference) ?? text(raw.reference),
+    reversalOf: text(raw.reversal_of),
+    reversed: raw.reversed === true,
+    createdAt,
+  }
+}
+
+/** Un saldo de la API, o null si no es usable. */
+export function parseWalletBalance(raw: unknown): WalletBalance | null {
+  if (!isRecord(raw)) return null
+  const currency = normalizeCurrency(raw.currency)
+  const assets = wholeNumber(raw.assets)
+  const liabilities = wholeNumber(raw.liabilities)
+  const balance = wholeNumber(raw.balance) ?? (assets !== null && liabilities !== null ? assets - liabilities : null)
+  if (currency === null || balance === null) return null
+  return { currency, balance, assets: assets ?? Math.max(0, balance), liabilities: liabilities ?? Math.max(0, -balance) }
+}
+
+export function parseWalletBalances(raw: unknown): WalletBalance[] {
+  if (!Array.isArray(raw)) return []
+  return raw.map(parseWalletBalance).filter((b): b is WalletBalance => b !== null)
+}
+
+/** `GET /wallet`: `{ balances }`. Sin `balances` como arreglo devuelve null (cuenta como fallo). */
+export function parseWalletResponse(raw: unknown): WalletBalance[] | null {
+  if (!isRecord(raw) || !Array.isArray(raw.balances)) return null
+  return parseWalletBalances(raw.balances)
+}
+
+function parseTotal(raw: unknown): WalletTotal | null {
+  if (!isRecord(raw)) return null
+  const assets = wholeNumber(raw.assets)
+  const liabilities = wholeNumber(raw.liabilities)
+  if (assets === null && liabilities === null) return null
+  return { currency: normalizeCurrency(raw.currency), assets: Math.max(0, assets ?? 0), liabilities: Math.max(0, liabilities ?? 0) }
+}
+
+export interface WalletEntriesPage {
+  entries: WalletEntry[]
+  /** Movimientos que cumplen todos los filtros (no solo la pagina). */
+  total: number
+  /** Totales con los mismos filtros (uno por moneda, o uno solo si el servidor no separa por moneda). */
+  totals: WalletTotal[]
+}
+
+/**
+ * `GET /wallet/entries`: `{ entries, total, totals }`. Sin `entries` como arreglo devuelve null. `total` cae al largo de la
+ * pagina y `totals` a vacio si faltan. `totals` puede ser una lista (por moneda) o un solo objeto.
+ */
+export function parseWalletEntriesResponse(raw: unknown): WalletEntriesPage | null {
+  if (!isRecord(raw) || !Array.isArray(raw.entries)) return null
+  const entries = raw.entries.map(parseWalletEntry).filter((e): e is WalletEntry => e !== null)
+  const total = wholeNumber(raw.total)
+  const rawTotals = Array.isArray(raw.totals) ? raw.totals : raw.totals !== undefined ? [raw.totals] : []
+  const totals = rawTotals.map(parseTotal).filter((t): t is WalletTotal => t !== null)
+  return { entries, total: total !== null && total >= 0 ? total : entries.length, totals }
+}
+
+export interface WalletAccount {
+  id: string
+  name: string
+  role: 'admin' | 'agent' | 'client'
+  balances: WalletBalance[]
+}
+
+export type AccountRoleFilter = 'all' | 'admin' | 'agent' | 'client'
+export const ACCOUNT_ROLE_FILTERS: readonly AccountRoleFilter[] = ['all', 'admin', 'agent', 'client']
+
+function parseAccount(raw: unknown): WalletAccount | null {
+  if (!isRecord(raw)) return null
+  const id = text(raw.id) ?? text(raw.user_id)
+  const name = text(raw.username) ?? text(raw.name)
+  if (id === null || name === null) return null
+  const role = raw.role === 'admin' || raw.role === 'agent' ? raw.role : 'client'
+  return { id, name, role, balances: parseWalletBalances(raw.balances) }
+}
+
+/** `GET /wallet/accounts`: `{ accounts }`. Sin arreglo devuelve null. */
+export function parseAccountsResponse(raw: unknown): WalletAccount[] | null {
+  if (!isRecord(raw) || !Array.isArray(raw.accounts)) return null
+  return raw.accounts.map(parseAccount).filter((a): a is WalletAccount => a !== null)
+}
+
+/**
+ * Copia de la cuenta mirada puesta al dia con una lista de cuentas: si la lista la trae (mismo id) se usa esa; si no (otra
+ * busqueda, mas de 100 cuentas) se conserva la copia. Devuelve el mismo objeto si nada cambio.
+ */
+export function freshViewedAccount(current: WalletAccount | null, accounts: readonly WalletAccount[]): WalletAccount | null {
+  if (current === null) return null
+  const found = accounts.find((a) => a.id === current.id)
+  if (!found) return current
+  const same = found.name === current.name
+    && found.role === current.role
+    && found.balances.length === current.balances.length
+    && found.balances.every((b, i) => {
+      const c = current.balances[i]
+      return c !== undefined && b.currency === c.currency && b.balance === c.balance && b.assets === c.assets && b.liabilities === c.liabilities
+    })
+  return same ? current : found
+}
+
+/** Consulta de `GET /wallet/accounts` (filtro por rol y busqueda; el maximo de cuentas por peticion del servidor). */
+export function buildAccountsQuery(role: AccountRoleFilter, search: string): string {
+  const params = new URLSearchParams()
+  params.set('limit', String(WALLET_MAX_PAGE_SIZE))
+  if (role !== 'all') params.set('role', role)
+  const q = cleanWalletSearch(search)
+  if (q !== '') params.set('q', q)
+  return params.toString()
+}
+
+/** Suma de los saldos de una cuenta en una moneda (0 si no tiene). */
+export function balanceIn(balances: readonly WalletBalance[], currency: string): number {
+  return balances.find((b) => b.currency === currency)?.balance ?? 0
+}
+
+/** Monedas presentes en los saldos (para el filtro de moneda), sin repetir y en orden alfabetico. */
+export function currenciesOf(balances: readonly WalletBalance[], selected: string): string[] {
+  const set = new Set(balances.map((b) => b.currency))
+  const chosen = currencyFilter(selected)
+  if (chosen !== null) set.add(chosen)
+  return [...set].sort()
+}
+
+/** Evento `wallet:updated`: `{ user_id, balances }`. Devuelve null si no es usable. */
+export function parseWalletEvent(raw: unknown): { userId: string; balances: WalletBalance[] } | null {
+  if (!isRecord(raw)) return null
+  const userId = text(raw.user_id)
+  if (userId === null) return null
+  return { userId, balances: parseWalletBalances(raw.balances) }
+}

@@ -2,6 +2,7 @@ import { useAuthStore } from './authStore'
 import { useChatStore } from './chatStore'
 import { useInboxStore } from './inboxStore'
 import { useInboxViewStore } from './inboxViewStore'
+import { useNoteStore } from './noteStore'
 import { useOrderStore } from './orderStore'
 import { useOrderViewStore } from './orderViewStore'
 import { useServerKeyStore } from './serverKeyStore'
@@ -9,6 +10,8 @@ import { useSupportStore } from './supportStore'
 import { useTicketStore } from './ticketStore'
 import { useUserStore } from './userStore'
 import { useUserViewStore } from './userViewStore'
+import { useWalletStore } from './walletStore'
+import { useWalletViewStore } from './walletViewStore'
 import { createOwnerTracker, ownerKey, ownerSwitched } from '../lib/sessionOwner'
 
 const tracker = createOwnerTracker()
@@ -23,6 +26,10 @@ function resetStaffStores(): void {
   useServerKeyStore.getState().reset()
   // Los chats directos (Buzon) son del usuario: se descartan con la sesion y al cambiar de dueno.
   useInboxStore.getState().reset()
+  // Las notas son personales y privadas: se descartan con la sesion y al cambiar de dueno.
+  useNoteStore.getState().reset()
+  // El wallet (saldos y movimientos) es del usuario: se descarta con la sesion y al cambiar de dueno.
+  useWalletStore.getState().reset()
 }
 
 /** Logout: descarta todas las listas (tickets, pedidos, usuarios, chats de Soporte, Buzon), las vistas de Usuarios, Ordenes y Buzon y olvida al dueno. */
@@ -36,6 +43,8 @@ export function clearListOwner(): void {
   useInboxViewStore.getState().reset()
   // Igual la vista de Ordenes (filtros, orden y panel).
   useOrderViewStore.getState().reset()
+  // Y la del Wallet (filtros y cuenta que se miraba).
+  useWalletViewStore.getState().reset()
 }
 
 /**

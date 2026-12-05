@@ -91,3 +91,53 @@ Agregar una seccion "Decisiones" al final de esta spec.
   otro tipo da `400 VALIDATION_ERROR`), solo admin; un cambio real registra `project_domain_policy_changed` (warning, con `user_id` y el
   nuevo valor). `/api/v1/integrations/orders*` no se toco.
 - Tests en `tests/test_project_identity.py`. Documentado en README, `/guide`, `/guide-ai` y la tabla de T3 con la advertencia.
+
+## 6. T5. Validacion de dominio en login, registro y sockets (decision del usuario 2026-12-05, opcion B)
+
+Hallazgo: `enforce_domain` solo se aplicaba en `GET /projects/verify`; `auth/login`, `auth/register` y el handshake de sockets
+resolvian el proyecto solo por `api_key`. Decision: con `enforce_domain = 1` (defecto) tambien deben exigir el dominio; con `0` solo
+cuenta la `api_key`.
+
+Reglas:
+- Un unico helper (`core/domain.py`, `domain_allowed(project, request_domain)`) usado en login, registro, handshake de sockets y
+  `/projects/verify`. Con `enforce_domain = 0` siempre permite y NO escribe `domain`.
+- Con `enforce_domain = 1`: si hay `Origin` (o `Referer`), su hostname debe coincidir con `projects.domain`. Si el proyecto aun no tiene
+  `domain` (NULL), NO se bindea aqui (solo `/verify` y `/setup` bindean). Si NO hay `Origin` ni `Referer` (cliente que no es navegador:
+  scripts, servidor a servidor) la peticion se rechaza igual que un dominio distinto: la `api_key` sola no basta con la validacion activa,
+  y quien quiera usarla sin dominio apaga el interruptor. Documentar esta consecuencia.
+- Rechazo identico y generico: no distinguir "dominio distinto", "sin dominio" ni "proyecto inexistente" hacia afuera (mismo codigo y
+  forma que el rechazo por `api_key` invalida del flujo correspondiente); respetar los hashes dummy y tiempos ya existentes en login
+  y registro. En sockets, rechazar el handshake con el mismo error que una clave invalida.
+- Eventos `security_events` agregados por IP y hora (`domain_mismatch`), sin guardar el dominio recibido.
+- No afecta: `/api/v1/integrations/orders*` (clave de servidor `sk_`, sin CORS y rechaza `Origin`), `/setup` (bindea en el primer request),
+  ni los endpoints con JWT ya emitido (el proyecto sale del token; no se revalida dominio en cada peticion).
+- Al apagar el interruptor, las sesiones activas siguen; al encenderlo, solo afecta logins, registros y conexiones nuevas.
+- Tests: con 1, dominio igual permite; distinto rechaza; sin Origin ni Referer rechaza; proyecto sin dominio no se bindea en login;
+  con 0 permite cualquiera y sin Origin y no escribe `domain`; respuestas identicas entre los rechazos; handshake de sockets con 1 y 0;
+  aislamiento (cambiar el proyecto A no afecta a B); `/verify` sin cambios de comportamiento; `/integrations/orders*` intacto.
+- Frontend: el widget siempre corre en un navegador y envia `Origin`; confirmar que no hay peticiones de login, registro o socket
+  hechas sin esa cabecera (por ejemplo desde la demo en otro puerto: la demo debe registrarse como el dominio del proyecto o
+  `localhost`), y ajustar el texto del interruptor y de la tabla del modelo de seguridad (README, `/guide`, `/guide-ai`) para decir que
+  con el interruptor activo el dominio se exige tambien en login, registro y sockets, y que sin `Origin` se rechaza.
+
+## 7. Decisiones (T5, implementacion backend)
+- **Helper unico**: `core/domain.py` conserva `domain_allowed(project, request_domain)` como la unica decision (la usa `/projects/verify`
+  y ahora login, registro y handshake) y agrega `enforce_project_domain(db, project, request_domain, ip, surface)`, que la envuelve y
+  escribe el evento. `extract_environ_domain(environ)` hace lo mismo que `extract_request_domain` para el `environ` del handshake
+  (`HTTP_ORIGIN`, si no `HTTP_REFERER`). `core/client_ip.client_ip_from_environ` aplica las mismas reglas de proxy de confianza.
+- **Proyecto sin dominio enlazado (NULL) con `enforce_domain = 1`**: se RECHAZA (falla cerrado, igual que `domain_allowed` ya hacia) y login,
+  registro y sockets nunca lo enlazan. Solo `/projects/verify` y `/setup` enlazan. Consecuencia: un proyecto que nunca paso por
+  `/projects/verify` ni nacio con `Origin` no permite login hasta que el widget verifique (o se apague el interruptor).
+- **Rechazo identico**: login y registro usan el mismo `401 AUTH_INVALID_CREDENTIALS` que la `api_key` invalida, en el mismo punto del flujo
+  (antes de bcrypt y de insertar), asi que ni el cuerpo ni las cabeceras ni el tiempo distinguen el motivo. El handshake emite el mismo error
+  `PROJECT_NOT_FOUND` que una clave invalida y no guarda sesion ni une salas.
+- **Evento**: `domain_mismatch` (`warning`), agregado por (IP, superficie, hora) con `record_aggregated`; la superficie es `login`, `register`
+  o `socket`. Payload `{scope, hits, project_id}`. NUNCA el dominio recibido (lo controla quien llama). Una `api_key` invalida no escribe este evento.
+- **Sin `Origin` ni `Referer` con el interruptor activo se rechaza**: la `api_key` sola no basta. Quien llame desde un script apaga
+  `enforce_domain`. Un `Origin: null` (iframe aislado) tampoco tiene hostname y se rechaza.
+- **Fixtures de tests**: las pruebas que hacen login o registro sin tratar de dominio mandan `Origin: http://localhost:5173` en el cliente
+  (el `/setup` enlaza ese dominio); las que simulan el handshake con un proyecto falso lo marcan `enforce_domain: 0`. Nada se debilito.
+- **Tests**: `tests/test_domain_enforcement.py` (21): helper, login, registro, sin `Origin`, rechazos identicos, proyecto sin dominio, verify,
+  interruptor apagado, aislamiento entre proyectos, `integrations` y `/setup` intactos, evento sin dominio, handshake de sockets e IP.
+- **Frontend (pendiente de confirmar por key-front)**: el widget siempre corre en un navegador y envia `Origin`; la demo en otro puerto debe
+  registrarse con el dominio del proyecto (o `localhost`). No se toco el frontend.

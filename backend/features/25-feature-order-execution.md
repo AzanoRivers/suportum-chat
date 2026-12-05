@@ -53,3 +53,36 @@ alcance y `test_project_isolation.py` siguen pasando; seed idempotente.
 Python 3.9, sin dependencias, sin em dash, sin `throw` de control de flujo, errores genericos, solo bases temporales, no tocar
 `.env`, la base real ni `uploads`, sin commit. Actualizar README, `/guide`, `/guide-ai` y `docs/integrations/order-intake.md`.
 Agregar "Decisiones".
+
+## 6. Decisiones (implementacion backend)
+- Migracion `016_order_execution.sql` (`skip-if` sobre `pragma_table_info('orders')` por `payment_state`): tres `ADD COLUMN` NULL y el
+  indice `(project_id, payment_state)`. No reconstruye `orders` ni toca datos.
+- Validaciones puras en `app/core/order_fields.py` (no lanzan, devuelven `None`): `normalize_estimated_at`, `normalize_extra_details`,
+  `parse_payment_state_filter`. Las usan `orders.py` e `integrations.py`.
+- `estimated_at`: acepta ISO 8601 con o sin zona (sin zona se toma UTC) y se guarda y responde como `YYYY-MM-DDTHH:MM:SSZ`. Rango: no
+  antes de hace 1 dia, no despues de 2 anos. `null` limpia (solo PATCH). El client recibe `403` al enviarlo (en PATCH y POST) ANTES de
+  validar el valor.
+- `payment_state` NUNCA viaja a un client: `_row_to_order(row, include_payment_state=False)` lo omite por defecto; solo
+  `_view_for_role` (agent y admin) y el evento `order:updated` al room `orders:board` (solo staff, verificado por
+  `validate_room_access`) lo incluyen. Las respuestas al comercio (`/integrations/orders*`) y del reclamo (`/claim`) lo omiten.
+  Un client que lo envie (POST o PATCH) o lo use como filtro del listado recibe `403 FORBIDDEN`.
+- PATCH de `payment_state`: solo admin (`403` para agent), solo `voided` o `held`; cualquier otro valor, `null` incluido, es
+  `400 VALIDATION_ERROR` (limpiar o poner `paid`, `partial`, `underpaid`, `overpaid` es del endpoint de pago de b26). Por POST nadie lo
+  fija (`403` client, `400` staff). No se agrego evento de seguridad en esta feature (b26 es quien mueve dinero).
+- `extra_details`: lista completa que reemplaza; `[]` guarda NULL y se responde como `[]`. Se recortan label y value, se rechazan
+  caracteres de control (salvo tabulador y salto de linea en value) y claves extra. Client (solo ordenes propias, el fetch ya filtra por
+  `client_id`: ajena = 404), agent y admin editan siempre, tambien en ordenes `api` (no pasa por `_preserve_locked_details`). Nunca se
+  loguea su contenido (test con caplog sobre los loggers `suportum*`).
+- Integraciones: `estimated_at` y `extra_details` entran al modelo estricto; la huella de idempotencia es sobre el cuerpo crudo, asi que
+  ya los incluye. El RANGO de `estimated_at` (hace 1 dia a 2 anos) se valida solo al CREAR la orden, despues de resolver la
+  idempotencia (corregido en b26): un reintento con la misma `Idempotency-Key` y el mismo cuerpo responde `200 duplicate` aunque su
+  `estimated_at` ya cayera en el pasado. La forma y el formato se validan siempre (modelo de entrada, `check_range=False`).
+- Listado: filtro `payment_state` (csv o `none`, solo staff, se combina con AND con los demas y afecta `counts` y `total` como los otros
+  filtros) y `sort=estimated` (`estimated_at IS NULL` primero en el ORDER BY, nulos al final en asc y desc). `types` y `counts` no
+  cambian de forma.
+- Seed: generador aparte (`RNG_SEED + 2`) para no alterar el resto; estimados vencidos, cercanos y futuros en ordenes no finales,
+  `extra_details` (1 a 4) en ~55 % y mezcla de estados de pago. El reset vuelve al mismo estado (test).
+- Empalme con b26 (wallet): el endpoint de pago de b26 es el UNICO camino que fija `paid`, `partial`, `underpaid` y `overpaid` y que
+  puede limpiar `payment_state`; debe usar `ADMIN_SETTABLE_PAYMENT_STATES` solo como referencia de lo que ya permite el PATCH
+  y emitir `order:updated` con `_row_to_order(row, include_payment_state=True)` al tablero.
+- Tests: `tests/test_order_execution.py` (nuevo, 44) y un caso nuevo en `tests/test_seed_orders.py`.

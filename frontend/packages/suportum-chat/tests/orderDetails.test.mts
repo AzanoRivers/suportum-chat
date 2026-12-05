@@ -122,10 +122,11 @@ test('extraDetails: fechas ISO formateadas, textos largos y JSON truncados, nunc
 
 test('orderProgress: pasos hechos, actual y futuros', () => {
   const states = (status: Parameters<typeof orderProgress>[0]) => orderProgress(status, false).steps.map((s) => s.state)
-  assert.deepEqual(states('pending'), ['current', 'todo', 'todo', 'todo'])
-  assert.deepEqual(states('active'), ['done', 'current', 'todo', 'todo'])
-  assert.deepEqual(states('taken'), ['done', 'done', 'current', 'todo'])
-  assert.deepEqual(states('completed'), ['done', 'done', 'done', 'done'])
+  assert.deepEqual(states('pending'), ['current', 'todo', 'todo', 'todo', 'todo'])
+  assert.deepEqual(states('active'), ['done', 'current', 'todo', 'todo', 'todo'])
+  assert.deepEqual(states('taken'), ['done', 'done', 'current', 'todo', 'todo'])
+  assert.deepEqual(states('completed'), ['done', 'done', 'done', 'done', 'todo'])
+  assert.deepEqual(states('settled'), ['done', 'done', 'done', 'done', 'done'])
   assert.equal(orderProgress('active', false).cancelled, false)
 })
 

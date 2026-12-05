@@ -10,11 +10,14 @@ export type OrderPriority = 'low' | 'normal' | 'high' | 'urgent'
 export const ORDER_PRIORITIES: readonly OrderPriority[] = ['low', 'normal', 'high', 'urgent']
 
 /** Estados de una orden en orden de avance (el cancelado queda fuera del camino feliz). */
-export const ORDER_FLOW: readonly OrderStatus[] = ['pending', 'active', 'taken', 'completed']
+export const ORDER_FLOW: readonly OrderStatus[] = ['pending', 'active', 'taken', 'completed', 'settled']
 
-/** Estados finales: una orden en ellos ya no se considera vencida. */
+/**
+ * Estados en los que la orden ya no se considera vencida ni retrasada: el trabajo termino (`completed`, aunque aun pueda pasar a
+ * `settled` por el pago) o la orden se cerro (`settled`, `cancelled`).
+ */
 export function isFinalOrderStatus(status: OrderStatus): boolean {
-  return status === 'completed' || status === 'cancelled'
+  return status === 'completed' || status === 'settled' || status === 'cancelled'
 }
 
 /** Claves que la UI muestra con diseno propio: no se repiten en la lista de detalles. */
@@ -269,7 +272,8 @@ export interface OrderProgress {
 }
 
 /**
- * Linea de progreso pending > active > taken > completed. Una completada tiene todos los pasos hechos.
+ * Linea de progreso pending > active > taken > completed > settled. Completada: llega hasta su paso y "Completada y pagada" queda
+ * pendiente; solo `settled` tiene todos los pasos hechos.
  * Cancelada: no hay historial de estados, asi que el tramo recorrido se deduce: con agente asignado llego al menos
  * hasta "taken", sin agente solo consta "pending". Solo se listan los pasos recorridos, todos hechos, y el final es "Cancelada".
  */
@@ -282,7 +286,8 @@ export function orderProgress(status: OrderStatus, hasAgent: boolean): OrderProg
     return { steps: ORDER_FLOW.slice(0, lastDone + 1).map((id): ProgressStep => ({ id, state: 'done' })), cancelled }
   }
   const steps = ORDER_FLOW.map((id, i): ProgressStep => {
-    if (status === 'completed') return { id, state: 'done' }
+    if (status === 'settled') return { id, state: 'done' }
+    if (status === 'completed' && i <= lastDone) return { id, state: 'done' }
     if (i < lastDone) return { id, state: 'done' }
     return { id, state: i === lastDone ? 'current' : 'todo' }
   })

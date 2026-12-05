@@ -25,6 +25,9 @@ ordenes de la version anterior presentes se rechaza hasta limpiarlas. No borra u
 Contrato de b21: la referencia `ORD-XXXXXXXX` la deriva el backend del id (no se siembra `details.reference`),
 `details.items` es una lista de objetos {sku, name, quantity, unit_amount} y 12 de las 60 ordenes son de ingreso por API
 (`source='api'`, invitados con `client_id` NULL, `payment_id`, `external_order_id`, `customer_email`, `details.payment`).
+
+Contrato de b25: `estimated_at` (vencidas, cercanas y futuras en ordenes no finales), `extra_details` (lista label/value) y
+`payment_state` (mezcla de paid, partial, underpaid, overpaid, held, voided y sin estado) en las ordenes sembradas.
 """
 import argparse
 import json
@@ -61,7 +64,8 @@ STATUS_PLAN: List[Tuple[str, int]] = [
     ("pending", 12),
     ("active", 10),
     ("taken", 14),
-    ("completed", 16),
+    ("completed", 10),
+    ("settled", 6),
     ("cancelled", 8),
 ]
 TYPES: List[str] = ["purchase", "repair", "delivery", "subscription", "consulting", "custom"]
@@ -278,7 +282,7 @@ def generate_orders(
 
         if status == "pending":
             age_days = rng.uniform(0.05, 14) if rng.random() < 0.8 else rng.uniform(14, 40)
-        elif status == "completed":
+        elif status in ("completed", "settled"):
             age_days = rng.uniform(20, 90)
         elif status == "cancelled":
             age_days = rng.uniform(5, 80)
@@ -305,7 +309,7 @@ def generate_orders(
                 due_at = _fmt(created + timedelta(days=rng.uniform(3, 20)))
 
         agent_id: Optional[str] = None
-        if status in ("taken", "completed"):
+        if status in ("taken", "completed", "settled"):
             agent_id = rng.choice(agent_ids)
         elif status in ("active", "cancelled") and rng.random() < 0.5:
             agent_id = rng.choice(agent_ids)
@@ -335,9 +339,109 @@ def generate_orders(
     for number, index in enumerate(sorted(api_rng.sample(candidates, API_ORDERS)), start=1):
         _make_api_order(api_rng, orders[index], number)
 
+    # b25: tiempo estimado, detalles adicionales y estado de pago. Generador aparte (como el de API) para no alterar el resto.
+    exec_rng = random.Random(RNG_SEED + 2)
+    for order in orders:
+        _add_execution_fields(exec_rng, order, now)
+
+    # b26: pagos y movimientos coherentes con el estado de pago de cada orden. Generador aparte para no alterar el resto.
+    pay_rng = random.Random(RNG_SEED + 3)
+    for order in orders:
+        _add_payments(pay_rng, order)
+
     for number, order in enumerate(orders, start=1):
         order["marker"] = SEED_KEY_PREFIX + str(number).zfill(3)
     return orders
+
+
+_EXTRA_POOL: List[Tuple[str, str]] = [
+    ("Contacto de entrega", "Marta Ruiz, recepcion"),
+    ("Horario preferido", "Lunes a viernes de 9:00 a 13:00"),
+    ("Direccion", "Av. Libertador 1234, piso 5, oficina B"),
+    ("Telefono", "+54 11 5555 0142"),
+    ("Referencia interna", "PO-2026-0457"),
+    ("Instrucciones", "Llamar 15 minutos antes de llegar.\nNo dejar con porteria."),
+    ("Cuenta de usuario", "cliente_demo_88"),
+    ("Servidor", "EU West"),
+    ("Observaciones", "El cliente pidio factura a nombre de la empresa."),
+    ("Codigo de acceso", "No aplica"),
+]
+# Mezcla de estados para ver como quedan: el pago confirmado de las ordenes por API pesa mas, las de chat suelen no tener estado
+_PAYMENT_STATES_API: List[Optional[str]] = ["paid"] * 6 + ["partial", "underpaid", "overpaid", "held", "voided", None]
+_PAYMENT_STATES_CHAT: List[Optional[str]] = [None] * 10 + ["paid", "paid", "partial", "held", "voided"]
+
+
+def _add_execution_fields(rng: random.Random, order: Dict[str, Any], now: datetime) -> None:
+    """estimated_at (futuras, cercanas y vencidas), extra_details variados y payment_state variado, en una orden generada."""
+    status = order["status"]
+    estimated: Optional[str] = None
+    roll = rng.random()
+    if status in ("pending", "active", "taken"):
+        if roll < 0.2:
+            estimated = _fmt(now - timedelta(hours=rng.uniform(2, 24 * 6)))  # vencida
+        elif roll < 0.5:
+            estimated = _fmt(now + timedelta(hours=rng.uniform(1, 30)))  # cercana
+        elif roll < 0.85:
+            estimated = _fmt(now + timedelta(days=rng.uniform(2, 45)))  # futura
+    elif status in ("completed", "settled") and roll < 0.5:
+        estimated = _fmt(now - timedelta(days=rng.uniform(1, 30)))  # ya entregada
+    order["estimated_at"] = estimated
+
+    extra: List[Dict[str, str]] = []
+    if rng.random() < 0.55:
+        for label, value in rng.sample(_EXTRA_POOL, rng.randint(1, 4)):
+            extra.append({"label": label, "value": value})
+    order["extra_details"] = extra
+
+    pool = _PAYMENT_STATES_API if order["source"] == "api" else _PAYMENT_STATES_CHAT
+    chosen = rng.choice(pool)
+    # b26: reglas del pago. Una orden settled siempre esta paid; una completed no puede quedar en paid (se habria liquidado);
+    # los estados que mueven dinero exigen agente y orden no cancelada.
+    if status == "settled":
+        chosen = "paid"
+    elif status == "completed" and chosen == "paid":
+        chosen = "overpaid"
+    if chosen in _MONEY_STATES and (order["agent_id"] is None or status == "cancelled"):
+        chosen = None
+    order["payment_state"] = chosen
+
+
+_MONEY_STATES = ("paid", "partial", "underpaid", "overpaid")
+
+
+def _add_payments(rng: random.Random, order: Dict[str, Any]) -> None:
+    """
+    `order["payments"]`: lista de pagos en orden ({state, amount, currency}); el ultimo explica `payment_state`. Montos enteros en
+    unidades menores. Un `voided` viene precedido de un pago (que se revierte), un `held` no mueve dinero.
+    """
+    state = order["payment_state"]
+    payments: List[Dict[str, Any]] = []
+    order["payments"] = payments
+    if state is None:
+        return
+    details = order["details"]
+    currency = details.get("currency") if isinstance(details.get("currency"), str) and len(details["currency"]) == 3 else "USD"
+    raw = details.get("amount")
+    total = int(round(float(raw) * 100)) if isinstance(raw, (int, float)) and raw > 0 else rng.randint(2000, 90000)
+    total = max(total, 100)
+    if state == "held":
+        payments.append({"state": "held", "amount": 0, "currency": currency})
+    elif state == "voided":
+        if order["agent_id"] is not None and order["status"] != "cancelled":
+            payments.append({"state": "paid", "amount": total, "currency": currency})
+            payments.append({"state": "voided", "amount": total, "currency": currency})
+        else:
+            payments.append({"state": "voided", "amount": 0, "currency": currency})
+    elif state == "paid":
+        if rng.random() < 0.4:
+            first = max(1, int(total * rng.uniform(0.3, 0.7)))
+            payments.append({"state": "partial", "amount": first, "currency": currency})
+            payments.append({"state": "paid", "amount": total - first if total > first else 1, "currency": currency})
+        else:
+            payments.append({"state": "paid", "amount": total, "currency": currency})
+    else:
+        factor = {"partial": (0.3, 0.7), "underpaid": (0.8, 0.95), "overpaid": (1.05, 1.3)}[state]
+        payments.append({"state": state, "amount": max(1, int(total * rng.uniform(*factor))), "currency": currency})
 
 
 _ASCII_FOLD = str.maketrans({"í": "i", "é": "e", "ú": "u", "ó": "o", "á": "a", "ñ": "n"})
@@ -477,6 +581,9 @@ def _clean(conn: sqlite3.Connection, project_id: str) -> Tuple[int, int]:
     if foreign:
         _log("Aviso: " + str(foreign) + " orden(es) llevan la marca _seed pero no son de esta siembra. No se tocan.")
     for order_id in order_ids:
+        # b26: el libro no tiene claves foraneas a orders, asi que sus filas se borran aqui (solo las de estas ordenes)
+        conn.execute("DELETE FROM wallet_entries WHERE order_id = ? AND project_id = ?", (order_id, project_id))
+        conn.execute("DELETE FROM order_payments WHERE order_id = ? AND project_id = ?", (order_id, project_id))
         conn.execute("DELETE FROM orders WHERE id = ? AND project_id = ?", (order_id, project_id))
 
     deleted_users = 0
@@ -547,13 +654,17 @@ def seed(conn: sqlite3.Connection, project_id: str, now: datetime) -> Dict[str, 
     agent_ids = real_agents + seed_agents + new_agents
 
     orders = generate_orders(now, client_ids, agent_ids)
+    payment_rows = 0
+    entry_rows = 0
     for order in orders:
+        order_id = str(uuid4())
         conn.execute(
             "INSERT INTO orders (id, project_id, type, title, details, status, client_id, agent_id, created_at, updated_at,"
-            " source, payment_id, external_order_id, customer_email, customer_name, idempotency_key)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " source, payment_id, external_order_id, customer_email, customer_name, idempotency_key,"
+            " estimated_at, payment_state, extra_details)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                str(uuid4()),
+                order_id,
                 project_id,
                 order["type"],
                 order["title"],
@@ -569,8 +680,14 @@ def seed(conn: sqlite3.Connection, project_id: str, now: datetime) -> Dict[str, 
                 order["customer_email"],
                 order["customer_name"],
                 order["marker"],
+                order["estimated_at"],
+                order["payment_state"],
+                json.dumps(order["extra_details"], ensure_ascii=False) if order["extra_details"] else None,
             ),
         )
+        added_payments, added_entries = _insert_payments(conn, project_id, order_id, order)
+        payment_rows += added_payments
+        entry_rows += added_entries
 
     by_status: Dict[str, int] = {}
     by_type: Dict[str, int] = {}
@@ -580,6 +697,8 @@ def seed(conn: sqlite3.Connection, project_id: str, now: datetime) -> Dict[str, 
     return {
         "total": len(orders),
         "api_orders": sum(1 for order in orders if order["source"] == "api"),
+        "payments": payment_rows,
+        "wallet_entries": entry_rows,
         "by_status": by_status,
         "by_type": by_type,
         "reused_clients": len(real_clients) + len(seed_clients),
@@ -589,8 +708,54 @@ def seed(conn: sqlite3.Connection, project_id: str, now: datetime) -> Dict[str, 
     }
 
 
+SEED_ACTOR = "seed"
+
+
+def _insert_payments(conn: sqlite3.Connection, project_id: str, order_id: str, order: Dict[str, Any]) -> Tuple[int, int]:
+    """
+    Pagos y movimientos de una orden sembrada, con las mismas reglas que `POST /orders/{id}/payment`: el agente recibe un activo,
+    el cliente (si tiene cuenta) un pasivo, y un `voided` crea el contra-movimiento exacto de cada uno. Retorna (pagos, movimientos).
+    """
+    payments = 0
+    entries = 0
+    live: List[Tuple[str, str, str, int, str]] = []  # (id, user_id, kind, amount, currency) aun sin revertir
+    at = order["updated_at"]
+    for payment in order.get("payments", []):
+        payment_id = str(uuid4())
+        conn.execute(
+            "INSERT INTO order_payments (id, project_id, order_id, state, amount, currency, note, idempotency_key,"
+            " created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, NULL, NULL, ?, ?)",
+            (payment_id, project_id, order_id, payment["state"], payment["amount"], payment["currency"], SEED_ACTOR, at),
+        )
+        payments += 1
+        movements: List[Tuple[str, str, str, int, str, Optional[str]]] = []  # user, kind, concept, amount, currency, reversal_of
+        if payment["state"] in _MONEY_STATES:
+            movements.append((order["agent_id"], "asset", "ORDER_PAYMENT", payment["amount"], payment["currency"], None))
+            if order["client_id"] is not None:
+                movements.append((order["client_id"], "liability", "ORDER_PAYMENT", payment["amount"], payment["currency"], None))
+        elif payment["state"] == "voided":
+            for original_id, user_id, kind, amount, currency in live:
+                opposite = "liability" if kind == "asset" else "asset"
+                movements.append((user_id, opposite, "ORDER_REVERSAL", amount, currency, original_id))
+            live = []
+        for user_id, kind, concept, amount, currency, reversal_of in movements:
+            entry_id = str(uuid4())
+            conn.execute(
+                "INSERT INTO wallet_entries (id, project_id, user_id, kind, amount, currency, concept, source, order_id,"
+                " order_payment_id, reversal_of, idempotency_key, created_by, created_at)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, 'order', ?, ?, ?, NULL, ?, ?)",
+                (entry_id, project_id, user_id, kind, amount, currency, concept, order_id, payment_id, reversal_of,
+                 SEED_ACTOR, at),
+            )
+            entries += 1
+            if reversal_of is None:
+                live.append((entry_id, user_id, kind, amount, currency))
+    return payments, entries
+
+
 def _print_summary(summary: Dict[str, Any]) -> None:
     _log("Ordenes sembradas: " + str(summary["total"]) + " (de ingreso por API: " + str(summary["api_orders"]) + ")")
+    _log("Pagos sembrados: " + str(summary["payments"]) + ", movimientos del wallet: " + str(summary["wallet_entries"]))
     _log("Por estado: " + ", ".join(k + "=" + str(v) for k, v in sorted(summary["by_status"].items())))
     _log("Por tipo: " + ", ".join(k + "=" + str(v) for k, v in sorted(summary["by_type"].items())))
     _log(

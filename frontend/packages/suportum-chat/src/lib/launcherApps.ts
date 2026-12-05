@@ -3,9 +3,9 @@
 // de que ve cada rol la fija la maquina de directos (lib/machines/directMachine.ts, appsForRole): las vistas ordenan y
 // filtran contra ella, y las pruebas verifican que ambas listas coinciden.
 
-export const CLIENT_APP_IDS = ['chat', 'support', 'orders', 'inbox', 'profile'] as const
-export const AGENT_APP_IDS = ['chat', 'support', 'tickets', 'orders', 'inbox', 'profile'] as const
-export const ADMIN_APP_IDS = ['chat', 'support', 'tickets', 'orders', 'users', 'inbox', 'settings'] as const
+export const CLIENT_APP_IDS = ['chat', 'support', 'orders', 'inbox', 'notes', 'wallet', 'profile'] as const
+export const AGENT_APP_IDS = ['chat', 'support', 'tickets', 'orders', 'inbox', 'notes', 'wallet', 'profile'] as const
+export const ADMIN_APP_IDS = ['chat', 'support', 'tickets', 'orders', 'users', 'inbox', 'notes', 'wallet', 'settings'] as const
 
 /**
  * Apps que solo ve el personal de soporte (agente o admin): el tooltip suma el sufijo "(Support)" al titulo.

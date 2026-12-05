@@ -47,7 +47,7 @@ async def env(tmp_path, monkeypatch):
     from app.database import run_migrations
     await run_migrations()
     app = _build_test_app()
-    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test", headers={"Origin": "http://localhost:5173"}) as ac:
         resp = await ac.post("/api/v1/setup", json={
             "name": "Test Project", "admin_email": "admin@example.com", "admin_username": "adminuser",
             "admin_password": "supersecret123", "language": "en"})

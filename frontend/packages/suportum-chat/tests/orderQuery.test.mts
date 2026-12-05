@@ -50,7 +50,7 @@ test('pagina y tamano se convierten en offset y limit', () => {
 
 test('estados: vacio o todos no mandan filtro y el orden es el natural', () => {
   assert.equal('status' in params({ statuses: [] }), false)
-  assert.equal('status' in params({ statuses: ['pending', 'active', 'taken', 'completed', 'cancelled'] }), false)
+  assert.equal('status' in params({ statuses: ['pending', 'active', 'taken', 'completed', 'settled', 'cancelled'] }), false)
   assert.equal(params({ statuses: ['cancelled', 'pending'] }).status, 'pending,cancelled')
 })
 
@@ -127,13 +127,13 @@ test('parseOrderListResponse: respuesta completa', () => {
     total: 137,
     limit: 20,
     offset: 0,
-    counts: { pending: 12, active: 3, taken: 9, completed: 80, cancelled: 33 },
+    counts: { pending: 12, active: 3, taken: 9, completed: 80, settled: 0, cancelled: 33 },
     types: ['consulting', 'custom'],
   })
   assert.ok(page)
   assert.deepEqual(page.orders.map((o) => o.id), ['a', 'b'])
   assert.equal(page.total, 137)
-  assert.deepEqual(page.counts, { pending: 12, active: 3, taken: 9, completed: 80, cancelled: 33 })
+  assert.deepEqual(page.counts, { pending: 12, active: 3, taken: 9, completed: 80, settled: 0, cancelled: 33 })
   assert.deepEqual(page.types, ['consulting', 'custom'])
   assert.equal(sumCounts(page.counts), 137)
 })
@@ -149,7 +149,7 @@ test('parseOrderListResponse: campos aditivos ausentes caen a valores neutros', 
   const page = parseOrderListResponse({ orders: [{ id: 'a' }, { id: 'b' }] })
   assert.ok(page)
   assert.equal(page.total, 2)
-  assert.deepEqual(page.counts, { pending: 0, active: 0, taken: 0, completed: 0, cancelled: 0 })
+  assert.deepEqual(page.counts, { pending: 0, active: 0, taken: 0, completed: 0, settled: 0, cancelled: 0 })
   assert.deepEqual(page.types, [])
 })
 
@@ -163,7 +163,7 @@ test('parseOrderListResponse: descarta ordenes sin id, contadores raros y tipos 
   assert.ok(page)
   assert.deepEqual(page.orders.map((o) => o.id), ['a'])
   assert.equal(page.total, 0)
-  assert.deepEqual(page.counts, { pending: 0, active: 0, taken: 2, completed: 0, cancelled: 0 })
+  assert.deepEqual(page.counts, { pending: 0, active: 0, taken: 2, completed: 0, settled: 0, cancelled: 0 })
   assert.deepEqual(page.types, ['ok'])
 })
 

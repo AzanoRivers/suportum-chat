@@ -43,6 +43,9 @@
 @import './organisms/tickets.css';
 @import './organisms/users.css';
 @import './organisms/orders.css';
+@import './organisms/notes.css';
+@import './organisms/order-exec.css';
+@import './organisms/wallet.css';
 @import './organisms/integrations.css';
 @import './molecules/settings.css';
 @import './organisms/project-key.css';

@@ -5,6 +5,7 @@
 .status-accent--active    { --card-accent: var(--color-status-active); }
 .status-accent--taken     { --card-accent: var(--color-status-taken); }
 .status-accent--completed { --card-accent: var(--color-status-completed); }
+.status-accent--settled   { --card-accent: var(--color-status-settled); }
 .status-accent--cancelled { --card-accent: var(--color-status-cancelled); }
 .status-accent--prio-urgent { --card-accent: var(--color-status-cancelled); }
 .status-accent--prio-high   { --card-accent: var(--color-status-priority); }
@@ -348,6 +349,7 @@
 }
 .order-detail__body:focus { outline: none; }
 .order-detail__section { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.order-detail__section--focus { outline: none; }
 .order-detail__label {
   margin: 0;
   color: var(--color-text-secondary);

@@ -55,6 +55,12 @@ from app.core.errors import (
     error_response,
 )
 from app.core.guards import require_role
+from app.core.order_fields import (
+    EXTRA_DETAILS_MAX_ITEMS,
+    dump_extra_details,
+    normalize_estimated_at,
+    normalize_extra_details,
+)
 from app.core.server_keys import (
     MAX_ACTIVE_KEYS,
     MAX_ALLOWED_IPS,
@@ -213,6 +219,30 @@ class OrderIntakeIn(_Strict):
     notes: Optional[str] = Field(default=None, max_length=2000)
     items: Optional[List[ItemIn]] = Field(default=None, max_length=MAX_ITEMS)
     details: Optional[Dict[str, Any]] = None
+    # b25: tiempo estimado de entrega y detalles adicionales (texto plano). Forman parte del cuerpo y de su huella.
+    estimated_at: Optional[str] = None
+    extra_details: Optional[List[Dict[str, Any]]] = Field(default=None, max_length=EXTRA_DETAILS_MAX_ITEMS)
+
+    @field_validator("estimated_at")
+    @classmethod
+    def _estimated_at(cls, value: Optional[str]) -> Optional[str]:
+        if value is None:
+            return None
+        # Solo forma y formato: el rango (hace 1 dia a 2 anos) se exige al CREAR, despues de resolver la idempotencia
+        normalized = normalize_estimated_at(value, check_range=False)
+        if normalized is None:
+            raise ValueError("estimated_at")
+        return normalized
+
+    @field_validator("extra_details")
+    @classmethod
+    def _extra_details(cls, value: Optional[List[Dict[str, Any]]]) -> Optional[List[Dict[str, Any]]]:
+        if value is None:
+            return None
+        items = normalize_extra_details(value)
+        if items is None:
+            raise ValueError("extra_details")
+        return items
 
     @field_validator("external_order_id")
     @classmethod
@@ -404,6 +434,10 @@ async def create_intake_order(
         if previous is not None:
             return _replay_or_conflict(previous[0], previous[1], fingerprint)
 
+    # Solo se va a crear: aqui si se exige el rango de estimated_at (un reintento identico ya se resolvio arriba como repeticion)
+    if body.estimated_at is not None and normalize_estimated_at(body.estimated_at) is None:
+        return error_response("VALIDATION_ERROR", 400)
+
     order_id = str(uuid4())
     details = _build_details(body, order_reference(order_id))
     details_str = json.dumps(details, ensure_ascii=False)
@@ -423,12 +457,13 @@ async def create_intake_order(
         await db.execute(
             "INSERT INTO orders (id, project_id, type, title, details, status, client_id, source, payment_id,"
             " external_order_id, customer_email, customer_name, customer_external_id, idempotency_key,"
-            " idempotency_hash)"
-            " VALUES (?, ?, ?, ?, ?, 'pending', ?, 'api', ?, ?, ?, ?, ?, ?, ?)",
+            " idempotency_hash, estimated_at, extra_details)"
+            " VALUES (?, ?, ?, ?, ?, 'pending', ?, 'api', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 order_id, project_id, body.type, body.title, details_str, client_id, body.payment.id,
                 body.external_order_id, body.customer.email, body.customer.name, body.customer.external_id,
                 idem_key, fingerprint if idem_key is not None else None,
+                body.estimated_at, dump_extra_details(body.extra_details or []),
             ),
         )
         await db.commit()
@@ -443,10 +478,12 @@ async def create_intake_order(
         return _replay_or_conflict(winner[0], winner[1], fingerprint)
 
     order_dict = await find_order(db, project_id, order_id)
-    if order_dict is None:
+    staff_dict = await find_order(db, project_id, order_id, include_payment_state=True)
+    if order_dict is None or staff_dict is None:
         return error_response("INTERNAL_ERROR", 500)
 
-    await _emit_order_updated(db, project_id, order_dict, "created")
+    # El tablero (solo staff) recibe payment_state; la respuesta al comercio nunca lo lleva
+    await _emit_order_updated(db, project_id, staff_dict, "created")
     return JSONResponse(status_code=201, content={"order": order_dict, "duplicate": False, "warnings": warnings})
 
 

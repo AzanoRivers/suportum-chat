@@ -5,10 +5,10 @@ import type { OrderPriority, OrderStatus } from './orderDetails.ts'
 export type PriorityFilter = 'all' | OrderPriority
 export type AssignmentFilter = 'all' | 'mine' | 'unassigned'
 export type SourceFilter = 'all' | 'chat' | 'api'
-export type OrderSortField = 'activity' | 'created' | 'amount' | 'priority'
+export type OrderSortField = 'activity' | 'created' | 'amount' | 'priority' | 'estimated'
 export type OrderSortDirection = 'desc' | 'asc'
 
-export const ALL_ORDER_STATUSES: readonly OrderStatus[] = ['pending', 'active', 'taken', 'completed', 'cancelled']
+export const ALL_ORDER_STATUSES: readonly OrderStatus[] = ['pending', 'active', 'taken', 'completed', 'settled', 'cancelled']
 /** Estados no finales: lo que se lista por defecto. */
 export const DEFAULT_ORDER_STATUSES: readonly OrderStatus[] = ['pending', 'active', 'taken']
 /** De mayor a menor urgencia, para las pildoras. */
@@ -16,7 +16,7 @@ export const PRIORITY_FILTERS: readonly PriorityFilter[] = ['all', 'urgent', 'hi
 export const ASSIGNMENT_FILTERS: readonly AssignmentFilter[] = ['all', 'mine', 'unassigned']
 /** Origen de la orden (solo staff): todas, creadas en el chat o enviadas por el sitio (Web). */
 export const SOURCE_FILTERS: readonly SourceFilter[] = ['all', 'chat', 'api']
-export const ORDER_SORT_FIELDS: readonly OrderSortField[] = ['activity', 'created', 'amount', 'priority']
+export const ORDER_SORT_FIELDS: readonly OrderSortField[] = ['activity', 'created', 'amount', 'priority', 'estimated']
 
 export const DEFAULT_ORDER_SORT_FIELD: OrderSortField = 'activity'
 export const DEFAULT_ORDER_SORT_DIRECTION: OrderSortDirection = 'desc'
@@ -33,6 +33,8 @@ export interface OrderFilterState {
   assignment: AssignmentFilter
   /** Ausente = todos los origenes. */
   source?: SourceFilter
+  /** Estados de pago elegidos (solo staff). Ausente o vacio = sin filtro. */
+  paymentStates?: readonly string[]
 }
 
 /**
@@ -47,7 +49,8 @@ export function appliedOrderFilterCount(filters: OrderFilterState, showAssignmen
     (filters.types.length > 0 ? 1 : 0) +
     (filters.priority !== 'all' ? 1 : 0) +
     (showAssignment && filters.assignment !== 'all' ? 1 : 0) +
-    (showAssignment && filters.source !== undefined && filters.source !== 'all' ? 1 : 0)
+    (showAssignment && filters.source !== undefined && filters.source !== 'all' ? 1 : 0) +
+    (showAssignment && (filters.paymentStates?.length ?? 0) > 0 ? 1 : 0)
   )
 }
 
@@ -56,14 +59,21 @@ export type ListEmptyKind = 'none' | 'empty' | 'noMatch'
 
 /** Hay algun filtro distinto del de estado (tipo, prioridad, asignacion, origen o busqueda). */
 export function hasNonStatusFilters(
-  view: { types: readonly string[]; priority: PriorityFilter; assignment: AssignmentFilter; source: SourceFilter; search: string },
+  view: {
+    types: readonly string[]
+    priority: PriorityFilter
+    assignment: AssignmentFilter
+    source: SourceFilter
+    search: string
+    paymentStates?: readonly string[]
+  },
   staff: boolean,
 ): boolean {
   return (
     view.types.length > 0 ||
     view.priority !== 'all' ||
     view.search.trim() !== '' ||
-    (staff && (view.assignment !== 'all' || view.source !== 'all'))
+    (staff && (view.assignment !== 'all' || view.source !== 'all' || (view.paymentStates?.length ?? 0) > 0))
   )
 }
 

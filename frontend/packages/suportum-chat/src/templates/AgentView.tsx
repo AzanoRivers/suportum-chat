@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { MessageCircle, Headset, Tag, Package, Settings } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { SlideStack } from '../organisms/SlideStack'
+import { useOpenOrderFromState } from '../hooks/useOpenOrderFromState'
 import { useBackHandler } from '../hooks/useBackHandler'
 import { useAuthStore } from '../store/authStore'
 import { useTicketStore } from '../store/ticketStore'
@@ -16,6 +17,8 @@ import { SettingsHub } from '../organisms/SettingsHub'
 import { SupportApp } from './SupportApp'
 import { OsShell } from './OsShell'
 import { INBOX_APP } from './InboxApp'
+import { NOTES_APP } from './NotesApp'
+import { WALLET_APP } from './WalletApp'
 import { AGENT_APP_IDS } from '../lib/launcherApps'
 import { orderAppsForRole } from '../lib/machines/directMachine'
 import { BannedAccountView } from '../organisms/BannedAccountView'
@@ -73,7 +76,8 @@ function TicketAgentApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderPr
   )
 }
 
-function OrderAgentApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderProps) {
+function OrderAgentApp({ apiUrl, apiKey, onClose, setBackHandler, initialState }: AppRenderProps) {
+  useOpenOrderFromState(initialState)
   const { role } = useAuthStore()
   const { selectedOrder, selectOrder } = useOrderStore()
   const backToList = useCallback(() => selectOrder(null), [selectOrder])
@@ -124,6 +128,8 @@ const AGENT_DEFS: Record<(typeof AGENT_APP_IDS)[number], AppDef> = {
     render: (p) => <OrderAgentApp {...p} />,
   },
   inbox: INBOX_APP,
+  notes: NOTES_APP,
+  wallet: WALLET_APP,
   profile: {
     id: 'profile',
     icon: Settings,

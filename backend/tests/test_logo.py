@@ -121,7 +121,7 @@ async def project_with_admin(test_env):
     """
     app = test_env["app"]
     async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
+        transport=ASGITransport(app=app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         resp = await ac.post(
             "/api/v1/setup",
@@ -161,7 +161,7 @@ async def test_upload_logo_valid_admin_returns_200(current_app, project_with_adm
 
     png_bytes = _make_png_bytes()
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         resp = await ac.post(
             "/api/v1/projects/me/logo",
@@ -180,7 +180,7 @@ async def test_upload_logo_without_admin_token_returns_401(current_app, project_
 
     png_bytes = _make_png_bytes()
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         resp = await ac.post(
             "/api/v1/projects/me/logo",
@@ -208,7 +208,7 @@ async def test_upload_logo_too_large_returns_413(current_app, project_with_admin
     assert len(big_bytes) > 2 * 1024 * 1024, f"JPG no es suficientemente grande: {len(big_bytes)}"
 
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         resp = await ac.post(
             "/api/v1/projects/me/logo",
@@ -224,7 +224,7 @@ async def test_upload_logo_invalid_mime_returns_415(current_app, project_with_ad
 
     pdf_bytes = _make_pdf_bytes()
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         resp = await ac.post(
             "/api/v1/projects/me/logo",
@@ -240,7 +240,7 @@ async def test_upload_logo_corrupt_image_returns_422(current_app, project_with_a
 
     corrupt = _make_corrupt_image()
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         resp = await ac.post(
             "/api/v1/projects/me/logo",
@@ -256,7 +256,7 @@ async def test_delete_logo_existing_returns_200(current_app, project_with_admin)
 
     png_bytes = _make_png_bytes()
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         up = await ac.post(
             "/api/v1/projects/me/logo",
@@ -277,7 +277,7 @@ async def test_delete_logo_without_existing_returns_404(current_app, project_wit
     _project_id, _api_key, token = project_with_admin
 
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         resp = await ac.delete(
             "/api/v1/projects/me/logo",
@@ -291,7 +291,7 @@ async def test_upload_then_reupload_replaces_old_file(current_app, project_with_
     project_id, _api_key, token = project_with_admin
 
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         up1 = await ac.post(
             "/api/v1/projects/me/logo",
@@ -338,7 +338,7 @@ async def test_idor_admin_cannot_affect_other_project_logo(test_env, project_wit
 
     # Subir logo en A
     async with AsyncClient(
-        transport=ASGITransport(app=test_env["app"]), base_url="http://test"
+        transport=ASGITransport(app=test_env["app"]), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         up = await ac.post(
             "/api/v1/projects/me/logo",
@@ -357,7 +357,7 @@ async def test_idor_admin_cannot_affect_other_project_logo(test_env, project_wit
 
     # GET /me con token de A debe retornar proyecto A, no B
     async with AsyncClient(
-        transport=ASGITransport(app=test_env["app"]), base_url="http://test"
+        transport=ASGITransport(app=test_env["app"]), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         me = await ac.get(
             "/api/v1/projects/me",

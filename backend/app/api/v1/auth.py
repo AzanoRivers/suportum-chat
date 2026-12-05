@@ -21,6 +21,7 @@ from app.core.auth import (
 from app.core.guards import get_scoped_project_even_if_banned
 from app.core import captcha, signup_guard
 from app.core.client_ip import client_ip as resolve_client_ip
+from app.core.domain import enforce_project_domain, extract_request_domain
 from app.core.rate_limit import check_rate_limit, is_rate_limited, record_attempt
 from app.database import get_db
 from app.models.auth import LoginRequest, LoginResponse, MeResponse, RegisterRequest, SessionResponse
@@ -55,16 +56,22 @@ def _extract_client_ip(request: Request) -> str:
     return resolve_client_ip(request)
 
 
-async def _resolve_project(api_key: str, db: aiosqlite.Connection) -> str:
-    """Devuelve project_id dado un api_key, o lanza 401."""
+async def _resolve_project(api_key: str, db: aiosqlite.Connection, request: Request, surface: str) -> str:
+    """
+    Devuelve project_id dado un api_key, o lanza 401. Con `enforce_domain = 1` el dominio del request tambien debe ser el del
+    proyecto (core/domain.py): un dominio distinto, la falta de Origin y Referer y una `api_key` invalida dan el MISMO 401.
+    """
     async with db.execute(
-        "SELECT id FROM projects WHERE api_key = ? AND is_active = 1",
+        "SELECT id, domain, enforce_domain FROM projects WHERE api_key = ? AND is_active = 1",
         (api_key,),
     ) as cur:
         row = await cur.fetchone()
     if not row:
         raise HTTPException(status_code=401, detail="AUTH_INVALID_CREDENTIALS")
-    return row[0]
+    project = {"id": row["id"], "domain": row["domain"], "enforce_domain": row["enforce_domain"]}
+    if not await enforce_project_domain(db, project, extract_request_domain(request), _extract_client_ip(request), surface):
+        raise HTTPException(status_code=401, detail="AUTH_INVALID_CREDENTIALS")
+    return project["id"]
 
 
 @router.post("/login", response_model=LoginResponse)
@@ -82,7 +89,7 @@ async def login(
     ):
         raise HTTPException(status_code=429, detail="RATE_LIMITED")
 
-    project_id = await _resolve_project(body.api_key, db)
+    project_id = await _resolve_project(body.api_key, db, request, "login")
 
     email_key = body.email.lower()
     account_key = f"login:{project_id}:{email_key}"
@@ -189,7 +196,7 @@ async def register(
                 return await _captcha_failure(client_ip, db, reason)
 
         # 3. Validaciones y base de datos
-        project_id = await _resolve_project(body.api_key, db)
+        project_id = await _resolve_project(body.api_key, db, request, "register")
 
         # El hash va ANTES del INSERT: exito y conflicto gastan el mismo trabajo (sin filtrar por tiempo)
         hashed = await asyncio.to_thread(hash_password, body.password)

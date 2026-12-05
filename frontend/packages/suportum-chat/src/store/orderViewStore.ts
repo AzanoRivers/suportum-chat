@@ -27,6 +27,8 @@ interface OrderViewState {
   assignment: AssignmentFilter
   /** Origen (solo staff): todas, chat o web. */
   source: SourceFilter
+  /** Estados de pago elegidos (solo staff; `none` = sin estado). Vacio = sin filtro. */
+  paymentStates: string[]
   sortField: OrderSortField
   sortDirection: OrderSortDirection
   filtersOpen: boolean
@@ -54,6 +56,7 @@ interface OrderViewState {
   setPriority: (priority: PriorityFilter) => void
   setAssignment: (assignment: AssignmentFilter) => void
   setSource: (source: SourceFilter) => void
+  togglePaymentState: (value: string) => void
   setSortField: (field: OrderSortField) => void
   setSortDirection: (direction: OrderSortDirection) => void
   /** Aplica la busqueda: vuelve a la pagina 1 y sube viewChange solo si el valor normalizado cambia. */
@@ -72,6 +75,7 @@ const initialFilters = () => ({
   priority: DEFAULT_PRIORITY_FILTER,
   assignment: DEFAULT_ASSIGNMENT_FILTER,
   source: DEFAULT_SOURCE_FILTER,
+  paymentStates: [] as string[],
   sortField: DEFAULT_ORDER_SORT_FIELD,
   sortDirection: DEFAULT_ORDER_SORT_DIRECTION,
 })
@@ -136,6 +140,13 @@ export const useOrderViewStore = create<OrderViewState>((set) => ({
     set((s) => ({ assignment, page: 1, newNotice: 0, viewChange: bumpViewChange(s.viewChange, assignment !== s.assignment) })),
   setSource: (source) =>
     set((s) => ({ source, page: 1, newNotice: 0, viewChange: bumpViewChange(s.viewChange, source !== s.source) })),
+  togglePaymentState: (value) =>
+    set((s) => ({
+      paymentStates: s.paymentStates.includes(value) ? s.paymentStates.filter((x) => x !== value) : [...s.paymentStates, value],
+      page: 1,
+      newNotice: 0,
+      viewChange: s.viewChange + 1,
+    })),
   setSortField: (sortField) =>
     set((s) => ({ sortField, page: 1, viewChange: bumpViewChange(s.viewChange, sortField !== s.sortField) })),
   setSortDirection: (sortDirection) =>

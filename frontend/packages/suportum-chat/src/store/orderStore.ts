@@ -12,7 +12,7 @@ export interface Order {
   type: string
   title: string
   details: Record<string, unknown>
-  status: 'pending' | 'active' | 'taken' | 'completed' | 'cancelled'
+  status: 'pending' | 'active' | 'taken' | 'completed' | 'settled' | 'cancelled'
   /** Nulo cuando el comprador no tiene cuenta en el chat (orden de invitado que llego por la API de ingreso). */
   client_id: string | null
   /** Siempre llega resuelto por el servidor: usuario, o nombre o correo del comprador. */
@@ -26,6 +26,12 @@ export interface Order {
   /** Numero de pedido propio del comercio (texto libre). */
   external_order_id?: string | null
   customer_email?: string | null
+  /** Entrega estimada (ISO UTC) que fija el staff. Distinta de `details.due_at`. Puede faltar o ser nula. */
+  estimated_at?: string | null
+  /** Estado de pago interno: solo lo reciben agent y admin (el client nunca). */
+  payment_state?: string | null
+  /** Detalles adicionales `{ label, value }` editables por todos; se lee con readExtraDetails (forma no confiable). */
+  extra_details?: unknown
   agent_id?: string | null
   agent_name?: string | null
   created_at: string

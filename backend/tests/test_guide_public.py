@@ -167,7 +167,8 @@ def test_invalid_transition_is_documented_as_400(page: str, ai: dict):
 def test_orders_list_documents_the_real_parameters_and_delete(page: str, ai: dict):
     listing = next(e for e in ai["endpoints"]["orders"] if e["method"] == "GET" and e["path"] == "/api/v1/orders")
     assert set(listing["query_params"]) == {
-        "status", "type", "priority", "assignment", "source", "agent_id", "client_id", "q", "sort", "dir", "limit", "offset",
+        "status", "type", "priority", "assignment", "source", "agent_id", "client_id", "q", "payment_state", "sort", "dir", "limit",
+        "offset",
     }
     assert "500" in listing["query_params"]["limit"] and "200" in listing["query_params"]["limit"]
     assert set(listing["response"]) == {"orders", "total", "limit", "offset", "counts", "types"}

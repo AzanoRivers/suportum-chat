@@ -46,6 +46,10 @@ KIND_ORDER_CLAIM_SUCCESS = "order_claim_success"
 KIND_PROJECT_KEY_ROTATED = "project_key_rotated"
 # b23 T4: el admin activa o apaga la validacion de dominio del proyecto (payload con el nuevo valor).
 KIND_PROJECT_DOMAIN_POLICY_CHANGED = "project_domain_policy_changed"
+# b26: movimiento manual de dinero del admin a una cuenta (ids y monto, sin concepto).
+KIND_WALLET_TRANSFER = "wallet_transfer"
+# b23 T5: login, registro o socket con `enforce_domain = 1` desde un dominio que no es el del proyecto (agregado por IP, superficie y hora).
+KIND_DOMAIN_MISMATCH = "domain_mismatch"
 
 AGG_WINDOW_SECONDS = 3600
 FLUSH_EVERY = 10

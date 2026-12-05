@@ -9,6 +9,7 @@ import { SegmentedControl } from '../molecules/SegmentedControl'
 import { PageSizeMenu } from '../molecules/PageSizeMenu'
 import { SearchMenu } from '../molecules/SearchMenu'
 import { ORDER_SEARCH_DEBOUNCE_MS } from '../lib/orderQuery'
+import { PAYMENT_FILTER_VALUES } from '../lib/orderExecution'
 import {
   ALL_ORDER_STATUSES,
   appliedOrderFilterCount,
@@ -51,6 +52,8 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
   const priority = useOrderViewStore((s) => s.priority)
   const assignment = useOrderViewStore((s) => s.assignment)
   const source = useOrderViewStore((s) => s.source)
+  const paymentStates = useOrderViewStore((s) => s.paymentStates)
+  const togglePaymentState = useOrderViewStore((s) => s.togglePaymentState)
   const sortField = useOrderViewStore((s) => s.sortField)
   const sortDirection = useOrderViewStore((s) => s.sortDirection)
   const open = useOrderViewStore((s) => s.filtersOpen)
@@ -71,7 +74,7 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
   const [popover, setPopover] = useState<'search' | 'size' | null>(null)
 
   const staff = mode === 'staff'
-  const applied = appliedOrderFilterCount({ statuses, types: typeFilter, priority, assignment, source }, staff)
+  const applied = appliedOrderFilterCount({ statuses, types: typeFilter, priority, assignment, source, paymentStates }, staff)
   const appliedLabel = t(applied === 1 ? 'orders.filters.activeOne' : 'orders.filters.active').replace('{n}', String(applied))
 
   const assignmentOptions: { value: AssignmentFilter; label: string }[] = ASSIGNMENT_FILTERS.map((value) => ({
@@ -84,10 +87,17 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
   }))
   // Los textos del sentido se adaptan al campo: fechas "mas recientes/antiguas", importe y prioridad "mayor/menor".
   const byDate = sortField === 'activity' || sortField === 'created'
-  const directionOptions: { value: OrderSortDirection; label: string }[] = [
-    { value: 'desc', label: t(byDate ? 'orders.sort.newest' : 'orders.sort.highest') },
-    { value: 'asc', label: t(byDate ? 'orders.sort.oldest' : 'orders.sort.lowest') },
-  ]
+  const byEstimate = sortField === 'estimated'
+  // La entrega estimada se ordena de la mas proxima a la mas lejana (asc) o al reves (desc).
+  const directionOptions: { value: OrderSortDirection; label: string }[] = byEstimate
+    ? [
+        { value: 'asc', label: t('orders.sort.soonest') },
+        { value: 'desc', label: t('orders.sort.latest') },
+      ]
+    : [
+        { value: 'desc', label: t(byDate ? 'orders.sort.newest' : 'orders.sort.highest') },
+        { value: 'asc', label: t(byDate ? 'orders.sort.oldest' : 'orders.sort.lowest') },
+      ]
 
   return (
     <div className="filter-box">
@@ -193,6 +203,20 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
                 label={t(`orders.source.${value}`)}
                 active={source === value}
                 onClick={() => setSource(value)}
+              />
+            ))}
+          </FilterRow>
+        )}
+
+        {staff && (
+          <FilterRow label={t('orders.filters.payment')}>
+            {PAYMENT_FILTER_VALUES.map((value) => (
+              <StatusPill
+                key={value}
+                status={value === 'none' ? undefined : `pay-${value}`}
+                label={t(`orders.payState.${value}`)}
+                active={paymentStates.includes(value)}
+                onClick={() => togglePaymentState(value)}
               />
             ))}
           </FilterRow>

@@ -85,6 +85,7 @@ function OrdersListContent({ apiUrl, apiKey, mode, onSelectOrder }: OrdersListPr
   const priority = useOrderViewStore((s) => s.priority)
   const assignment = useOrderViewStore((s) => s.assignment)
   const source = useOrderViewStore((s) => s.source)
+  const paymentStates = useOrderViewStore((s) => s.paymentStates)
   const search = useOrderViewStore((s) => s.search)
   const newNotice = useOrderViewStore((s) => s.newNotice)
   const showNewOrders = useOrderViewStore((s) => s.showNewOrders)
@@ -125,7 +126,7 @@ function OrdersListContent({ apiUrl, apiKey, mode, onSelectOrder }: OrdersListPr
   }, [staff])
 
   const hasOrders = orders.length > 0
-  const nonStatus = hasNonStatusFilters({ types, priority, assignment, source, search }, staff)
+  const nonStatus = hasNonStatusFilters({ types, priority, assignment, source, paymentStates, search }, staff)
   const emptyKind = listEmptyKind(total, allStatusesTotal, nonStatus)
   const action = noMatchAction(nonStatus)
   useEffect(() => {
@@ -219,6 +220,7 @@ function OrdersListContent({ apiUrl, apiKey, mode, onSelectOrder }: OrdersListPr
                 animate={intro && safePage === 1}
                 fresh={fresh.has(order.id)}
                 now={now}
+                showPayment={staff}
                 onOpen={onSelectOrder}
               />
             ))}
@@ -230,6 +232,7 @@ function OrdersListContent({ apiUrl, apiKey, mode, onSelectOrder }: OrdersListPr
 
       {showForm && (
         <OrderCreateForm
+          staff={staff}
           onCreated={handleCreated}
           onClose={() => setShowForm(false)}
         />

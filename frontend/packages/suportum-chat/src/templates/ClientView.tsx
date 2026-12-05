@@ -5,12 +5,15 @@ import { ChatPanel } from '../organisms/ChatPanel'
 import { OrdersList } from '../organisms/OrdersList'
 import { OrderDetail } from '../organisms/OrderDetail'
 import { SlideStack } from '../organisms/SlideStack'
+import { useOpenOrderFromState } from '../hooks/useOpenOrderFromState'
 import { useBackHandler } from '../hooks/useBackHandler'
 import { useOrderStore } from '../store/orderStore'
 import { SettingsHub } from '../organisms/SettingsHub'
 import { SupportApp } from './SupportApp'
 import { OsShell } from './OsShell'
 import { INBOX_APP } from './InboxApp'
+import { NOTES_APP } from './NotesApp'
+import { WALLET_APP } from './WalletApp'
 import { useAuthStore } from '../store/authStore'
 import { CLIENT_APP_IDS } from '../lib/launcherApps'
 import { orderAppsForRole } from '../lib/machines/directMachine'
@@ -41,7 +44,8 @@ function GeneralChatApp({ apiUrl, apiKey, onClose }: { apiUrl: string; apiKey: s
 
 // Ordenes del cliente: las mismas tarjetas y filtros que el staff, sin asignacion, y el detalle en modo lectura
 // (solo puede cancelar su orden si sigue pendiente).
-function OrderClientApp({ apiUrl, apiKey, setBackHandler }: AppRenderProps) {
+function OrderClientApp({ apiUrl, apiKey, setBackHandler, initialState }: AppRenderProps) {
+  useOpenOrderFromState(initialState)
   const selectedOrder = useOrderStore((s) => s.selectedOrder)
   const selectOrder = useOrderStore((s) => s.selectOrder)
   const backToList = useCallback(() => selectOrder(null), [selectOrder])
@@ -81,6 +85,8 @@ const CLIENT_DEFS: Record<(typeof CLIENT_APP_IDS)[number], AppDef> = {
     render: (p) => <OrderClientApp {...p} />,
   },
   inbox: INBOX_APP,
+  notes: NOTES_APP,
+  wallet: WALLET_APP,
   profile: {
     id: 'profile',
     icon: Settings,

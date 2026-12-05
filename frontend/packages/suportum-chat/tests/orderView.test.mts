@@ -17,7 +17,7 @@ const noExtra = { types: [], priority: 'all', assignment: 'all', source: 'all', 
 test('appliedOrderFilterCount: cuenta grupos que restringen', () => {
   assert.equal(appliedOrderFilterCount(none), 0)
   assert.equal(appliedOrderFilterCount({ ...none, statuses: [...DEFAULT_ORDER_STATUSES] }), 1)
-  assert.equal(appliedOrderFilterCount({ ...none, statuses: ['pending', 'active', 'taken', 'completed', 'cancelled'] }), 0)
+  assert.equal(appliedOrderFilterCount({ ...none, statuses: ['pending', 'active', 'taken', 'completed', 'settled', 'cancelled'] }), 0)
   assert.equal(appliedOrderFilterCount({ statuses: ['taken'], types: ['repair'], priority: 'high', assignment: 'mine' }), 4)
   assert.equal(appliedOrderFilterCount({ statuses: ['taken'], types: ['repair'], priority: 'high', assignment: 'mine' }, false), 3)
 })

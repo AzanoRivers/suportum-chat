@@ -665,3 +665,14 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 - Hallazgo pendiente: la validacion de dominio solo se aplica en `/projects/verify`; login, registro y sockets resuelven el proyecto por `api_key`. Decision del usuario pendiente (A: dejarlo, B: exigirlo con `enforce_domain=1`).
 - Analisis de BlazingBoost (dashboard de booster) y specs de las siguientes features: b24/f25 Notas, b25/f26 ejecucion de la orden (tiempo estimado, estado de pago, detalles adicionales), b26/f27 Wallet y pago de ordenes (`settled`). Puntuacion queda pendiente.
 - Pendiente del usuario: reiniciar el backend (migraciones 012 a 014), correr `seed_orders.py`, `pnpm smoke:consumer`, ajustar `log_format` de Nginx, restringir el origen a Cloudflare para `allowed_ips`.
+
+### Sesion 2026-12-05 (septima parte): Notas, ejecucion de la orden, Wallet y dominio en todo
+
+- b24/f25 App Notas: notas personales privadas (migracion 015), microcards, reorden por arrastre (Pointer Events propios, tactil con pulsacion larga y teclado), reorden optimista con cola de un solo envio.
+- b25/f26 ejecucion de la orden (migracion 016): `estimated_at` (agent y admin editan, client solo ve), `payment_state` solo staff (cambia solo el admin, nunca llega al client), `extra_details` editables por client, agent y admin incluso en ordenes `api`; filtros y orden nuevos; seed ampliado.
+- b26/f27 Wallet (migracion 017): libro de movimientos inmutable en enteros (activos y pasivos, contra-movimientos), `POST /orders/{id}/payment` solo admin y atomico (conexion propia BEGIN IMMEDIATE), estado `settled` (Completada y pagada), wallet por rol con tarjetas, filtros y `wallet:updated` por socket, envio de dinero del admin, boton Recargar deshabilitado con glitch para el cliente.
+- Revision completa: backend rechazo por doble pago (paid, held, paid): ahora "ya pagada" sale del libro, `held` se rechaza con un `paid` vigente, repago permitido tras anular, PATCH atomico, CancelledError. Frontend rechazo por prefijo del panel de pago, rotulo del wallet del admin y Notas sin `claimListOwner`, mas bajos; todo corregido.
+- T5 (opcion B del usuario): con `enforce_domain=1` login, registro, handshake de sockets y `/projects/verify` exigen el dominio con un helper unico; sin Origin se rechaza; con 0 solo cuenta la api_key.
+- Decisiones del usuario: estado de pago solo admin; repagar tras anular; puntuacion de clientes y gestores queda pendiente.
+- Verificacion: backend 3663 tests, frontend 926 tests, typecheck, build y audit-css limpios, sin em dash. Sin reviewer light por limite de cuota del usuario.
+- Pendiente: puntuacion (3.7), ajustar `log_format` de Nginx y restringir el origen a Cloudflare en el VPS, `pnpm smoke:consumer`.

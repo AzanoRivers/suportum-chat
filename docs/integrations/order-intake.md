@@ -26,7 +26,7 @@ The public `api_key` is visible to anyone who opens your page, and the domain ch
 3. Only when the payment is confirmed, your backend calls `POST /api/v1/integrations/orders` with `Authorization: Bearer sk_live_...`.
 4. Suportum answers `201` with the order. It appears live for agents and admins.
 5. If the call fails (network, `5xx`), retry with the same body and the same `Idempotency-Key`.
-6. Optional: ask `GET /api/v1/integrations/orders/{order_id}` to see when an agent marks it `completed`.
+6. Optional: ask `GET /api/v1/integrations/orders/{order_id}` to see when an agent marks it `completed` (an admin later moves it to `settled`, "completed and paid", once the money is registered).
 
 ### 3. Get a server key
 
@@ -72,10 +72,14 @@ Idempotency-Key: <optional, 1 to 120 chars, for example one uuid per charge atte
 | `priority` | no | `low`, `normal` (default), `high`, `urgent` |
 | `due_at` | no | ISO 8601 date or date and time. Accepted: `YYYY-MM-DD`, `YYYY-MM-DDTHH:MM`, `YYYY-MM-DDTHH:MM:SS`, with an optional fraction of 1 to 9 digits (`.123`) and an optional zone, `Z` or an offset like `+00:00` or `-03:00`. A final `Z` is saved as `+00:00`. Anything else is `400 VALIDATION_ERROR` (for example `20261210`, a space instead of `T`, or `+0000`) |
 | `notes` | no | max 2000 |
+| `estimated_at` | no | Estimated delivery, ISO 8601 (stored and answered as UTC `...Z`). Not before 1 day ago, not after 2 years (`400 VALIDATION_ERROR`). Different from `due_at` |
+| `extra_details` | no | Up to 20 of `{ label (1 to 60), value (0 to 500) }`, plain text, no other keys. Additional data that your customer and the staff can read and edit. Do not use it for amounts or payment data |
 | `items` | no | up to 50 of `{ sku?, name, quantity >= 1, unit_amount >= 0 }` |
 | `details` | no | free JSON with your own keys (server, plan, size, repository...). Depth up to 6, up to 1000 values |
 
 Rules: unknown fields are rejected (`400 VALIDATION_ERROR`); the whole body is at most 50 KB (`413 UPLOAD_TOO_LARGE`). In `details`, the keys `reference`, `amount`, `currency`, `priority`, `due_at`, `notes`, `payment`, `items` and any key that starts with `_` are reserved and ignored.
+
+`estimated_at` and `extra_details` are part of the body, so they are part of the idempotency check: the same `Idempotency-Key` with a different value answers `409 IDEMPOTENCY_CONFLICT`. The internal payment state of the order is never sent to you or accepted from you (`payment_state` is an unknown field, `400`).
 
 Every order created through this endpoint is a **guest order**: `client_id` is always null, even if the email matches a chat account, and only agents and admins see it. Why: sign-up in the chat does not verify the email, so linking by email would let someone register with a buyer's email and read their orders. Instead the buyer links it by claiming it (see below). Meanwhile the buyer can also quote the `reference` (`ORD-XXXXXXXX`) or the payment id in a support ticket.
 
@@ -98,7 +102,7 @@ It works only if, in the project of the token, a guest API order matches the ref
 
 ```json
 { "orders": [], "total": 137, "limit": 20, "offset": 0,
-  "counts": { "pending": 12, "active": 3, "taken": 9, "completed": 80, "cancelled": 33 },
+  "counts": { "pending": 12, "active": 3, "taken": 9, "completed": 60, "settled": 20, "cancelled": 33 },
   "types": ["consulting", "custom", "purchase"] }
 ```
 
@@ -406,7 +410,7 @@ Tu tienda, sitio de servicios o negocio de boosts confirma un pago, y Suportum g
 3. Solo con el pago confirmado, tu backend llama a `POST /api/v1/integrations/orders` con `Authorization: Bearer sk_live_...`.
 4. Suportum responde `201` con la orden. Aparece en vivo para agents y admins.
 5. Si la llamada falla (red, `5xx`), reintenta con el mismo cuerpo y la misma `Idempotency-Key`.
-6. Opcional: consulta `GET /api/v1/integrations/orders/{order_id}` para saber cuándo un agente la marca `completed`.
+6. Opcional: consulta `GET /api/v1/integrations/orders/{order_id}` para saber cuándo un agente la marca `completed` (después un admin la pasa a `settled`, "completada y pagada", cuando registra el dinero).
 
 ### 3. Obtener una clave de servidor
 
@@ -429,6 +433,8 @@ Los campos y límites son los de la tabla "Request" de la sección en inglés. O
 
 Reglas: los campos desconocidos se rechazan (`400 VALIDATION_ERROR`); el cuerpo pesa como máximo 50 KB (`413 UPLOAD_TOO_LARGE`). En `details`, las claves `reference`, `amount`, `currency`, `priority`, `due_at`, `notes`, `payment`, `items` y cualquiera que empiece con `_` están reservadas y se ignoran.
 
+`estimated_at` (entrega estimada, ISO 8601, en UTC, no anterior a hace 1 día ni posterior a 2 años) y `extra_details` (hasta 20 de `{ label (1 a 60), value (0 a 500) }`, texto plano, para datos adicionales que tu cliente y el staff pueden leer y editar) son opcionales y forman parte del cuerpo, así que entran en la idempotencia: la misma `Idempotency-Key` con otro valor responde `409 IDEMPOTENCY_CONFLICT`. El estado de pago interno de la orden nunca se te envía ni se acepta de ti (`payment_state` es un campo desconocido, `400`).
+
 Toda orden creada por este endpoint es **de invitado**: `client_id` siempre es null, aunque el correo coincida con una cuenta del chat, y solo la ven agents y admins. Por qué: el registro en el chat no verifica el correo, así que vincular por correo dejaría que alguien se registre con el correo de un comprador y lea sus órdenes. En cambio, el comprador la vincula reclamándola (ver más abajo). Mientras tanto el comprador cita la `reference` (`ORD-XXXXXXXX`) o el id de pago en un ticket de soporte.
 
 #### Vincular una compra a una cuenta del chat: el comprador la reclama
@@ -450,7 +456,7 @@ Funciona solo si, en el proyecto del token, una orden de invitado por API coinci
 
 ```json
 { "orders": [], "total": 137, "limit": 20, "offset": 0,
-  "counts": { "pending": 12, "active": 3, "taken": 9, "completed": 80, "cancelled": 33 },
+  "counts": { "pending": 12, "active": 3, "taken": 9, "completed": 60, "settled": 20, "cancelled": 33 },
   "types": ["consulting", "custom", "purchase"] }
 ```
 

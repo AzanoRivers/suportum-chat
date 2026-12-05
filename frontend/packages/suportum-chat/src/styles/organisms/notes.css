@@ -1,0 +1,220 @@
+/* App Notas: microtarjetas en cuadricula (mismo lenguaje que las tarjetas de Ordenes), barra con "Nueva nota" y reorden por
+   arrastre. El arrastre solo usa transform (custom properties --note-dx y --note-dy publicadas por JS), nunca top o left.
+   Todo color-mix se declara en la regla del propio elemento (nunca en :root) para que siga al tema claro. */
+
+.notes-view {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  background: var(--color-bg-base);
+}
+
+.notes-bar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--color-bg-surface);
+  border-bottom: 1px solid var(--color-border-subtle);
+}
+.notes-bar__count { min-width: 0; color: var(--color-text-muted); font-size: 0.75rem; }
+.notes-limit { margin: 0; padding: 8px 12px 0; color: var(--color-warning); font-size: 0.75rem; line-height: 1.4; }
+.theme-light-clean .notes-limit { color: var(--color-text-primary); }
+
+/* Solo para lectores de pantalla (aviso de posicion y ayuda del asa). */
+.notes-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Botones ──────────────────────────────────────────────────── */
+.notes-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+  color: var(--color-text-primary);
+  font: inherit;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color var(--ease-fast), background var(--ease-fast), filter var(--ease-fast);
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.notes-btn--primary { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-text-on-accent, #fff); }
+.theme-light-clean .notes-btn--primary { color: #fff; }
+.notes-btn--danger { border-color: var(--color-status-cancelled); background: transparent; color: var(--color-status-cancelled); }
+@media (hover: hover) {
+  .notes-btn:hover:not(:disabled) { filter: brightness(1.1); }
+  .notes-btn--danger:hover:not(:disabled) { background: color-mix(in srgb, var(--color-status-cancelled) 14%, var(--color-bg-elevated)); }
+}
+.notes-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.notes-btn:disabled { cursor: default; opacity: 0.5; }
+
+/* ── Lista ────────────────────────────────────────────────────── */
+.notes-scroll {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 8px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--sb-thumb) var(--sb-track);
+}
+.notes-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 40px 12px;
+  color: var(--color-text-muted);
+}
+.notes-state__text { font-size: 0.875rem; text-align: center; }
+
+.notes-grid {
+  display: grid;
+  /* Mismo criterio que Ordenes: con el widget pequeno caben 2 columnas de 150px. Sin media queries. */
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* ── Tarjeta ──────────────────────────────────────────────────── */
+.note-card {
+  --card-accent: var(--color-status-pending);
+  /* Posicion del arrastre: JS la publica en el elemento; sin arrastre no hay desplazamiento. */
+  --note-dx: 0px;
+  --note-dy: 0px;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 72px;
+  border: 1px solid var(--color-border-default);
+  border-top: 3px solid var(--card-accent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--card-accent) 9%, var(--color-bg-surface));
+  /* El texto de la tarjeta no se selecciona ni abre el menu de pulsacion larga: esa pulsacion inicia el arrastre. */
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+  transition: background var(--ease-fast), border-color var(--ease-fast);
+}
+@media (hover: hover) {
+  .note-card:hover { background: color-mix(in srgb, var(--card-accent) 16%, var(--color-bg-elevated)); }
+}
+.note-card__open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 36px 8px 8px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.note-card__open:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+.note-card__title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--color-text-primary);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.3;
+}
+.note-card__excerpt {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+.note-card__date { margin-top: auto; color: var(--color-text-muted); font-size: 0.6875rem; }
+
+/* Asa de arrastre: area tactil de 36 px. touch-action solo aqui, asi el resto de la tarjeta sigue haciendo scroll normal. */
+.note-card__handle {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: grab;
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+@media (hover: hover) {
+  .note-card__handle:hover { color: var(--color-text-primary); }
+}
+.note-card__handle:focus-visible { outline: 2px solid var(--color-accent); outline-offset: -2px; }
+
+/* ── Arrastre ─────────────────────────────────────────────────── */
+.note-card--lifted {
+  z-index: 5;
+  transform: translate(var(--note-dx), var(--note-dy)) scale(1.03);
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
+  cursor: grabbing;
+  /* Sigue al puntero sin retraso. */
+  transition: none;
+  pointer-events: none;
+}
+.notes-grid--dragging { -webkit-user-select: none; user-select: none; }
+.notes-grid--dragging .note-card--shifting {
+  transform: translate(var(--note-dx), var(--note-dy));
+  transition: transform 180ms ease;
+}
+
+/* ── Editor ───────────────────────────────────────────────────── */
+.note-body { min-height: 160px; resize: vertical; font-family: inherit; line-height: 1.4; }
+.note-counter { align-self: flex-end; color: var(--color-text-muted); font-size: 0.6875rem; font-variant-numeric: tabular-nums; }
+.note-counter--warn { color: var(--color-warning); }
+.theme-light-clean .note-counter--warn { color: var(--color-status-cancelled); }
+.note-position { display: flex; flex-direction: column; gap: 8px; }
+.note-actions { display: flex; align-items: center; gap: 8px; }
+.note-actions__save { flex: 1; width: auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .note-card,
+  .notes-grid--dragging .note-card--shifting,
+  .notes-btn { transition: none; }
+  .note-card--lifted { transform: translate(var(--note-dx), var(--note-dy)); }
+}

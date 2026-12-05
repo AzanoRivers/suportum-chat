@@ -33,10 +33,18 @@
   --color-status-active:    #00F5B0;
   --color-status-taken:     #A78BFA;
   --color-status-completed: #00F5B0;
+  --color-status-settled:   #A3E635;
   --color-status-cancelled: #FF5A7A;
   --color-status-priority:  #D946EF;
   --color-status-refund:    #38BDF8;
   --color-status-closed:    #F9A8D4;
+  /* Estado de pago interno (solo staff): paleta propia, distinta de la del estado de la orden. */
+  --color-pay-paid:      #4ADE80;
+  --color-pay-partial:   #2DD4BF;
+  --color-pay-voided:    #94A3B8;
+  --color-pay-underpaid: #FB923C;
+  --color-pay-overpaid:  #818CF8;
+  --color-pay-held:      #D6A15A;
   --color-warning:          #FFC857;
   --color-notify:           #FF9F1C;
 

@@ -162,9 +162,9 @@ _MODERATE_RULES = (G_MEMBER, G_STAFF)
 # ---------------------------------------------------------------------------
 
 APPS_BY_ROLE: Dict[str, Tuple[str, ...]] = {
-    "client": ("chat", "support", "orders", "inbox", "profile"),
-    "agent": ("chat", "support", "tickets", "orders", "inbox", "profile"),
-    "admin": ("chat", "support", "tickets", "orders", "users", "inbox", "settings"),
+    "client": ("chat", "support", "orders", "inbox", "notes", "wallet", "profile"),
+    "agent": ("chat", "support", "tickets", "orders", "inbox", "notes", "wallet", "profile"),
+    "admin": ("chat", "support", "tickets", "orders", "users", "inbox", "notes", "wallet", "settings"),
 }
 # Apps que solo ve un rol (derivado de la tabla de arriba): `users` es solo del admin.
 ADMIN_ONLY_APPS: Tuple[str, ...] = ("users",)

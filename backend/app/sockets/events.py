@@ -21,6 +21,8 @@ HISTORY_LOAD_MORE_RATE_WINDOW = 60
 
 from app.sockets.server import sio
 from app.core.auth import decode_token
+from app.core.client_ip import client_ip_from_environ
+from app.core.domain import enforce_project_domain, extract_environ_domain
 from app.core.project import get_project_by_api_key
 from app.core.bans import active_ban, ban_target, is_banned_agent, unban_target
 from app.core.direct_chats import (
@@ -95,6 +97,11 @@ async def on_connect(namespace: str, sid: str, environ: dict, auth: Optional[dic
 
     project = await get_project_by_api_key(api_key, db)
     if project is None:
+        await _emit_error(sid, "PROJECT_NOT_FOUND", namespace)
+        return False
+
+    # Con `enforce_domain = 1` el Origin del handshake debe ser el dominio del proyecto. Mismo rechazo que una clave invalida
+    if not await enforce_project_domain(db, project, extract_environ_domain(environ), client_ip_from_environ(environ), "socket"):
         await _emit_error(sid, "PROJECT_NOT_FOUND", namespace)
         return False
 

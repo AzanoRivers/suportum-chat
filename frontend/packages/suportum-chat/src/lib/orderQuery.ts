@@ -3,6 +3,7 @@
 // la fuente de verdad; la cadena canonica sirve tambien para comparar dos consultas (misma cadena = misma consulta).
 import type { Order } from '../store/orderStore'
 import type { OrderStatus } from './orderDetails.ts'
+import { paymentStateParam } from './orderExecution.ts'
 import {
   ALL_ORDER_STATUSES,
   type AssignmentFilter,
@@ -29,6 +30,8 @@ export interface OrderQueryView {
   priority: PriorityFilter
   assignment: AssignmentFilter
   source: SourceFilter
+  /** Estados de pago elegidos (`none` = sin estado). Solo staff; ausente o vacio = sin filtro. */
+  paymentStates?: readonly string[]
   search: string
   sortField: OrderSortField
   sortDirection: OrderSortDirection
@@ -60,6 +63,9 @@ export function buildOrderQuery(view: OrderQueryView, staff: boolean): URLSearch
   if (view.priority !== 'all') params.set('priority', view.priority)
   if (staff && view.assignment !== 'all') params.set('assignment', view.assignment)
   if (staff && view.source !== 'all') params.set('source', view.source)
+
+  const payment = staff ? paymentStateParam(view.paymentStates ?? []) : ''
+  if (payment !== '') params.set('payment_state', payment)
 
   const q = view.search.replace(/\s+/g, ' ').trim().slice(0, MAX_QUERY_CHARS)
   if (q !== '') params.set('q', q)
@@ -107,7 +113,7 @@ export interface OrderListPage {
 }
 
 export function emptyStatusCounts(): Record<OrderStatus, number> {
-  return { pending: 0, active: 0, taken: 0, completed: 0, cancelled: 0 }
+  return { pending: 0, active: 0, taken: 0, completed: 0, settled: 0, cancelled: 0 }
 }
 
 function count(value: unknown): number {

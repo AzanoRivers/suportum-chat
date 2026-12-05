@@ -8,6 +8,7 @@ import { claimListOwner } from '../store/sessionReset'
 import { createDebouncer } from '../lib/debounce'
 import { isNewestFirstPage, orderQueryString, ORDER_REFETCH_DEBOUNCE_MS } from '../lib/orderQuery'
 import { shouldNoteNewOrder } from '../lib/orderIntake'
+import { runConfirmAction, type ConfirmOutcome } from '../lib/confirmDialog'
 
 /**
  * Mantiene al dia la lista de Ordenes mientras la app esta montada (solo la usa OrdersList). La vista (filtros, busqueda,
@@ -28,6 +29,7 @@ export function useOrderListSync(apiUrl: string, apiKey: string, staff: boolean)
   const priority = useOrderViewStore((s) => s.priority)
   const assignment = useOrderViewStore((s) => s.assignment)
   const source = useOrderViewStore((s) => s.source)
+  const paymentStates = useOrderViewStore((s) => s.paymentStates)
   const search = useOrderViewStore((s) => s.search)
   const sortField = useOrderViewStore((s) => s.sortField)
   const sortDirection = useOrderViewStore((s) => s.sortDirection)
@@ -35,8 +37,8 @@ export function useOrderListSync(apiUrl: string, apiKey: string, staff: boolean)
   const pageSize = useOrderViewStore((s) => s.pageSize)
 
   const query = useMemo(
-    () => orderQueryString({ statuses, types, priority, assignment, source, search, sortField, sortDirection, page, pageSize }, staff),
-    [statuses, types, priority, assignment, source, search, sortField, sortDirection, page, pageSize, staff],
+    () => orderQueryString({ statuses, types, priority, assignment, source, paymentStates, search, sortField, sortDirection, page, pageSize }, staff),
+    [statuses, types, priority, assignment, source, paymentStates, search, sortField, sortDirection, page, pageSize, staff],
   )
 
   // Siempre se pide al montar y cada vez que cambia la consulta. Con datos ya cargados es silencioso (la grilla no parpadea)
@@ -84,6 +86,9 @@ export function useOrderActions() {
     type: string
     title: string
     details?: Record<string, unknown>
+    /** ISO UTC; solo lo envia el staff (el servidor responde 403 si lo manda un client). */
+    estimated_at?: string
+    extra_details?: { label: string; value: string }[]
   }): Promise<void> => {
     await apiClient.post('/api/v1/orders', data)
     await useOrderStore.getState().refetch()
@@ -99,5 +104,12 @@ export function useOrderActions() {
     updateOrder(updated.order)
   }
 
-  return { createOrder, updateOrderStatus }
+  // Edita campos de la orden (entrega estimada, estado de pago, detalles adicionales). Nunca lanza: el fallo viaja como valor.
+  const patchOrder = (orderId: string, body: Record<string, unknown>): Promise<ConfirmOutcome> =>
+    runConfirmAction(async () => {
+      const updated = await apiClient.patch<{ order: Order }>(`/api/v1/orders/${orderId}`, body)
+      updateOrder(updated.order)
+    })
+
+  return { createOrder, updateOrderStatus, patchOrder }
 }

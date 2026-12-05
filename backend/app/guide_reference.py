@@ -194,7 +194,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/orders</span>
           <span class="auth-badge required">Bearer</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">List orders, newest first.List orders. The server filters, searches, sorts and paginates; every parameter is optional and an invalid one answers <code>400 VALIDATION_ERROR</code>. <code>status</code> and <code>type</code> (comma separated, <code>type</code> up to 20), <code>priority</code> (<code>low</code>, <code>normal</code>, <code>high</code>, <code>urgent</code>; no priority counts as <code>normal</code>), <code>assignment</code> (<code>all</code>, <code>mine</code>, <code>unassigned</code>) and <code>source</code> (<code>chat</code>, <code>api</code>) for agents and admins, <code>agent_id</code> (<code>me</code> means yourself) and <code>client_id</code> for agents and admins, <code>q</code> (up to 100 characters, ignores case and accents: title, reference with or without <code>ORD-</code>, type, client and agent name, email, payment id, external order id), <code>sort</code> (<code>activity</code> by last update, the default, <code>created</code>, <code>amount</code>, <code>priority</code>), <code>dir</code> (<code>asc</code> or <code>desc</code>, default <code>desc</code>), <code>limit</code> (default 500; with <code>offset</code> or <code>sort</code> at most 200) and <code>offset</code> (default 0). Orders without a value go last and <code>id</code> breaks ties. A client only ever sees their own orders, whatever parameters are sent. The answer is <code>{ orders, total, limit, offset, counts, types }</code>: <code>total</code> counts every match, <code>counts</code> is <code>{ pending, active, taken, completed, cancelled }</code> with every filter except <code>status</code>, and <code>types</code> lists the distinct types (alphabetical, up to 50) with every filter except <code>type</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">List orders, newest first.List orders. The server filters, searches, sorts and paginates; every parameter is optional and an invalid one answers <code>400 VALIDATION_ERROR</code>. <code>status</code> and <code>type</code> (comma separated, <code>type</code> up to 20), <code>priority</code> (<code>low</code>, <code>normal</code>, <code>high</code>, <code>urgent</code>; no priority counts as <code>normal</code>), <code>assignment</code> (<code>all</code>, <code>mine</code>, <code>unassigned</code>) and <code>source</code> (<code>chat</code>, <code>api</code>) for agents and admins, <code>agent_id</code> (<code>me</code> means yourself) and <code>client_id</code> for agents and admins, <code>q</code> (up to 100 characters, ignores case and accents: title, reference with or without <code>ORD-</code>, type, client and agent name, email, payment id, external order id), <code>sort</code> (<code>activity</code> by last update, the default, <code>created</code>, <code>amount</code>, <code>priority</code>), <code>dir</code> (<code>asc</code> or <code>desc</code>, default <code>desc</code>), <code>limit</code> (default 500; with <code>offset</code> or <code>sort</code> at most 200) and <code>offset</code> (default 0). Orders without a value go last and <code>id</code> breaks ties. A client only ever sees their own orders, whatever parameters are sent. The answer is <code>{ orders, total, limit, offset, counts, types }</code>: <code>total</code> counts every match, <code>counts</code> is <code>{ pending, active, taken, completed, settled, cancelled }</code> with every filter except <code>status</code>, and <code>types</code> lists the distinct types (alphabetical, up to 50) with every filter except <code>type</code>.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -207,7 +207,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         <p style="margin-top:0.5rem;font-size:0.85rem"><strong>Security.</strong> The public <code>api_key</code> (the one in Vite) and the domain check are not secrets: anyone can copy them. The server key <code>sk_</code> is what protects payment intake. The buyer links their purchase to their account by claiming it with their receipt.</p>
         <table style="margin-top:0.5rem;font-size:0.85rem"><thead><tr><th>Piece</th><th>Power</th></tr></thead><tbody>
           <tr><td>Public <code>api_key</code></td><td>Browser. It decides access in the widget flow. Regenerable by the admin; a leak is an accepted risk.</td></tr>
-          <tr><td>Domain validation</td><td>An extra layer of the browser flow. It does not replace the key. Per project option <code>enforce_domain</code> (default on); turning it off leaves the key as the only protection.</td></tr>
+          <tr><td>Domain validation</td><td>Per project option <code>enforce_domain</code> (default on). With it on, the hostname of <code>Origin</code> (or <code>Referer</code>) must be the project domain in <code>/projects/verify</code>, login, register and the Socket.IO handshake. A request with no <code>Origin</code> and no <code>Referer</code> (a script) is rejected too, exactly like an invalid <code>api_key</code>. It does not replace the key. Turning it off leaves the key as the only protection.</td></tr>
           <tr><td>Server key <code>sk_</code></td><td>Only in the merchant backend. Creates paid orders.</td></tr>
           <tr><td>Slug</td><td>Internal label generated by the server. It never grants access.</td></tr>
         </tbody></table>
@@ -220,6 +220,14 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         </div>
         <pre><code>{ "type": "...", "title": "...", "details": {} }</code></pre>
         <p style="margin-top:0.5rem;font-size:0.85rem"><code>type</code> and <code>details</code> are project-defined. Returns the created order.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Optional execution fields (all roles can read them, see "Execution fields" below): <code>estimated_at</code> (staff only on create) and <code>extra_details</code>. A client that sends <code>estimated_at</code> or <code>payment_state</code> gets <code>403 FORBIDDEN</code>; nobody sets <code>payment_state</code> on create.</p>
+        <h3>Execution fields</h3>
+        <ul>
+          <li><code>estimated_at</code>: estimated delivery, ISO 8601 (answered as UTC <code>...Z</code>). Not before 1 day ago nor after 2 years (<code>400 VALIDATION_ERROR</code>). <code>null</code> clears it. Everyone sees it; only agents and admins change it (a client gets <code>403</code>). It is not <code>details.due_at</code>.</li>
+          <li><code>payment_state</code>: internal payment state (<code>paid</code>, <code>partial</code>, <code>voided</code>, <code>underpaid</code>, <code>overpaid</code>, <code>held</code> or <code>null</code>). Only agents and admins SEE it (a client never receives it, and gets <code>403</code> if it sends it or filters by it). Only the admin changes it with <code>PATCH</code>, and only to <code>voided</code> or <code>held</code> (an agent gets <code>403</code>). The other states are set by the payment endpoint of b26.</li>
+          <li><code>extra_details</code>: list of <code>{ label (1 to 60), value (0 to 500) }</code>, up to 20, plain text. Clients (own orders), agents and admins edit it at any time, also on <code>api</code> orders. Sent complete: it replaces the list (<code>[]</code> clears). It is the place for additional data, NOT for amounts, payment or reference (<code>details</code> stays locked for <code>api</code> orders).</li>
+          <li><code>PATCH /orders/{id}</code> accepts <code>estimated_at</code>, <code>payment_state</code> and <code>extra_details</code> next to <code>status</code>, <code>agent_id</code> and <code>details</code>. <code>GET /orders</code> adds the staff only filter <code>payment_state</code> (comma separated, or <code>none</code>) and <code>sort=estimated</code> (no date goes last).</li>
+        </ul>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -227,7 +235,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/orders/{order_id}</span>
           <span class="auth-badge admin">agent | admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Update order status or agent assignment. States: <code>pending</code> &rarr; <code>active</code> &rarr; <code>taken</code> &rarr; <code>completed</code> | <code>cancelled</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Update order status or agent assignment. States: <code>pending</code> &rarr; <code>active</code> &rarr; <code>taken</code> &rarr; <code>completed</code> &rarr; <code>settled</code> (completed and paid), or <code>cancelled</code>. <code>completed</code> is not final: only an admin takes it to <code>settled</code>, and only through <code>POST /orders/{id}/payment</code> (a <code>PATCH</code> with <code>status: "settled"</code> is <code>400 VALIDATION_ERROR</code>). Terminal states: <code>settled</code> and <code>cancelled</code>.</p>
         <p style="margin-top:0.5rem;font-size:0.85rem">A transition that the state machine does not allow answers <code>400 INVALID_TRANSITION</code>. On an order created through the API (<code>source: "api"</code>) a client cannot change <code>details</code> (<code>403 FORBIDDEN</code>), and for agents and admins the <code>details</code> keys <code>reference</code>, <code>amount</code>, <code>currency</code>, <code>payment</code> and <code>items</code> keep their original value even if the request sends others. Notes, priority and your own keys can be edited.</p>
       </div>
       <div class="endpoint">
@@ -323,7 +331,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="auth-badge admin">admin</span>
         </div>
         <pre><code>{ "name": "New Name", "settings": { "language": "es" }, "enforce_domain": true }</code></pre>
-        <p style="margin-top:0.5rem;font-size:0.85rem"><code>enforce_domain</code> (boolean, strict, default <code>true</code>, also returned by <code>GET /projects/me</code>): with <code>false</code> the domain check is off. Any origin is accepted, even without <code>Origin</code>/<code>Referer</code>, no domain is bound and <code>/projects/verify</code> answers <code>ready</code>. Turning it off leaves the <code>api_key</code> as the only protection. A non boolean value answers <code>400 VALIDATION_ERROR</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem"><code>enforce_domain</code> (boolean, strict, default <code>true</code>, also returned by <code>GET /projects/me</code>): with <code>true</code> the domain is required in <code>/projects/verify</code>, <code>POST /auth/login</code>, <code>POST /auth/register</code> and the Socket.IO handshake (no <code>Origin</code>/<code>Referer</code> is rejected with the same answer as an invalid <code>api_key</code>: <code>401 AUTH_INVALID_CREDENTIALS</code>, or <code>PROJECT_NOT_FOUND</code> in the handshake). With <code>false</code> the domain check is off. Any origin is accepted, even without <code>Origin</code>/<code>Referer</code>, no domain is bound and <code>/projects/verify</code> answers <code>ready</code>. Turning it off leaves the <code>api_key</code> as the only protection. A non boolean value answers <code>400 VALIDATION_ERROR</code>.</p>
         <p style="margin-top:0.5rem;font-size:0.85rem">Update project name or settings. Settings are deep-merged (existing keys not sent are preserved).</p>
       </div>
       <div class="endpoint">
@@ -412,6 +420,108 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         <p style="margin-top:0.5rem;font-size:0.85rem">Mark the chat as read (unread count to 0). Returns <code>{ chat }</code>. <code>409 DIRECT_HIDDEN</code> if the caller deleted it. Joining the room with <code>room:join</code> also marks it as read.</p>
       </div>
       <div class="note">Real-time: <code>direct:updated</code> and <code>direct:removed</code> arrive in the personal room of each participant (see Socket.IO events). A message in a direct chat is rejected with <code>DIRECT_CLOSED</code>, <code>DIRECT_HIDDEN</code>, <code>USER_INACTIVE</code>, <code>TARGET_INACTIVE</code> or <code>USER_BANNED</code>; in <code>POST /upload</code> the same codes answer with HTTP 403.</div>"""),
+        ("notes", """      <h2>Notes</h2>
+      <p>Personal notes: every account (admin, agent or client) sees and edits only its own. Nobody else can read them, not even the admin. Plain text (render it as text, never as HTML). Limits: title 1 to 100 characters, body up to 5000, up to 200 notes per account (<code>409 NOTES_LIMIT</code>). Writes are limited to 120 per minute per user (<code>429 RATE_LIMITED</code>, <code>Retry-After: 60</code>). Bodies reject unknown fields (<code>400 VALIDATION_ERROR</code>). A note of another account or project answers <code>404 NOT_FOUND</code>.</p>
+      <p>A note: <code>{ id, title, body, position, created_at, updated_at }</code>.</p>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/notes</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Your notes ordered by <code>position</code>. Returns <code>{ notes }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/notes</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <pre><code>{ "title": "Shopping", "body": "optional text" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Creates a note at the END of the list. <code>201 { note }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method patch">PATCH</span>
+          <span class="path">/api/v1/notes/{id}</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <pre><code>{ "title": "New title", "body": "New text" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">At least one of <code>title</code> or <code>body</code>. Returns <code>{ note }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/notes/{id}</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Deletes the note. <code>204</code> without body.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method put">PUT</span>
+          <span class="path">/api/v1/notes/order</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <pre><code>{ "ids": ["id-3", "id-1", "id-2"] }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Reorders. <code>ids</code> must be EXACTLY the ids of all your notes (none missing, extra or repeated), otherwise <code>400 VALIDATION_ERROR</code> and nothing changes. Positions become 0 to n-1. Returns <code>{ notes }</code> in the new order.</p>
+      </div>
+      """),
+        ("wallet", """      <h2>Wallet and order payments</h2>
+      <p>Money is always an <strong>integer in minor units</strong> (cents), never a decimal. Every account (admin, agent, client) has a ledger of <strong>immutable entries</strong>: there is no route to edit or delete one, a correction is a counter-entry (<code>reversal_of</code>, one per entry). The balance per currency is the sum of <code>asset</code> entries (money in) minus the sum of <code>liability</code> entries (money out). The currency is <code>details.currency</code> of the order, else the project setting <code>wallet_currency</code>, else <code>USD</code>; balances are grouped by currency and never converted. Clients and agents only read their own wallet. A wallet of another account or project answers <code>404 NOT_FOUND</code>.</p>
+      <p>A movement: <code>{ id, user_id, kind, amount, currency, concept, source, order_id, order_reference, order_title, order_payment_id, reversal_of, reversed, created_by, created_at }</code>. <code>kind</code> is <code>asset</code> or <code>liability</code>, <code>source</code> is <code>order</code> or <code>admin</code>. For order movements <code>concept</code> is a code (<code>ORDER_PAYMENT</code>, <code>ORDER_REVERSAL</code>) that the client translates; for admin movements it is free text. <code>reversed</code> is true when a counter-entry cancels it.</p>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/orders/{id}/payment</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <pre><code>{ "state": "paid", "amount": 4990, "currency": "USD", "note": "Bank transfer" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem"><code>state</code>: <code>paid</code>, <code>partial</code>, <code>underpaid</code>, <code>overpaid</code> (move money, <code>amount</code> required, integer 1 to 10^12), <code>voided</code> or <code>held</code> (<code>amount</code> must be absent). <code>currency</code> (3 capital letters) and <code>note</code> (up to 500) are optional. Optional <code>Idempotency-Key</code> header (1 to 120 characters): the same key with the same body returns the same result with <code>200</code> and <code>duplicate: true</code>; with another body, <code>409 IDEMPOTENCY_CONFLICT</code>. Everything happens in ONE atomic transaction: the agent of the order receives an <code>asset</code>, the client (if the order has an account) receives a <code>liability</code> for the same amount (a guest order only credits the agent), <code>payment_state</code> is set, and a <code>paid</code> payment on a <code>completed</code> order leaves it in <code>settled</code> (on any other status it only stores the payment state). "Already paid" is decided by the ledger (a <code>paid</code> payment after the last <code>voided</code>), never by the <code>payment_state</code> mark: a settled order whose payment was voided can be paid again and stays settled. Several partial payments accumulate. <code>voided</code> creates the exact counter-entry of every movement of the order not yet reversed, once, and does not change the order status (a settled order stays settled). <code>held</code> only marks, with no movement, and is refused on a cancelled order (<code>ORDER_CANCELLED</code>), on a settled order or with a live <code>paid</code> payment (<code>ALREADY_SETTLED</code>). Answers <code>201</code> with <code>{ payment, order, total_paid, entries, duplicate }</code>. <code>payment</code>: <code>{ id, order_id, state, amount, currency, note, created_by, created_at }</code>; <code>entries</code>: the movements created by this call (empty for <code>held</code>); <code>total_paid</code>: paid so far (a <code>voided</code> resets it). Errors: <code>409 NO_AGENT</code>, <code>409 ALREADY_SETTLED</code>, <code>409 ORDER_CANCELLED</code>, <code>409 ALREADY_VOIDED</code>, <code>404 NOT_FOUND</code>, <code>400 VALIDATION_ERROR</code>. Emits <code>order:updated</code> to the staff board and <code>wallet:updated</code> to each affected account.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/orders/{id}/payments</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Payments of the order, oldest first: <code>{ payments, total_paid, currency }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/wallet</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Your balance: <code>{ balances: [{ currency, balance, assets, liabilities }], counts: { entries, assets, liabilities } }</code>. <code>balance</code> can be negative. An account without movements has <code>balances: []</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/wallet/entries</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Your movements. Filters: <code>kind</code> (<code>asset|liability</code>), <code>currency</code>, <code>order_id</code>, <code>q</code> (concept or order title, max 100, ignores case and accents), <code>from</code> and <code>to</code> (<code>YYYY-MM-DD</code>, covering the whole day, or an ISO 8601 date and time), <code>sort</code> (<code>created</code> default, <code>amount</code>), <code>dir</code> (<code>asc|desc</code>, default <code>desc</code>), <code>limit</code> (default 50, max 100) and <code>offset</code>. Returns <code>{ entries, total, limit, offset, totals }</code>; <code>totals</code> is <code>[{ currency, balance, assets, liabilities, entries }]</code> with the same filters but not the page. Admin only: <code>user_id</code> reads the movements of another account of the project (any other caller, or an account of another project, gets <code>404 NOT_FOUND</code>).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/wallet/accounts</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Active accounts of the project with their balances. Filters: <code>role</code> (<code>client|agent|admin</code>), <code>q</code> (username or email), <code>limit</code> (default 50, max 100), <code>offset</code>. Returns <code>{ accounts: [{ user_id, username, email, role, balances }], total, limit, offset }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/wallet/transfer</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <pre><code>{ "user_id": "...", "kind": "asset", "amount": 2500, "currency": "USD", "concept": "May bonus" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Manual movement to an ACTIVE account of the same project (<code>404 NOT_FOUND</code> otherwise). <code>kind</code> <code>asset</code> adds money, <code>liability</code> takes it out. <code>amount</code> integer 1 to 10^12, <code>currency</code> 3 capital letters, <code>concept</code> 1 to 200 characters. Optional <code>Idempotency-Key</code> like the payment. Limited to 60 per minute per admin (<code>429 RATE_LIMITED</code>). Answers <code>201 { entry, balances, duplicate }</code> (<code>200</code> on a replay); <code>balances</code> are those of the target account. It is audited as a security event <code>wallet_transfer</code> (ids and amount, never the concept) and emits <code>wallet:updated</code> to the target.</p>
+      </div>
+      <div class="note">Real-time: <code>wallet:updated</code> <code>{ user_id, balances }</code> arrives ONLY in the personal room of the account that changed (no one else can join it) and carries only its own balances.</div>
+      """),
         ("socketio", """      <h2>Socket.IO events</h2>
       <p>Connect to <code>wss://chat.azanolabs.com/&lt;api_key&gt;</code> with <code>auth: { token: "&lt;access_token&gt;" }</code>.</p>
       <h3>Client &rarr; Server</h3>
@@ -444,6 +554,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <tr><td><code>typing</code></td><td><code>{ room_id, username, active }</code></td><td>Typing indicator update</td></tr>
           <tr><td><code>direct:updated</code></td><td><code>{ chat }</code></td><td>Sent to the personal room (<code>user:&lt;id&gt;</code>) of each participant, with the chat as THAT user sees it (same shape as <code>GET /direct-chats</code> items): new message (unread count, last message, the chat reappears if it was deleted), close, reopen, read from another tab. Not sent to someone who deleted the chat</td></tr>
           <tr><td><code>direct:removed</code></td><td><code>{ id, room_id }</code></td><td>Sent to the personal room of the user who deleted the chat for themselves, so their other tabs remove it</td></tr>
+          <tr><td><code>wallet:updated</code></td><td><code>{ user_id, balances }</code></td><td>Sent ONLY to the personal room of an account whose balance changed (order payment, counter-entry or admin transfer). Carries only that account balances</td></tr>
           <tr><td><code>error</code></td><td><code>{ code }</code></td><td>See error codes section</td></tr>
         </tbody>
       </table></div>"""),
@@ -480,6 +591,12 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <tr><td><code>PAYMENT_NOT_CONFIRMED</code></td><td>422</td><td>Order intake: <code>payment.status</code> is not <code>paid</code></td></tr>
           <tr><td><code>IDEMPOTENCY_CONFLICT</code></td><td>409</td><td>Order intake: same <code>Idempotency-Key</code> with a different body</td></tr>
           <tr><td><code>LIMIT_REACHED</code></td><td>409</td><td>Maximum of 5 active server keys per project</td></tr>
+          <tr><td><code>NOTES_LIMIT</code></td><td>409</td><td>The account already has 200 notes</td></tr>
+          <tr><td><code>NO_AGENT</code></td><td>409</td><td>Order payment: the order has no agent yet, so there is nobody to credit</td></tr>
+          <tr><td><code>ALREADY_SETTLED</code></td><td>409</td><td>Order payment: there is a live <code>paid</code> payment (after the last <code>voided</code>), or <code>held</code> on a settled order</td></tr>
+          <tr><td><code>ORDER_CANCELLED</code></td><td>409</td><td>Order payment: a cancelled order cannot be paid</td></tr>
+          <tr><td><code>ALREADY_VOIDED</code></td><td>409</td><td>Order payment: the payment was already voided and has nothing left to reverse</td></tr>
+          <tr><td><code>PAYMENT_ENDPOINT_REQUIRED</code></td><td>409</td><td><code>PATCH payment_state: "voided"</code> on an order with live wallet movements, or <code>"held"</code> with a live <code>paid</code> payment: use <code>POST /orders/{id}/payment</code></td></tr>
           <tr><td><code>USER_BANNED</code></td><td>403</td><td>The user was banned by an admin and cannot send messages, upload images or create Support chats</td></tr>
           <tr><td><code>REASON_REQUIRED</code></td><td>400</td><td>A ban needs a reason (<code>/ban</code> and <code>POST /users/{id}/ban</code>)</td></tr>
           <tr><td><code>REASON_TOO_LONG</code></td><td>400</td><td>The ban reason is longer than 200 characters</td></tr>
@@ -686,7 +803,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/orders</span>
           <span class="auth-badge required">Bearer</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Lista &oacute;rdenes, las m&aacute;s nuevas primero.Lista &oacute;rdenes. El servidor filtra, busca, ordena y pagina; todos los par&aacute;metros son opcionales y uno inv&aacute;lido responde <code>400 VALIDATION_ERROR</code>. <code>status</code> y <code>type</code> (separados por coma, <code>type</code> hasta 20), <code>priority</code> (<code>low</code>, <code>normal</code>, <code>high</code>, <code>urgent</code>; sin prioridad cuenta como <code>normal</code>), <code>assignment</code> (<code>all</code>, <code>mine</code>, <code>unassigned</code>) y <code>source</code> (<code>chat</code>, <code>api</code>) para agents y admins, <code>agent_id</code> (<code>me</code> significa t&uacute;) y <code>client_id</code> para agents y admins, <code>q</code> (hasta 100 caracteres, ignora may&uacute;sculas y acentos: t&iacute;tulo, referencia con o sin <code>ORD-</code>, tipo, nombre del cliente y del agente, correo, id de pago, id externo), <code>sort</code> (<code>activity</code> por &uacute;ltima actualizaci&oacute;n, el valor por defecto, <code>created</code>, <code>amount</code>, <code>priority</code>), <code>dir</code> (<code>asc</code> o <code>desc</code>, por defecto <code>desc</code>), <code>limit</code> (por defecto 500; con <code>offset</code> o <code>sort</code> como m&aacute;ximo 200) y <code>offset</code> (por defecto 0). Las &oacute;rdenes sin valor van al final y <code>id</code> desempata. Un cliente solo ve sus propias &oacute;rdenes, sean cuales sean los par&aacute;metros. La respuesta es <code>{ orders, total, limit, offset, counts, types }</code>: <code>total</code> cuenta todas las coincidencias, <code>counts</code> es <code>{ pending, active, taken, completed, cancelled }</code> con todos los filtros menos <code>status</code>, y <code>types</code> lista los tipos distintos (alfab&eacute;tico, hasta 50) con todos los filtros menos <code>type</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Lista &oacute;rdenes, las m&aacute;s nuevas primero.Lista &oacute;rdenes. El servidor filtra, busca, ordena y pagina; todos los par&aacute;metros son opcionales y uno inv&aacute;lido responde <code>400 VALIDATION_ERROR</code>. <code>status</code> y <code>type</code> (separados por coma, <code>type</code> hasta 20), <code>priority</code> (<code>low</code>, <code>normal</code>, <code>high</code>, <code>urgent</code>; sin prioridad cuenta como <code>normal</code>), <code>assignment</code> (<code>all</code>, <code>mine</code>, <code>unassigned</code>) y <code>source</code> (<code>chat</code>, <code>api</code>) para agents y admins, <code>agent_id</code> (<code>me</code> significa t&uacute;) y <code>client_id</code> para agents y admins, <code>q</code> (hasta 100 caracteres, ignora may&uacute;sculas y acentos: t&iacute;tulo, referencia con o sin <code>ORD-</code>, tipo, nombre del cliente y del agente, correo, id de pago, id externo), <code>sort</code> (<code>activity</code> por &uacute;ltima actualizaci&oacute;n, el valor por defecto, <code>created</code>, <code>amount</code>, <code>priority</code>), <code>dir</code> (<code>asc</code> o <code>desc</code>, por defecto <code>desc</code>), <code>limit</code> (por defecto 500; con <code>offset</code> o <code>sort</code> como m&aacute;ximo 200) y <code>offset</code> (por defecto 0). Las &oacute;rdenes sin valor van al final y <code>id</code> desempata. Un cliente solo ve sus propias &oacute;rdenes, sean cuales sean los par&aacute;metros. La respuesta es <code>{ orders, total, limit, offset, counts, types }</code>: <code>total</code> cuenta todas las coincidencias, <code>counts</code> es <code>{ pending, active, taken, completed, settled, cancelled }</code> con todos los filtros menos <code>status</code>, y <code>types</code> lista los tipos distintos (alfab&eacute;tico, hasta 50) con todos los filtros menos <code>type</code>.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -699,7 +816,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         <p style="margin-top:0.5rem;font-size:0.85rem"><strong>Seguridad.</strong> La <code>api_key</code> p&uacute;blica (la de Vite) y la validaci&oacute;n de dominio no son secretos: cualquiera puede copiarlas. La clave de servidor <code>sk_</code> es la que protege el ingreso de pagos. El comprador vincula su compra reclam&aacute;ndola con su comprobante.</p>
         <table style="margin-top:0.5rem;font-size:0.85rem"><thead><tr><th>Pieza</th><th>Poder</th></tr></thead><tbody>
           <tr><td><code>api_key</code> p&uacute;blica</td><td>Navegador. Es la que manda en el flujo del widget. Regenerable por el admin; una filtraci&oacute;n es un riesgo aceptado.</td></tr>
-          <tr><td>Validaci&oacute;n de dominio</td><td>Una capa adicional del flujo de navegador. No sustituye a la clave. Opci&oacute;n por proyecto <code>enforce_domain</code> (activa por defecto); apagarla deja la clave como &uacute;nica protecci&oacute;n.</td></tr>
+          <tr><td>Validaci&oacute;n de dominio</td><td>Opci&oacute;n por proyecto <code>enforce_domain</code> (activa por defecto). Con ella activa, el hostname de <code>Origin</code> (o <code>Referer</code>) debe ser el dominio del proyecto en <code>/projects/verify</code>, login, registro y el handshake de Socket.IO. Una petici&oacute;n sin <code>Origin</code> ni <code>Referer</code> (un script) tambi&eacute;n se rechaza, igual que una <code>api_key</code> inv&aacute;lida. No sustituye a la clave. Apagarla deja la clave como &uacute;nica protecci&oacute;n.</td></tr>
           <tr><td>Clave de servidor <code>sk_</code></td><td>Solo en el backend del comercio. Crea &oacute;rdenes pagadas.</td></tr>
           <tr><td>Slug</td><td>Etiqueta interna generada por el servidor. Nunca da acceso.</td></tr>
         </tbody></table>
@@ -712,6 +829,14 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         </div>
         <pre><code>{ "type": "...", "title": "...", "details": {} }</code></pre>
         <p style="margin-top:0.5rem;font-size:0.85rem"><code>type</code> y <code>details</code> son definidos por el proyecto. Retorna la orden creada.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Campos de ejecuci&oacute;n opcionales (todos los roles pueden leerlos, ver "Campos de ejecuci&oacute;n" m&aacute;s abajo): <code>estimated_at</code> (solo staff al crear) y <code>extra_details</code>. Un client que env&iacute;e <code>estimated_at</code> o <code>payment_state</code> recibe <code>403 FORBIDDEN</code>; nadie fija <code>payment_state</code> al crear.</p>
+        <h3>Campos de ejecuci&oacute;n</h3>
+        <ul>
+          <li><code>estimated_at</code>: entrega estimada, ISO 8601 (se responde en UTC <code>...Z</code>). No anterior a hace 1 d&iacute;a ni posterior a 2 a&ntilde;os (<code>400 VALIDATION_ERROR</code>). <code>null</code> la limpia. Todos la ven; solo agentes y admins la cambian (un client recibe <code>403</code>). No es <code>details.due_at</code>.</li>
+          <li><code>payment_state</code>: estado de pago interno (<code>paid</code>, <code>partial</code>, <code>voided</code>, <code>underpaid</code>, <code>overpaid</code>, <code>held</code> o <code>null</code>). Solo agentes y admins lo VEN (un client nunca lo recibe y recibe <code>403</code> si lo env&iacute;a o filtra por &eacute;l). Solo el admin lo cambia con <code>PATCH</code>, y solo a <code>voided</code> o <code>held</code> (un agente recibe <code>403</code>). Los dem&aacute;s estados los fija el endpoint de pago de b26.</li>
+          <li><code>extra_details</code>: lista de <code>{ label (1 a 60), value (0 a 500) }</code>, hasta 20, texto plano. Client (sus &oacute;rdenes), agentes y admins la editan en cualquier momento, tambi&eacute;n en &oacute;rdenes <code>api</code>. Se env&iacute;a completa: reemplaza la lista (<code>[]</code> la borra). Es el lugar para datos adicionales, NO para montos, pago ni referencia (<code>details</code> sigue bloqueado en &oacute;rdenes <code>api</code>).</li>
+          <li><code>PATCH /orders/{id}</code> acepta <code>estimated_at</code>, <code>payment_state</code> y <code>extra_details</code> junto a <code>status</code>, <code>agent_id</code> y <code>details</code>. <code>GET /orders</code> agrega el filtro solo staff <code>payment_state</code> (separado por comas, o <code>none</code>) y <code>sort=estimated</code> (sin fecha va al final).</li>
+        </ul>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -719,7 +844,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/orders/{order_id}</span>
           <span class="auth-badge admin">agent | admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Actualiza estado o agente asignado. Estados: <code>pending</code> &rarr; <code>active</code> &rarr; <code>taken</code> &rarr; <code>completed</code> | <code>cancelled</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Actualiza estado o agente asignado. Estados: <code>pending</code> &rarr; <code>active</code> &rarr; <code>taken</code> &rarr; <code>completed</code> &rarr; <code>settled</code> (completada y pagada), o <code>cancelled</code>. <code>completed</code> ya no es final: solo un admin la pasa a <code>settled</code>, y solo por <code>POST /orders/{id}/payment</code> (un <code>PATCH</code> con <code>status: "settled"</code> es <code>400 VALIDATION_ERROR</code>). Estados terminales: <code>settled</code> y <code>cancelled</code>.</p>
         <p style="margin-top:0.5rem;font-size:0.85rem">Una transici&oacute;n que la m&aacute;quina de estados no permite responde <code>400 INVALID_TRANSITION</code>. En una orden creada por la API (<code>source: "api"</code>) un cliente no puede cambiar <code>details</code> (<code>403 FORBIDDEN</code>), y para agents y admins las claves de <code>details</code> <code>reference</code>, <code>amount</code>, <code>currency</code>, <code>payment</code> e <code>items</code> conservan su valor original aunque la petici&oacute;n env&iacute;e otros. Las notas, la prioridad y tus propias claves s&iacute; se pueden editar.</p>
       </div>
       <div class="endpoint">
@@ -815,7 +940,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="auth-badge admin">admin</span>
         </div>
         <pre><code>{ "name": "Nuevo Nombre", "settings": { "language": "es" }, "enforce_domain": true }</code></pre>
-        <p style="margin-top:0.5rem;font-size:0.85rem"><code>enforce_domain</code> (booleano estricto, por defecto <code>true</code>, tambi&eacute;n lo devuelve <code>GET /projects/me</code>): con <code>false</code> se apaga la validaci&oacute;n de dominio. Se acepta cualquier origen, incluso sin <code>Origin</code>/<code>Referer</code>, no se enlaza dominio y <code>/projects/verify</code> responde <code>ready</code>. Apagarlo deja la <code>api_key</code> como &uacute;nica protecci&oacute;n. Un valor no booleano responde <code>400 VALIDATION_ERROR</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem"><code>enforce_domain</code> (booleano estricto, por defecto <code>true</code>, tambi&eacute;n lo devuelve <code>GET /projects/me</code>): con <code>true</code> el dominio se exige en <code>/projects/verify</code>, <code>POST /auth/login</code>, <code>POST /auth/register</code> y el handshake de Socket.IO (sin <code>Origin</code>/<code>Referer</code> se rechaza con la misma respuesta que una <code>api_key</code> inv&aacute;lida: <code>401 AUTH_INVALID_CREDENTIALS</code>, o <code>PROJECT_NOT_FOUND</code> en el handshake). Con <code>false</code> se apaga la validaci&oacute;n de dominio. Se acepta cualquier origen, incluso sin <code>Origin</code>/<code>Referer</code>, no se enlaza dominio y <code>/projects/verify</code> responde <code>ready</code>. Apagarlo deja la <code>api_key</code> como &uacute;nica protecci&oacute;n. Un valor no booleano responde <code>400 VALIDATION_ERROR</code>.</p>
         <p style="margin-top:0.5rem;font-size:0.85rem">Actualiza nombre o settings. Los settings se fusionan (las claves no enviadas se preservan).</p>
       </div>
       <div class="endpoint">
@@ -904,6 +1029,108 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         <p style="margin-top:0.5rem;font-size:0.85rem">Marca el chat como le&iacute;do (no le&iacute;dos en 0). Devuelve <code>{ chat }</code>. <code>409 DIRECT_HIDDEN</code> si quien consulta lo borr&oacute;. Unirse a la sala con <code>room:join</code> tambi&eacute;n lo marca como le&iacute;do.</p>
       </div>
       <div class="note">Tiempo real: <code>direct:updated</code> y <code>direct:removed</code> llegan a la sala personal de cada participante (ver eventos Socket.IO). Un mensaje en un chat directo se rechaza con <code>DIRECT_CLOSED</code>, <code>DIRECT_HIDDEN</code>, <code>USER_INACTIVE</code>, <code>TARGET_INACTIVE</code> o <code>USER_BANNED</code>; en <code>POST /upload</code> los mismos c&oacute;digos responden con HTTP 403.</div>"""),
+        ("notes", """      <h2>Notas</h2>
+      <p>Notas personales: cada cuenta (admin, agente o cliente) ve y edita solo las suyas. Nadie m&aacute;s puede leerlas, ni el admin. Texto plano (mu&eacute;stralo como texto, nunca como HTML). L&iacute;mites: t&iacute;tulo de 1 a 100 caracteres, cuerpo hasta 5000, hasta 200 notas por cuenta (<code>409 NOTES_LIMIT</code>). Las escrituras est&aacute;n limitadas a 120 por minuto por usuario (<code>429 RATE_LIMITED</code>, <code>Retry-After: 60</code>). Los cuerpos rechazan campos desconocidos (<code>400 VALIDATION_ERROR</code>). Una nota de otra cuenta o proyecto responde <code>404 NOT_FOUND</code>.</p>
+      <p>Una nota: <code>{ id, title, body, position, created_at, updated_at }</code>.</p>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/notes</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Tus notas ordenadas por <code>position</code>. Retorna <code>{ notes }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/notes</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <pre><code>{ "title": "Compras", "body": "texto opcional" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Crea una nota AL FINAL de la lista. <code>201 { note }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method patch">PATCH</span>
+          <span class="path">/api/v1/notes/{id}</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <pre><code>{ "title": "Nuevo t&iacute;tulo", "body": "Nuevo texto" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Al menos uno de <code>title</code> o <code>body</code>. Retorna <code>{ note }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/notes/{id}</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Borra la nota. <code>204</code> sin cuerpo.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method put">PUT</span>
+          <span class="path">/api/v1/notes/order</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <pre><code>{ "ids": ["id-3", "id-1", "id-2"] }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Reordena. <code>ids</code> debe ser EXACTAMENTE los ids de todas tus notas (sin faltar, sobrar ni repetir), si no <code>400 VALIDATION_ERROR</code> y no cambia nada. Las posiciones quedan de 0 a n-1. Retorna <code>{ notes }</code> en el nuevo orden.</p>
+      </div>
+      """),
+        ("wallet", """      <h2>Wallet y pago de &oacute;rdenes</h2>
+      <p>El dinero es siempre un <strong>entero en unidades menores</strong> (centavos), nunca un decimal. Cada cuenta (admin, agente, cliente) tiene un libro de <strong>movimientos inmutables</strong>: no hay ruta para editar ni borrar uno, una correcci&oacute;n es un contra-movimiento (<code>reversal_of</code>, uno por movimiento). El saldo por moneda es la suma de los movimientos <code>asset</code> (entra dinero) menos la suma de los <code>liability</code> (sale dinero). La moneda es <code>details.currency</code> de la orden, si no el ajuste del proyecto <code>wallet_currency</code>, si no <code>USD</code>; los saldos se agrupan por moneda y nunca se convierten. Clientes y agentes solo leen su propio wallet. Un wallet de otra cuenta o de otro proyecto responde <code>404 NOT_FOUND</code>.</p>
+      <p>Un movimiento: <code>{ id, user_id, kind, amount, currency, concept, source, order_id, order_reference, order_title, order_payment_id, reversal_of, reversed, created_by, created_at }</code>. <code>kind</code> es <code>asset</code> o <code>liability</code>, <code>source</code> es <code>order</code> o <code>admin</code>. En los movimientos de una orden <code>concept</code> es un c&oacute;digo (<code>ORDER_PAYMENT</code>, <code>ORDER_REVERSAL</code>) que el cliente traduce; en los del admin es texto libre. <code>reversed</code> es true cuando un contra-movimiento lo cancela.</p>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/orders/{id}/payment</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <pre><code>{ "state": "paid", "amount": 4990, "currency": "USD", "note": "Transferencia bancaria" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem"><code>state</code>: <code>paid</code>, <code>partial</code>, <code>underpaid</code>, <code>overpaid</code> (mueven dinero, <code>amount</code> obligatorio, entero de 1 a 10^12), <code>voided</code> o <code>held</code> (<code>amount</code> debe faltar). <code>currency</code> (3 letras may&uacute;sculas) y <code>note</code> (hasta 500) son opcionales. Cabecera opcional <code>Idempotency-Key</code> (1 a 120 caracteres): la misma clave con el mismo cuerpo devuelve el mismo resultado con <code>200</code> y <code>duplicate: true</code>; con otro cuerpo, <code>409 IDEMPOTENCY_CONFLICT</code>. Todo ocurre en UNA transacci&oacute;n at&oacute;mica: el agente de la orden recibe un <code>asset</code>, el cliente (si la orden tiene cuenta) recibe un <code>liability</code> por el mismo monto (una orden de invitado solo acredita al agente), se fija <code>payment_state</code> y un pago <code>paid</code> sobre una orden <code>completed</code> la deja en <code>settled</code> (en cualquier otro estado solo guarda el estado de pago). "Ya pagada" lo decide el libro (un pago <code>paid</code> posterior al &uacute;ltimo <code>voided</code>), nunca la marca <code>payment_state</code>: una orden settled cuyo pago se anul&oacute; se puede pagar de nuevo y sigue settled. Varios pagos parciales se acumulan. <code>voided</code> crea el contra-movimiento exacto de cada movimiento de la orden a&uacute;n no revertido, una sola vez, y no cambia el estado de la orden (una orden settled sigue settled). <code>held</code> solo marca, sin movimiento, y se rechaza en una orden cancelada (<code>ORDER_CANCELLED</code>), en una settled o con un pago <code>paid</code> vigente (<code>ALREADY_SETTLED</code>). Responde <code>201</code> con <code>{ payment, order, total_paid, entries, duplicate }</code>. <code>payment</code>: <code>{ id, order_id, state, amount, currency, note, created_by, created_at }</code>; <code>entries</code>: los movimientos creados por esta llamada (vac&iacute;o en <code>held</code>); <code>total_paid</code>: pagado hasta ahora (un <code>voided</code> lo reinicia). Errores: <code>409 NO_AGENT</code>, <code>409 ALREADY_SETTLED</code>, <code>409 ORDER_CANCELLED</code>, <code>409 ALREADY_VOIDED</code>, <code>404 NOT_FOUND</code>, <code>400 VALIDATION_ERROR</code>. Emite <code>order:updated</code> al tablero de staff y <code>wallet:updated</code> a cada cuenta afectada.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/orders/{id}/payments</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Pagos de la orden, del m&aacute;s antiguo al m&aacute;s nuevo: <code>{ payments, total_paid, currency }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/wallet</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Tu saldo: <code>{ balances: [{ currency, balance, assets, liabilities }], counts: { entries, assets, liabilities } }</code>. <code>balance</code> puede ser negativo. Una cuenta sin movimientos tiene <code>balances: []</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/wallet/entries</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Tus movimientos. Filtros: <code>kind</code> (<code>asset|liability</code>), <code>currency</code>, <code>order_id</code>, <code>q</code> (concepto o t&iacute;tulo de la orden, m&aacute;x. 100, ignora may&uacute;sculas y acentos), <code>from</code> y <code>to</code> (<code>YYYY-MM-DD</code>, cubre el d&iacute;a completo, o una fecha y hora ISO 8601), <code>sort</code> (<code>created</code> por defecto, <code>amount</code>), <code>dir</code> (<code>asc|desc</code>, por defecto <code>desc</code>), <code>limit</code> (por defecto 50, m&aacute;x. 100) y <code>offset</code>. Retorna <code>{ entries, total, limit, offset, totals }</code>; <code>totals</code> es <code>[{ currency, balance, assets, liabilities, entries }]</code> con los mismos filtros pero no la p&aacute;gina. Solo admin: <code>user_id</code> lee los movimientos de otra cuenta del proyecto (cualquier otro llamador, o una cuenta de otro proyecto, recibe <code>404 NOT_FOUND</code>).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/wallet/accounts</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Cuentas activas del proyecto con sus saldos. Filtros: <code>role</code> (<code>client|agent|admin</code>), <code>q</code> (usuario o correo), <code>limit</code> (por defecto 50, m&aacute;x. 100), <code>offset</code>. Retorna <code>{ accounts: [{ user_id, username, email, role, balances }], total, limit, offset }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method post">POST</span>
+          <span class="path">/api/v1/wallet/transfer</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <pre><code>{ "user_id": "...", "kind": "asset", "amount": 2500, "currency": "USD", "concept": "Bono de mayo" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Movimiento manual a una cuenta ACTIVA del mismo proyecto (<code>404 NOT_FOUND</code> si no). <code>kind</code> <code>asset</code> suma dinero, <code>liability</code> lo resta. <code>amount</code> entero de 1 a 10^12, <code>currency</code> 3 letras may&uacute;sculas, <code>concept</code> de 1 a 200 caracteres. <code>Idempotency-Key</code> opcional como en el pago. Limitado a 60 por minuto por admin (<code>429 RATE_LIMITED</code>). Responde <code>201 { entry, balances, duplicate }</code> (<code>200</code> en una repetici&oacute;n); <code>balances</code> son los de la cuenta destino. Queda auditado como evento de seguridad <code>wallet_transfer</code> (ids y monto, nunca el concepto) y emite <code>wallet:updated</code> al destino.</p>
+      </div>
+      <div class="note">Tiempo real: <code>wallet:updated</code> <code>{ user_id, balances }</code> llega SOLO a la sala personal de la cuenta que cambi&oacute; (nadie m&aacute;s puede entrar) y lleva &uacute;nicamente sus propios saldos.</div>
+      """),
         ("socketio", """      <h2>Eventos Socket.IO</h2>
       <p>Conectar a <code>wss://chat.azanolabs.com/&lt;api_key&gt;</code> con <code>auth: { token: "&lt;access_token&gt;" }</code>.</p>
       <h3>Cliente &rarr; Servidor</h3>
@@ -936,6 +1163,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <tr><td><code>typing</code></td><td><code>{ room_id, username, active }</code></td><td>Indicador de escritura</td></tr>
           <tr><td><code>direct:updated</code></td><td><code>{ chat }</code></td><td>Se env&iacute;a a la sala personal (<code>user:&lt;id&gt;</code>) de cada participante, con el chat tal como lo ve ESE usuario (misma forma que los items de <code>GET /direct-chats</code>): mensaje nuevo (no le&iacute;dos, &uacute;ltimo mensaje, el chat reaparece si estaba borrado), cierre, reapertura, lectura desde otra pesta&ntilde;a. No se env&iacute;a a quien borr&oacute; el chat</td></tr>
           <tr><td><code>direct:removed</code></td><td><code>{ id, room_id }</code></td><td>Se env&iacute;a a la sala personal de quien borr&oacute; el chat para s&iacute;, para que sus otras pesta&ntilde;as lo quiten</td></tr>
+          <tr><td><code>wallet:updated</code></td><td><code>{ user_id, balances }</code></td><td>Se env&iacute;a SOLO a la sala personal de una cuenta cuyo saldo cambi&oacute; (pago de orden, contra-movimiento o transferencia del admin). Lleva solo los saldos de esa cuenta</td></tr>
           <tr><td><code>error</code></td><td><code>{ code }</code></td><td>Ver secci&oacute;n de c&oacute;digos de error</td></tr>
         </tbody>
       </table></div>"""),
@@ -972,6 +1200,12 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <tr><td><code>PAYMENT_NOT_CONFIRMED</code></td><td>422</td><td>Ingreso de &oacute;rdenes: <code>payment.status</code> distinto de <code>paid</code></td></tr>
           <tr><td><code>IDEMPOTENCY_CONFLICT</code></td><td>409</td><td>Ingreso de &oacute;rdenes: misma <code>Idempotency-Key</code> con otro cuerpo</td></tr>
           <tr><td><code>LIMIT_REACHED</code></td><td>409</td><td>M&aacute;ximo de 5 claves de servidor activas por proyecto</td></tr>
+          <tr><td><code>NOTES_LIMIT</code></td><td>409</td><td>La cuenta ya tiene 200 notas</td></tr>
+          <tr><td><code>NO_AGENT</code></td><td>409</td><td>Pago de orden: la orden a&uacute;n no tiene agente, no hay a quién acreditar</td></tr>
+          <tr><td><code>ALREADY_SETTLED</code></td><td>409</td><td>Pago de orden: hay un pago <code>paid</code> vigente (posterior al &uacute;ltimo <code>voided</code>), o <code>held</code> sobre una orden settled</td></tr>
+          <tr><td><code>ORDER_CANCELLED</code></td><td>409</td><td>Pago de orden: una orden cancelada no se puede pagar</td></tr>
+          <tr><td><code>ALREADY_VOIDED</code></td><td>409</td><td>Pago de orden: el pago ya estaba anulado y no queda nada por revertir</td></tr>
+          <tr><td><code>PAYMENT_ENDPOINT_REQUIRED</code></td><td>409</td><td><code>PATCH payment_state: "voided"</code> en una orden con movimientos vigentes del wallet, o <code>"held"</code> con un pago <code>paid</code> vigente: usa <code>POST /orders/{id}/payment</code></td></tr>
           <tr><td><code>USER_BANNED</code></td><td>403</td><td>Un admin bloque&oacute; al usuario: no puede enviar mensajes, subir im&aacute;genes ni crear chats de Soporte</td></tr>
           <tr><td><code>REASON_REQUIRED</code></td><td>400</td><td>Un bloqueo necesita un motivo (<code>/ban</code> y <code>POST /users/{id}/ban</code>)</td></tr>
           <tr><td><code>REASON_TOO_LONG</code></td><td>400</td><td>El motivo del bloqueo supera los 200 caracteres</td></tr>

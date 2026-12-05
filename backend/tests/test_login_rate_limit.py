@@ -79,7 +79,7 @@ async def current_app(test_env):
 async def _create_project_with_user(app, email: str = "user@example.com", password: str = "supersecret123"):
     """Crea un proyecto + admin via /setup y devuelve (api_key, project_id)."""
     async with AsyncClient(
-        transport=ASGITransport(app=app), base_url="http://test"
+        transport=ASGITransport(app=app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         resp = await ac.post(
             "/api/v1/setup",
@@ -102,7 +102,7 @@ async def test_five_failed_attempts_block_sixth_even_with_correct_password(curre
     correct_password = "supersecret123"
 
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         for _ in range(5):
             resp = await ac.post(
@@ -126,7 +126,7 @@ async def test_successful_login_does_not_count_against_account_limit(current_app
     password = "supersecret123"
 
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         for _ in range(10):
             resp = await ac.post(
@@ -140,7 +140,7 @@ async def test_account_limit_is_independent_per_email(current_app):
     api_key, _project_id = await _create_project_with_user(current_app, email="account_a@example.com")
 
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         # Registrar segunda cuenta en el mismo proyecto
         register_b = await ac.post(
@@ -180,7 +180,7 @@ async def test_ip_limit_blocks_after_30_attempts_regardless_of_account(current_a
     api_key, _project_id = await _create_project_with_user(current_app, email="ip_test@example.com")
 
     async with AsyncClient(
-        transport=ASGITransport(app=current_app), base_url="http://test"
+        transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}
     ) as ac:
         # Usar distintos emails inexistentes para no chocar con el limite de cuenta (5)
         for i in range(30):
@@ -205,7 +205,7 @@ async def test_ip_limit_blocks_after_30_attempts_regardless_of_account(current_a
 
 async def test_login_unknown_user_and_wrong_password_are_indistinguishable(current_app):
     api_key, _project_id = await _create_project_with_user(current_app)
-    async with AsyncClient(transport=ASGITransport(app=current_app), base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}) as ac:
         wrong = await ac.post("/api/v1/auth/login", json={"email": "user@example.com", "password": "nope-nope-1", "api_key": api_key})
         ghost = await ac.post("/api/v1/auth/login", json={"email": "ghost@example.com", "password": "nope-nope-1", "api_key": api_key})
     assert wrong.status_code == ghost.status_code == 401
@@ -225,7 +225,7 @@ async def test_login_inactive_user_is_indistinguishable_and_runs_dummy_verify(cu
     dummy, real = [], []
     monkeypatch.setattr(auth_api, "verify_dummy_password", lambda p: dummy.append(p))
     monkeypatch.setattr(auth_api, "verify_password", lambda p, h: real.append(p) or False)
-    async with AsyncClient(transport=ASGITransport(app=current_app), base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}) as ac:
         inactive = await ac.post("/api/v1/auth/login", json={"email": "user@example.com", "password": "supersecret123", "api_key": api_key})
         ghost = await ac.post("/api/v1/auth/login", json={"email": "ghost@example.com", "password": "supersecret123", "api_key": api_key})
     assert inactive.status_code == ghost.status_code == 401 and inactive.content == ghost.content
@@ -237,7 +237,7 @@ async def test_login_existing_user_does_not_use_dummy_verify(current_app, monkey
     api_key, _project_id = await _create_project_with_user(current_app)
     dummy = []
     monkeypatch.setattr(auth_api, "verify_dummy_password", lambda p: dummy.append(p))
-    async with AsyncClient(transport=ASGITransport(app=current_app), base_url="http://test") as ac:
+    async with AsyncClient(transport=ASGITransport(app=current_app), base_url="http://test", headers={"Origin": "http://localhost:5173"}) as ac:
         await ac.post("/api/v1/auth/login", json={"email": "user@example.com", "password": "wrong-wrong-1", "api_key": api_key})
     assert dummy == []
 

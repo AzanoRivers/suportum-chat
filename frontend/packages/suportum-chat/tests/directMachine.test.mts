@@ -127,9 +127,9 @@ test('read: participante que no lo tiene oculto', () => {
 // --- politica de acceso a las apps ---
 
 test('cada rol ve exactamente las apps del contrato, en su orden', () => {
-  assert.deepEqual([...appsForRole('client')], ['chat', 'support', 'orders', 'inbox', 'profile'])
-  assert.deepEqual([...appsForRole('agent')], ['chat', 'support', 'tickets', 'orders', 'inbox', 'profile'])
-  assert.deepEqual([...appsForRole('admin')], ['chat', 'support', 'tickets', 'orders', 'users', 'inbox', 'settings'])
+  assert.deepEqual([...appsForRole('client')], ['chat', 'support', 'orders', 'inbox', 'notes', 'wallet', 'profile'])
+  assert.deepEqual([...appsForRole('agent')], ['chat', 'support', 'tickets', 'orders', 'inbox', 'notes', 'wallet', 'profile'])
+  assert.deepEqual([...appsForRole('admin')], ['chat', 'support', 'tickets', 'orders', 'users', 'inbox', 'notes', 'wallet', 'settings'])
   for (const role of ['client', 'agent', 'admin'] as const) {
     assert.deepEqual([...appsForRole(role)], contract.meta.apps[role], role)
   }
@@ -139,6 +139,26 @@ test('Buzon lo ven los tres roles, despues de Usuarios en el de admin', () => {
   for (const role of ['client', 'agent', 'admin']) assert.equal(canSeeApp(role, 'inbox'), true, role)
   const admin = [...appsForRole('admin')]
   assert.equal(admin.indexOf('inbox'), admin.indexOf('users') + 1)
+})
+
+test('Wallet la ven los tres roles, justo despues de Notas, y no es solo de personal', () => {
+  for (const role of ['client', 'agent', 'admin']) {
+    assert.equal(canSeeApp(role, 'wallet'), true, role)
+    const apps = [...appsForRole(role)]
+    assert.equal(apps.indexOf('wallet'), apps.indexOf('notes') + 1, role)
+  }
+  assert.equal(canSeeApp(null, 'wallet'), false)
+  assert.equal(canSeeApp('root', 'wallet'), false)
+})
+
+test('Notas la ven los tres roles, justo despues del Buzon, y no es solo de personal', () => {
+  for (const role of ['client', 'agent', 'admin']) {
+    assert.equal(canSeeApp(role, 'notes'), true, role)
+    const apps = [...appsForRole(role)]
+    assert.equal(apps.indexOf('notes'), apps.indexOf('inbox') + 1, role)
+  }
+  assert.equal(canSeeApp(null, 'notes'), false)
+  assert.equal(canSeeApp('root', 'notes'), false)
 })
 
 test('client y agent nunca ven users; solo admin', () => {

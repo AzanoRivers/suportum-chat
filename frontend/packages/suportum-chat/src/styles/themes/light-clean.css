@@ -35,6 +35,13 @@
   --arg-message: var(--color-text-primary);
   --color-status-closed: #d6458f;
   --color-status-priority: #a21caf;
+  --color-status-settled: #4d7c0f;
+  --color-pay-paid: #15803d;
+  --color-pay-partial: #0f766e;
+  --color-pay-voided: #475569;
+  --color-pay-underpaid: #c2410c;
+  --color-pay-overpaid: #4f46e5;
+  --color-pay-held: #8a5a14;
   --color-accent-dim:   #0066cc22;
   --color-accent-hover: #0055bb;
 }

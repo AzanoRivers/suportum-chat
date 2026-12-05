@@ -26,7 +26,7 @@ export function OrderProgress({ status, hasAgent }: OrderProgressProps) {
           <span className="order-progress__dot" aria-hidden="true">
             {step.state === 'done' && <Check size={10} strokeWidth={3} />}
           </span>
-          <span className="order-progress__label">{t(`orders.status.${step.id}`)}</span>
+          <span className="order-progress__label">{t(step.id === 'settled' ? 'orders.progressSettled' : `orders.status.${step.id}`)}</span>
         </li>
       ))}
       {cancelled && (

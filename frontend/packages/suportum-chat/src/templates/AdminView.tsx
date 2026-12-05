@@ -2,6 +2,7 @@ import { useCallback, useMemo } from 'react'
 import { MessageCircle, Headset, Tag, Package, Users, Settings } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { SlideStack } from '../organisms/SlideStack'
+import { useOpenOrderFromState } from '../hooks/useOpenOrderFromState'
 import { useBackHandler } from '../hooks/useBackHandler'
 import { useAuthStore } from '../store/authStore'
 import { useTicketStore } from '../store/ticketStore'
@@ -21,6 +22,8 @@ import { canSeeApp, orderAppsForRole } from '../lib/machines/directMachine'
 import { SupportApp } from './SupportApp'
 import { OsShell } from './OsShell'
 import { INBOX_APP } from './InboxApp'
+import { NOTES_APP } from './NotesApp'
+import { WALLET_APP } from './WalletApp'
 import type { AppDef, AppRenderProps } from '../organisms/AppLauncher'
 
 interface AdminViewProps {
@@ -74,7 +77,8 @@ function TicketAdminApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderPr
   )
 }
 
-function OrderAdminApp({ apiUrl, apiKey, onClose, setBackHandler }: AppRenderProps) {
+function OrderAdminApp({ apiUrl, apiKey, onClose, setBackHandler, initialState }: AppRenderProps) {
+  useOpenOrderFromState(initialState)
   const { role } = useAuthStore()
   const { selectedOrder, selectOrder } = useOrderStore()
   const backToList = useCallback(() => selectOrder(null), [selectOrder])
@@ -164,6 +168,8 @@ const ADMIN_DEFS: Record<(typeof ADMIN_APP_IDS)[number], AppDef> = {
     render: (p) => <UsersAdminApp {...p} />,
   },
   inbox: INBOX_APP,
+  notes: NOTES_APP,
+  wallet: WALLET_APP,
   settings: {
     id: 'settings',
     icon: Settings,

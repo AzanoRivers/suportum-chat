@@ -166,7 +166,7 @@ async function suportumGet(url) {
 
 // By Suportum id (uuid) or by the short reference ORD-XXXXXXXX
 const one = await suportumGet(`${base}/${orderId}`);
-console.log(one?.order?.status); // pending, active, taken, completed or cancelled
+console.log(one?.order?.status); // pending, active, taken, completed, settled or cancelled
 
 // By YOUR payment id (may return several orders, up to 50)
 const many = await suportumGet(`${base}?payment_id=${encodeURIComponent(chargeId)}`);
@@ -191,7 +191,7 @@ def suportum_get(url: str, params: dict = None):
 
 # By Suportum id (uuid) or by the short reference ORD-XXXXXXXX
 one = suportum_get(BASE + "/" + order_id)
-print(one["order"]["status"] if one else None)  # pending, active, taken, completed or cancelled
+print(one["order"]["status"] if one else None)  # pending, active, taken, completed, settled or cancelled
 
 # By YOUR payment id (may return several orders, up to 50)
 many = suportum_get(BASE, {"payment_id": charge_id})
@@ -654,6 +654,10 @@ def payment_sections(lang: str) -> List[Section]:
         ["<code>due_at</code>", O, "string", t("ISO 8601 date or date and time. Accepted: <code>YYYY-MM-DD</code>, <code>YYYY-MM-DDTHH:MM</code> and <code>YYYY-MM-DDTHH:MM:SS</code>, with an optional fraction of 1 to 9 digits (<code>.123</code>) and an optional zone, <code>Z</code> or an offset such as <code>+00:00</code> or <code>-03:00</code>. A final <code>Z</code> is saved as <code>+00:00</code>. Anything else answers <code>400 VALIDATION_ERROR</code> (for example <code>20261210</code>, a space instead of <code>T</code>, or <code>+0000</code>).",
                                                 "Fecha o fecha y hora ISO 8601. Se aceptan: <code>YYYY-MM-DD</code>, <code>YYYY-MM-DDTHH:MM</code> y <code>YYYY-MM-DDTHH:MM:SS</code>, con una fracción opcional de 1 a 9 dígitos (<code>.123</code>) y una zona opcional, <code>Z</code> o un desfase como <code>+00:00</code> o <code>-03:00</code>. Una <code>Z</code> final se guarda como <code>+00:00</code>. Cualquier otra cosa responde <code>400 VALIDATION_ERROR</code> (por ejemplo <code>20261210</code>, un espacio en lugar de <code>T</code> o <code>+0000</code>).")],
         ["<code>notes</code>", O, "string", t("Max 2000.", "Max 2000.")],
+        ["<code>estimated_at</code>", O, "string", t("Estimated delivery, ISO 8601 (stored as UTC). Not before 1 day ago nor after 2 years. Part of the body for idempotency.",
+                                                      "Entrega estimada, ISO 8601 (se guarda en UTC). No anterior a hace 1 día ni posterior a 2 años. Forma parte del cuerpo para la idempotencia.")],
+        ["<code>extra_details</code>", O, "array", t("Up to 20 of <code>{ label (1 to 60), value (0 to 500) }</code>, plain text. Additional data your customer and the staff can read and edit. Part of the body for idempotency.",
+                                                      "Hasta 20 de <code>{ label (1 a 60), value (0 a 500) }</code>, texto plano. Datos adicionales que tu cliente y el staff pueden leer y editar. Forma parte del cuerpo para la idempotencia.")],
         ["<code>items</code>", O, "array", t("Up to 50 of <code>{ sku?, name, quantity (&ge; 1), unit_amount (&ge; 0) }</code>. What was bought.",
                                              "Hasta 50 de <code>{ sku?, name, quantity (&ge; 1), unit_amount (&ge; 0) }</code>. Lo que se compró.")],
         ["<code>details</code>", O, "object", t("Free JSON with your own keys (server, plan, size, repository...). Depth up to 6 and up to 1000 values.",

@@ -151,9 +151,9 @@ def test_only_staff_participants_moderate():
 # ---------------------------------------------------------------------------
 
 def test_apps_for_role():
-    assert dm.apps_for_role("client") == ("chat", "support", "orders", "inbox", "profile")
-    assert dm.apps_for_role("agent") == ("chat", "support", "tickets", "orders", "inbox", "profile")
-    assert dm.apps_for_role("admin") == ("chat", "support", "tickets", "orders", "users", "inbox", "settings")
+    assert dm.apps_for_role("client") == ("chat", "support", "orders", "inbox", "notes", "wallet", "profile")
+    assert dm.apps_for_role("agent") == ("chat", "support", "tickets", "orders", "inbox", "notes", "wallet", "profile")
+    assert dm.apps_for_role("admin") == ("chat", "support", "tickets", "orders", "users", "inbox", "notes", "wallet", "settings")
     assert dm.apps_for_role("") == () and dm.apps_for_role("root") == () and dm.apps_for_role("ADMIN") == ()
 
 
