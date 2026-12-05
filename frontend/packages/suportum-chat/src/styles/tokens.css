@@ -14,6 +14,8 @@
   --color-bg-elevated: #112884;
   --color-bg-overlay:  rgba(7, 24, 93, 0.94);
   --color-bg-glass:    rgba(10, 30, 114, 0.88);
+  /* Velo translucido de los overlays de pantalla completa (dialogos, mantenimiento, aviso de sesion) */
+  --color-scrim:       rgba(3, 11, 58, 0.55);
 
   --color-border-subtle:  rgba(255, 255, 255, 0.06);
   --color-border-default: rgba(255, 255, 255, 0.14);

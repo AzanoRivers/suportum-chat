@@ -13,9 +13,9 @@
   max-height: 100dvh;
   padding: 1.5rem;
   overflow-y: auto;
-  background-color: var(--color-bg-overlay);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  background-color: var(--color-scrim);
+  -webkit-backdrop-filter: blur(5px) saturate(1.1);
+  backdrop-filter: blur(5px) saturate(1.1);
 }
 
 /* ── Tarjeta ─────────────────────────────────────────────────────── */

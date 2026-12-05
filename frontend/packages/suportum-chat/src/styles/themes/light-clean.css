@@ -7,6 +7,7 @@
   --color-bg-surface:   #ffffff;
   --color-bg-elevated:  #f0f0f8;
   --color-bg-overlay:   #e8e8f4;
+  --color-scrim:        rgba(232, 232, 244, 0.55);
 
   --color-border-subtle:  #e0e0ec;
   --color-border-default: #d0d0e4;
