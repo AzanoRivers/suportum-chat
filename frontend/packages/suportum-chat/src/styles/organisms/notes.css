@@ -102,7 +102,7 @@
 
 /* ── Tarjeta ──────────────────────────────────────────────────── */
 .note-card {
-  --card-accent: var(--color-status-pending);
+  --card-accent: var(--color-accent);
   /* Posicion del arrastre: JS la publica en el elemento; sin arrastre no hay desplazamiento. */
   --note-dx: 0px;
   --note-dy: 0px;
@@ -221,7 +221,7 @@
 /* Valores de partida (el estilo de una nota con color los pisa con las custom properties que publica JS) */
 .note-card,
 .note-editor {
-  --note-color: var(--color-status-pending);
+  --note-color: var(--color-accent);
   --note-ink: var(--color-text-primary);
   --note-tint: 30%;
 }
