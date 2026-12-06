@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useI18n } from '../i18n'
 import { useUsers } from '../hooks/useUsers'
 import { ApiError } from '../lib/api'
+import { useRoleName } from '../hooks/useRoleName'
+import { ROLE_IDS } from '../lib/roleNames'
 import type { User } from '../store/userStore'
 
 interface UserCreateFormProps {
@@ -12,6 +14,7 @@ interface UserCreateFormProps {
 
 export function UserCreateForm({ apiUrl, onSuccess, onCancel }: UserCreateFormProps) {
   const { t } = useI18n()
+  const roleName = useRoleName()
   const { createUser } = useUsers(apiUrl, false)
   const [email, setEmail] = useState('')
   const [username, setUsername] = useState('')
@@ -71,9 +74,7 @@ export function UserCreateForm({ apiUrl, onSuccess, onCancel }: UserCreateFormPr
         onChange={(e) => setRole(e.target.value as User['role'])}
         className="w-full px-3 py-2.5 text-base bg-(--color-bg-elevated) border border-(--color-border-default) rounded-sm text-(--color-text-primary) focus:outline-none focus:border-(--color-accent)"
       >
-        <option value="client">{t('users.roles.client')}</option>
-        <option value="agent">{t('users.roles.agent')}</option>
-        <option value="admin">{t('users.roles.admin')}</option>
+        {ROLE_IDS.map((id) => <option key={id} value={id}>{roleName(id)}</option>)}
       </select>
       <div className="flex gap-2 pt-1">
         <button

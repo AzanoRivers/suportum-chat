@@ -16,6 +16,7 @@ import {
   type StatusFilter,
 } from '../lib/userView'
 import { useUserViewStore } from '../store/userViewStore'
+import { useRoleName } from '../hooks/useRoleName'
 
 interface UserFiltersProps {
   /** Personas que pasan los filtros. */
@@ -31,6 +32,7 @@ interface UserFiltersProps {
 // Reutiliza las clases tickets-* de la barra y el panel: el patron visual es el mismo que el de Tickets.
 export function UserFilters({ shown, total, bannedCount, onInvite }: UserFiltersProps) {
   const { t } = useI18n()
+  const roleName = useRoleName()
   const panelId = useId()
   const roleFilter = useUserViewStore((s) => s.roleFilter)
   const statusFilter = useUserViewStore((s) => s.statusFilter)
@@ -53,7 +55,7 @@ export function UserFilters({ shown, total, bannedCount, onInvite }: UserFilters
 
   const roleOptions: { value: RoleFilter; label: string }[] = ROLE_FILTERS.map((value) => ({
     value,
-    label: value === 'all' ? t('common.all') : t(`users.roles.${value}`),
+    label: value === 'all' ? t('common.all') : roleName(value),
   }))
   const statusOptions: { value: StatusFilter; label: string }[] = STATUS_FILTERS.map((value) => ({
     value,

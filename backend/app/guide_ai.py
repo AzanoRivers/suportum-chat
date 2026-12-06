@@ -797,6 +797,8 @@ _GUIDE_AI = {
         "NOTES_LIMIT":                {"http": 409, "trigger": "The account already has 200 notes", "solution": "Delete a note"},
         "NOTE_COLOR_INVALID":         {"http": 422, "trigger": "Note color is not exactly #RRGGBB", "solution": "Send a 6 digit hex color or null"},
         "CURRENCY_NOT_SUPPORTED":     {"http": 422, "trigger": "A well formed currency code outside the closed list (USD, EUR, GBP, MXN, COP, CAD, AUD, BRL, ARS, CLP, PEN). The body carries supported", "solution": "Use one of the supported codes from GET /api/v1/projects/currency"},
+        "ROLE_NAME_INVALID":          {"http": 422, "trigger": "A role display name is empty, longer than 24 characters, or has control characters, line breaks, < or >", "solution": "Send a name of 1 to 24 plain characters or null for the default"},
+        "ROLE_NAME_DUPLICATE":        {"http": 422, "trigger": "Two of the three role display names are the same, ignoring case and accents", "solution": "Use a different name for each role"},
         "INSUFFICIENT_BALANCE":       {"http": 409, "trigger": "Wallet send (the admin balance) or withdraw (the account balance) in that currency is lower than the amount", "solution": "Use a smaller amount or the currency the account holds"},
         "NO_AGENT":                   {"http": 409, "trigger": "Order payment: the order has no agent yet", "solution": "Assign an agent first"},
         "ALREADY_SETTLED":            {"http": 409, "trigger": "Order payment: there is a live paid payment (after the last voided), or held on a settled order"},

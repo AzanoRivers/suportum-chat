@@ -13,6 +13,7 @@ import {
 } from '../lib/walletQuery'
 import { useAuthStore } from '../store/authStore'
 import { useWalletStore } from '../store/walletStore'
+import { useRoleName } from '../hooks/useRoleName'
 
 interface WalletAccountsProps {
   /** Se llama con la cuenta elegida (la vista del wallet la mira, o el formulario de envio la usa de destino). */
@@ -27,6 +28,7 @@ const SEARCH_DEBOUNCE_MS = 300
 // lista de tarjetas (no tabla). Solo se monta para el admin (el servidor lo exige tambien).
 export function WalletAccounts({ onSelect, excludeId = null }: WalletAccountsProps) {
   const { t, locale } = useI18n()
+  const roleName = useRoleName()
   const myId = useAuthStore((s) => s.userId)
   const allAccounts = useWalletStore((s) => s.accounts)
   const accounts = useMemo(() => withoutAccount(allAccounts, excludeId), [allAccounts, excludeId])
@@ -45,7 +47,7 @@ export function WalletAccounts({ onSelect, excludeId = null }: WalletAccountsPro
     void useWalletStore.getState().fetchAccounts(buildAccountsQuery(role, search))
   }, [role, search])
 
-  const roleOptions = ACCOUNT_ROLE_FILTERS.map((value) => ({ value, label: t(`wallet.accounts.roles.${value}`) }))
+  const roleOptions = ACCOUNT_ROLE_FILTERS.map((value) => ({ value, label: value === 'all' ? t('wallet.accounts.roleAll') : roleName(value, { plural: true }) }))
 
   return (
     <div className="wallet-accounts">
@@ -84,7 +86,7 @@ export function WalletAccounts({ onSelect, excludeId = null }: WalletAccountsPro
                     <UserRound size={14} aria-hidden="true" />
                     <span className="wallet-account-card__name">{account.name}</span>
                     {account.id === myId && <span className="wallet-tag">{t('wallet.accounts.you')}</span>}
-                    <span className="wallet-tag wallet-tag--role">{t(`wallet.accounts.roles.${account.role}`)}</span>
+                    <span className="wallet-tag wallet-tag--role">{roleName(account.role)}</span>
                   </span>
                   <span className="wallet-account-card__balances">
                     {account.balances.length > 0

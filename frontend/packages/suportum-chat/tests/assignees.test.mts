@@ -7,6 +7,7 @@ import {
 import { en } from '../src/i18n/en.ts'
 import { es } from '../src/i18n/es.ts'
 import { tokenizeCommandInput } from '../src/lib/commandTokens.ts'
+import { NO_ROLE_NAMES, fillRoleTokens } from '../src/lib/roleNames.ts'
 
 const mk = (id: string, username: string, role: Assignee['role'] = 'agent'): Assignee => ({ id, username, role })
 const LIST = [mk('1', 'root', 'admin'), mk('2', 'Ana'), mk('3', 'banana'), mk('4', 'anabel'), mk('5', 'zoe')]
@@ -73,10 +74,14 @@ test('assign: colores, comando azul y usuario como target', () => {
 })
 
 // assignResultMessage: cada codigo del contrato, con y sin usuario, en es y en.
-const lookup = (dict: Record<string, unknown>) => (key: string): string => {
-  const value = key.split('.').reduce<unknown>(
-    (acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined), dict)
-  return typeof value === 'string' ? value : `MISSING:${key}`
+// Igual que el `t` del proveedor de i18n: los marcadores de rol de las frases se rellenan con los nombres por defecto.
+const lookup = (dict: Record<string, unknown>) => {
+  const raw = (key: string): string => {
+    const value = key.split('.').reduce<unknown>(
+      (acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined), dict)
+    return typeof value === 'string' ? value : `MISSING:${key}`
+  }
+  return (key: string): string => fillRoleTokens(raw(key), NO_ROLE_NAMES, raw)
 }
 const CODES = [
   'NOT_A_SUPPORT_CHAT', 'TICKET_NOT_FOUND', 'INVALID_ARGS', 'USER_NOT_FOUND', 'AMBIGUOUS_USER', 'NOT_STAFF',

@@ -712,3 +712,9 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 - Barra unica de Notas: una sola fila con filtros, buscar, contador (cupo 12/200 o filtradas 3 de 12) y Nueva nota (solo icono en ancho estrecho), unos 65 px menos de alto; notas sin color usan el azul del chat.
 
 - Editor de Notas: selector de color como circulo junto al titulo que abre un modal cyberpunk con el selector; comentario "Solo tu ves tus notas." tenue y en cursiva.
+
+### Sesion 2026-12-06 (segunda parte): nombres de rol personalizados
+
+- b31/f34: el admin puede cambiar los nombres de Cliente, Agente y Admin (singular, plural automatico) desde la microapp "Roles" en Ajustes, con restablecer; guardado en `projects.settings.role_names` (GET/PUT/DELETE `/projects/role-names`, evento `roles:updated`); los nombres se aplican en toda la interfaz con un helper central y marcadores en i18n.
+- El Home muestra el rol con el color de cada rol (Cliente, Agente, Admin).
+- Verificacion: backend 3841 tests, frontend 1045 tests, typecheck, build y audit-css limpios.

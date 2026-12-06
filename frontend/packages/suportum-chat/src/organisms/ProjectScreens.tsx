@@ -15,6 +15,7 @@ import { CurrencySelect } from '../molecules/CurrencySelect'
 import { DangerZone } from './DangerZone'
 import { IntegrationsPanel } from './IntegrationsPanel'
 import { ProjectKeySection } from './ProjectKeySection'
+import { RoleNamesForm } from './RoleNamesForm'
 import { useProjectSettings, type ProjectSettingsApi } from '../hooks/useProjectSettings'
 import type { Position, ThemeId } from '../lib/projectResponse'
 import { useAuthStore } from '../store/authStore'
@@ -350,6 +351,16 @@ function CurrencyForm() {
       </SettingsSection>
       <SaveBar feedback={feedback} saving={saving} label={t('settings.save')} />
     </form>
+  )
+}
+
+// ── Nombres de los roles ─────────────────────────────────────────────
+export function ProjectRolesScreen({ apiUrl }: { apiUrl: string }) {
+  const { t } = useI18n()
+  return (
+    <ProjectScreen apiUrl={apiUrl} title={t('settings.screens.roles')}>
+      {() => <RoleNamesForm />}
+    </ProjectScreen>
   )
 }
 

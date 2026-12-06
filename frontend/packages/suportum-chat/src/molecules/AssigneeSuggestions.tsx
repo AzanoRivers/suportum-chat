@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { CornerDownLeft, UserCheck } from 'lucide-react'
 import { Spinner } from '../atoms/Spinner'
 import { useI18n } from '../i18n'
+import { RoleBadge } from './RoleBadge'
 import type { Assignee } from '../lib/assignees'
 import type { AssigneesStatus } from '../hooks/useAssignees'
 
@@ -105,7 +106,7 @@ export function AssigneeSuggestions({ items, status, activeIndex, listId, onSele
             >
               <span className="command-suggest__main">
                 <span className="command-suggest__name assignee-suggest__name">{item.name}</span>
-                <span className={`badge badge--role-${item.role}`}>{t(`users.roles.${item.role}`)}</span>
+                <RoleBadge role={item.role} />
                 {item.assigned && <span className="assignee-suggest__tag">{t('chat.assignAssigned')}</span>}
               </span>
               <CornerDownLeft size={13} className="command-suggest__enter" />

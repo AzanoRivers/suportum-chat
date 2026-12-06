@@ -7,6 +7,7 @@ import { useNoteStore } from './noteStore'
 import { useNoteViewStore } from './noteViewStore'
 import { useOrderStore } from './orderStore'
 import { useOrderViewStore } from './orderViewStore'
+import { useRoleNamesStore } from './roleNamesStore'
 import { useServerKeyStore } from './serverKeyStore'
 import { useSupportStore } from './supportStore'
 import { useTicketStore } from './ticketStore'
@@ -51,6 +52,8 @@ export function clearListOwner(): void {
   useOrderViewStore.getState().reset()
   // Y la del Wallet (filtros y cuenta que se miraba).
   useWalletViewStore.getState().reset()
+  // Los nombres de rol son del proyecto de la sesion que cierra (no se descartan al cambiar de dueno: se recargan con el usuario).
+  useRoleNamesStore.getState().reset()
 }
 
 /**

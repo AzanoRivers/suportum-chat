@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useI18n } from '../i18n'
 import { useAuthStore } from '../store/authStore'
 import { apiClient, ApiError } from '../lib/api'
+import { useRoleName } from '../hooks/useRoleName'
+import { ROLE_IDS } from '../lib/roleNames'
 import type { User } from '../store/userStore'
 
 interface UserEditFormProps {
@@ -13,6 +15,7 @@ interface UserEditFormProps {
 
 export function UserEditForm({ user, apiUrl: _apiUrl, onSuccess, onCancel }: UserEditFormProps) {
   const { t } = useI18n()
+  const roleName = useRoleName()
   const { userId } = useAuthStore()
   const [role, setRole] = useState<User['role']>(user.role)
   const [isActive, setIsActive] = useState(user.is_active)
@@ -50,9 +53,7 @@ export function UserEditForm({ user, apiUrl: _apiUrl, onSuccess, onCancel }: Use
           onChange={(e) => setRole(e.target.value as User['role'])}
           className="w-full px-3 py-2.5 text-base bg-(--color-bg-elevated) border border-(--color-border-default) rounded-sm text-(--color-text-primary) focus:outline-none focus:border-(--color-accent)"
         >
-          <option value="client">{t('users.roles.client')}</option>
-          <option value="agent">{t('users.roles.agent')}</option>
-          <option value="admin">{t('users.roles.admin')}</option>
+          {ROLE_IDS.map((id) => <option key={id} value={id}>{roleName(id)}</option>)}
         </select>
       </div>
       <div className="flex items-center gap-3">

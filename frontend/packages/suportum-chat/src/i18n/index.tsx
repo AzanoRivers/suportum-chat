@@ -3,6 +3,8 @@ import { en } from './en'
 import { es } from './es'
 import { LEGACY_KEYS, STORAGE_KEYS, readStorageMigrating, writeStorage } from '../lib/safeStorage'
 import { usePersistence } from '../providers/PersistenceContext'
+import { useRoleNamesStore } from '../store/roleNamesStore'
+import { fillRoleTokens } from '../lib/roleNames'
 
 export type Locale = 'en' | 'es'
 
@@ -64,9 +66,11 @@ export function I18nProvider({ children, initialLocale }: I18nProviderProps) {
     writeStorage(STORAGE_KEYS.locale, next, persist)
   }
 
-  const t = (key: string): string => {
-    return resolve(LOCALES[locale] as unknown as Record<string, unknown>, key)
-  }
+  // Los nombres de rol personalizados del proyecto (f34): las frases con marcadores `{role.client}` salen con ellos. Al cambiar los
+  // nombres el proveedor se vuelve a pintar y todo consumidor de `t` con el.
+  const roleNames = useRoleNamesStore((s) => s.names)
+  const raw = (key: string): string => resolve(LOCALES[locale] as unknown as Record<string, unknown>, key)
+  const t = (key: string): string => fillRoleTokens(raw(key), roleNames, raw)
 
   return (
     <I18nContext.Provider value={{ locale, setLocale, t }}>

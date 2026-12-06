@@ -311,6 +311,17 @@ Spec: `features/28-feature-multi-currency.md`. One closed list, a single constan
 - An order without currency uses the project default when it is paid. Each order and each movement keeps its own currency. An order with live payments cannot receive a payment in another currency (`400 VALIDATION_ERROR`). A stored default that is not in the list (from before the closed list) falls back to `USD`.
 - Wallet: balances per currency (see `GET /wallet` above, with `default_currency`), `GET /wallet/entries?currency=EUR` filters and its `totals` are per currency, never added across currencies. A send or withdraw needs balance in its own currency (`409 INSUFFICIENT_BALANCE`).
 
+### Role Display Names (b31)
+
+Spec: `features/31-feature-role-names.md`. The admin can change the names shown for the roles `client`, `agent` and `admin`. Only the displayed text changes: internal roles, tokens and every `role` field of every response stay `client`, `agent`, `admin`. Singular only, the plural is built by the frontend. Stored in `settings.role_names` (`{ client?, agent?, admin? }`, no migration, the rest of `settings` is kept). A role without name uses the frontend default.
+
+- `GET /api/v1/projects/role-names` (any authenticated role): `{ role_names: { client: string|null, agent: string|null, admin: string|null } }` (`null` = default).
+- `PUT /api/v1/projects/role-names` (admin only). Strict body `{ client?, agent?, admin? }` (unknown fields, non strings and a body that is not an object are `400 VALIDATION_ERROR`). An absent field is not touched, an explicit `null` goes back to the default. Each name is trimmed and must have 1 to 24 characters, with no control characters or line breaks and no `<` or `>` (`422 ROLE_NAME_INVALID`). The resulting three names cannot repeat, ignoring case and accents, and that includes names already stored (`422 ROLE_NAME_DUPLICATE`). Nothing is saved if any field fails. Answers the same object as the GET. A call that changes nothing saves nothing and sends no event.
+- `DELETE /api/v1/projects/role-names` (admin only): removes `role_names` from `settings`, `204`.
+- `PATCH /projects/me` with `settings.role_names` goes through the same validation and normalization (`null` resets them).
+- Security events `role_names_changed` and `role_names_reset`: `{ user_id, roles }` with the touched internal roles, never the texts.
+- Socket.IO: after a change or reset the server emits `roles:updated` (no payload) to every socket of the project namespace (`/<api_key>`) so clients reload the names.
+
 ### Test Orders Seed Script
 
 `scripts\seed_orders.py` fills a project with 60 realistic orders (reproducible, fixed seed) for UI work. It reads the same database as the app (`DATABASE_URL`) and prints the path before acting. Seeded orders carry `"_seed": "orders-v1"` in `details`; created users are `seed_*` with `@seed.invalid` emails and cannot log in. Besides `details._seed`, every seeded order carries `idempotency_key = seed:orders-v1:NNN`, a column a chat client cannot set: `--clean` only deletes orders with both marks and `seed_*` users of role client or agent (never an admin), and a real order that merely copies `_seed` neither gets deleted nor blocks seeding. If the database is not the development default (`backend/data/suportum.db`) the script prints a warning and requires `--yes` to seed or clean. 12 of the 60 orders follow the API intake contract (`source = 'api'`, guest, `payment_id`, `external_order_id`, `customer_email`, `details.payment`, `details.items` as objects); the reference `ORD-XXXXXXXX` is derived by the backend, it is not seeded. `--clean-legacy` removes the orders of the previous script version (`source='chat'`, no `idempotency_key`, `_seed` and `details.reference` like `ORD-1xxx`, or details with only the mark) for the given project only, in one transaction, printing how many first; it can be combined with `--reset`, and seeding is refused while such orders exist.
@@ -405,6 +416,8 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 | `NOTE_COLOR_INVALID` | 422 | Note `color` is not exactly `#RRGGBB` |
 | `CURRENCY_NOT_SUPPORTED` | 422 | A well formed currency code outside the closed list. The body also carries `supported` (the accepted codes) |
 | `INSUFFICIENT_BALANCE` | 409 | Wallet `send` (the admin) or `withdraw` (the account) with less balance than the amount in THAT currency |
+| `ROLE_NAME_INVALID` | 422 | A role display name is empty, longer than 24 characters, or has control characters, line breaks, `<` or `>` |
+| `ROLE_NAME_DUPLICATE` | 422 | Two of the three role display names are the same, ignoring case and accents |
 
 ### Business Logic Errors
 
@@ -744,6 +757,17 @@ Spec: `features/28-feature-multi-currency.md`. Una lista cerrada, una única con
 - Una orden sin moneda usa la por defecto del proyecto al pagarse. Cada orden y cada movimiento conserva su moneda. Una orden con pagos vigentes no puede recibir un pago en otra moneda (`400 VALIDATION_ERROR`). Una moneda por defecto guardada que no está en la lista (de antes de la lista cerrada) cae a `USD`.
 - Wallet: saldos por moneda (ver `GET /wallet` arriba, con `default_currency`), `GET /wallet/entries?currency=EUR` filtra y sus `totals` son por moneda, nunca sumados entre monedas. Un envío o retiro necesita saldo en su propia moneda (`409 INSUFFICIENT_BALANCE`).
 
+### Nombres de los roles (b31)
+
+Spec: `features/31-feature-role-names.md`. El admin puede cambiar los nombres que se muestran para los roles `client`, `agent` y `admin`. Solo cambia el texto mostrado: los roles internos, los tokens y todo campo `role` de toda respuesta siguen siendo `client`, `agent`, `admin`. Solo singular, el plural lo arma el frontend. Se guarda en `settings.role_names` (`{ client?, agent?, admin? }`, sin migración, el resto de `settings` se conserva). Un rol sin nombre usa el defecto del frontend.
+
+- `GET /api/v1/projects/role-names` (cualquier rol autenticado): `{ role_names: { client: string|null, agent: string|null, admin: string|null } }` (`null` = defecto).
+- `PUT /api/v1/projects/role-names` (solo admin). Cuerpo estricto `{ client?, agent?, admin? }` (campos desconocidos, valores que no son texto y un cuerpo que no es objeto son `400 VALIDATION_ERROR`). Un campo ausente no se toca, un `null` explícito vuelve al defecto. Cada nombre se recorta y debe tener de 1 a 24 caracteres, sin caracteres de control ni saltos de línea y sin `<` ni `>` (`422 ROLE_NAME_INVALID`). Los tres nombres resultantes no pueden repetirse, sin importar mayúsculas ni acentos, e incluye los ya guardados (`422 ROLE_NAME_DUPLICATE`). Si un campo falla no se guarda nada. Responde el mismo objeto que el GET. Una llamada que no cambia nada no guarda ni emite evento.
+- `DELETE /api/v1/projects/role-names` (solo admin): quita `role_names` de `settings`, `204`.
+- `PATCH /projects/me` con `settings.role_names` pasa por la misma validación y normalización (`null` los restablece).
+- Eventos de seguridad `role_names_changed` y `role_names_reset`: `{ user_id, roles }` con los roles internos tocados, nunca los textos.
+- Socket.IO: tras un cambio o restablecimiento el servidor emite `roles:updated` (sin payload) a todos los sockets del namespace del proyecto (`/<api_key>`) para que los clientes recarguen los nombres.
+
 ### Script de Datos de Prueba de Órdenes
 
 `scripts\seed_orders.py` puebla un proyecto con 60 órdenes realistas (reproducibles, semilla fija) para trabajar la interfaz. Usa la misma base que la app (`DATABASE_URL`) y muestra la ruta antes de actuar. Las órdenes sembradas llevan `"_seed": "orders-v1"` en `details`; los usuarios creados son `seed_*` con correo `@seed.invalid` y no pueden iniciar sesión. Además de `details._seed`, cada orden sembrada lleva `idempotency_key = seed:orders-v1:NNN`, una columna que un cliente del chat no puede fijar: `--clean` solo borra órdenes con ambas marcas y usuarios `seed_*` de rol client o agent (jamás un admin), y una orden real que solo copie `_seed` ni se borra ni bloquea la siembra. Si la base no es la de desarrollo por defecto (`backend/data/suportum.db`) el script imprime un aviso y exige `--yes` para sembrar o limpiar. 12 de las 60 órdenes siguen el contrato de ingreso por API (`source = 'api'`, invitados, `payment_id`, `external_order_id`, `customer_email`, `details.payment`, `details.items` como objetos); la referencia `ORD-XXXXXXXX` la deriva el backend, no se siembra. `--clean-legacy` borra las órdenes de la versión anterior del script (`source='chat'`, sin `idempotency_key`, `_seed` y `details.reference` tipo `ORD-1xxx`, o details solo con la marca) solo del proyecto indicado, en una transacción y mostrando antes cuántas; se puede combinar con `--reset`, y sembrar se rechaza mientras existan.
@@ -838,6 +862,8 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 | `NOTE_COLOR_INVALID` | 422 | El `color` de la nota no es exactamente `#RRGGBB` |
 | `CURRENCY_NOT_SUPPORTED` | 422 | Un código de moneda bien formado fuera de la lista cerrada. El cuerpo también lleva `supported` (los códigos aceptados) |
 | `INSUFFICIENT_BALANCE` | 409 | `send` (el admin) o `withdraw` (la cuenta) de wallet con menos saldo que el monto en ESA moneda |
+| `ROLE_NAME_INVALID` | 422 | Un nombre de rol está vacío, tiene más de 24 caracteres, o lleva caracteres de control, saltos de línea, `<` o `>` |
+| `ROLE_NAME_DUPLICATE` | 422 | Dos de los tres nombres de rol son iguales, sin importar mayúsculas ni acentos |
 
 ### Errores de Lógica de Negocio
 

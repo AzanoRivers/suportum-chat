@@ -46,11 +46,10 @@
   font-size: 0.8rem; font-weight: 500; color: var(--color-text-secondary);
   flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+/* Insignia del rol (RoleBadge con los colores de .badge--role-*): aqui solo el tamano compacto de la franja. */
 .app-user-role {
   font-size: 0.58rem; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase;
-  color: var(--color-text-muted); background: rgba(255,255,255,0.05);
-  border: 1px solid rgba(255,255,255,0.1); border-radius: 4px;
-  padding: 2px 6px; flex-shrink: 0;
+  border-radius: 4px; padding: 2px 6px; flex-shrink: 0; white-space: nowrap;
 }
 .app-icon-grid {
   flex: 1; overflow-y: auto; overflow-x: hidden;

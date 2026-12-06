@@ -6,10 +6,12 @@ import { selectNewOrderCount, useNotificationStore } from '../store/notification
 import { selectInboxDot, useInboxStore } from '../store/inboxStore'
 import { NotifyDot } from '../atoms/NotifyDot'
 import { TooltipBubble } from '../molecules/TooltipBubble'
+import { RoleBadge } from '../molecules/RoleBadge'
 import { SparkLayer } from '../molecules/SparkLayer'
 import { useSparkBurst } from '../hooks/useSparkBurst'
 import { useHoverTooltip } from '../hooks/useHoverTooltip'
 import { isStaffOnlyApp } from '../lib/launcherApps'
+import { isRoleId } from '../lib/roleNames'
 import { formatBadgeCount } from '../lib/orderIntake'
 import { tipKeysForRole, type TooltipContent } from '../lib/tooltip'
 import { clearLauncherEntrance, peekLauncherEntrance } from '../lib/authAnimation'
@@ -147,11 +149,6 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
 
   const liteDelay = entrance === 'glitch' ? ENTRANCE_START_MS + (count - 1) * entranceStepMs(count) : 0
 
-  const roleLabel = role === 'client' ? t('users.roles.client')
-    : role === 'agent' ? t('users.roles.agent')
-    : role === 'admin' ? t('users.roles.admin')
-    : ''
-
   return (
     <div ref={rootRef} className="app-launcher widget-bg" {...sparkPointer}>
       {/* Decorativo: piso synthwave en perspectiva, solo CSS */}
@@ -169,11 +166,7 @@ export function AppLauncher({ apps, username, role, onOpen, onDisconnect }: AppL
           <span className="app-user-name">
             {username}
           </span>
-          {roleLabel && (
-            <span className="app-user-role">
-              {roleLabel}
-            </span>
-          )}
+          {isRoleId(role) && <RoleBadge role={role} className="app-user-role" />}
         </div>
       )}
 

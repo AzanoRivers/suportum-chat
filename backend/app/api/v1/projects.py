@@ -6,6 +6,9 @@ GET    /projects/maintenance-status -> { maintenance, message } (publico, b27)
 PUT    /projects/maintenance        -> activa o apaga el mantenimiento (admin, b27)
 GET    /projects/currency           -> { default, supported } (cualquier rol, b28)
 PUT    /projects/currency           -> cambia la moneda por defecto (admin, b28)
+GET    /projects/role-names         -> nombres mostrados de los roles (cualquier rol, b31)
+PUT    /projects/role-names         -> cambia los nombres de los roles (admin, b31)
+DELETE /projects/role-names         -> restablece los nombres de los roles (admin, b31)
 GET    /projects/me            -> datos del proyecto (admin)
 PATCH  /projects/me            -> actualiza name y/o settings (admin)
 POST   /projects/me/rotate-key -> rota el api_key (admin)
@@ -18,15 +21,16 @@ import json
 import logging
 import re
 import secrets
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Optional, Union
 
 import aiosqlite
-from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 
 from app.config import settings
 from app.core.client_ip import client_ip as resolve_client_ip
-from app.core import currency as currencies, maintenance, wallet
+from app.core import currency as currencies, maintenance, role_names as roles, wallet
 from app.core.domain import domain_allowed, domain_enforced, extract_request_domain
 from app.core.errors import error_response
 from app.core.guards import get_scoped_project, require_admin
@@ -36,6 +40,8 @@ from app.core.security_events import (
     KIND_MAINTENANCE_CHANGED,
     KIND_PROJECT_DOMAIN_POLICY_CHANGED,
     KIND_PROJECT_KEY_ROTATED,
+    KIND_ROLE_NAMES_CHANGED,
+    KIND_ROLE_NAMES_RESET,
     record_event,
 )
 from app.core.upload import (
@@ -357,8 +363,174 @@ async def set_currency(
 
 
 # ---------------------------------------------------------------------------
+# b31: nombres personalizados de los roles
+# ---------------------------------------------------------------------------
+
+class RoleNamesBody(BaseModel):
+    """Cada campo ausente no se toca; `null` explicito vuelve al nombre por defecto; texto fija el nombre."""
+    model_config = ConfigDict(extra="forbid")
+    client: Optional[StrictStr] = None
+    agent: Optional[StrictStr] = None
+    admin: Optional[StrictStr] = None
+
+
+async def _load_settings(db: aiosqlite.Connection, project_id: str) -> Optional[Dict[str, Any]]:
+    """Settings del proyecto activo (siempre filtrado por project_id), o None si no existe."""
+    async with db.execute("SELECT settings FROM projects WHERE id = ? AND is_active = 1", (project_id,)) as cursor:
+        row = await cursor.fetchone()
+    return None if row is None else roles.parse_settings(row["settings"])
+
+
+async def _store_settings(db: aiosqlite.Connection, project_id: str, new_settings: Dict[str, Any]) -> None:
+    await db.execute(
+        "UPDATE projects SET settings = ?, updated_at = ? WHERE id = ?",
+        (json.dumps(new_settings), now_iso(), project_id),
+    )
+    await db.commit()
+
+
+async def _namespace_of(db: aiosqlite.Connection, project_id: str) -> Optional[str]:
+    async with db.execute("SELECT api_key FROM projects WHERE id = ? AND is_active = 1", (project_id,)) as cursor:
+        row = await cursor.fetchone()
+    return None if row is None else "/" + row["api_key"]
+
+
+@router.get("/role-names")
+async def get_role_names(
+    scoped: dict = Depends(get_scoped_project),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> dict:
+    """Nombres mostrados de los roles (cualquier rol autenticado). `null` en un rol: se usa el nombre por defecto del frontend."""
+    current = await _load_settings(db, scoped["project"]["id"])
+    if current is None:
+        return error_response("NOT_FOUND", 404)
+    return roles.view(roles.from_settings(current))
+
+
+@router.put("/role-names")
+async def set_role_names(
+    body: RoleNamesBody,
+    request: Request,
+    scoped: dict = require_admin,
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """
+    Cambia los nombres mostrados de los roles (solo admin), guardados en `settings.role_names` (el resto de `settings` se
+    conserva). Ausente no se toca, `null` vuelve al defecto. Cada nombre se recorta y debe tener 1 a 24 caracteres sin control,
+    `<` ni `>` (422 ROLE_NAME_INVALID); los tres nombres resultantes no pueden repetirse sin importar mayusculas ni acentos
+    (422 ROLE_NAME_DUPLICATE). Sin cambios reales no se guarda, ni se audita, ni se avisa por socket. Tras un cambio se emite
+    `roles:updated` al namespace del proyecto. El evento de seguridad lleva los roles tocados, nunca los textos.
+    """
+    project_id: str = scoped["project"]["id"]
+
+    sent: Dict[str, Optional[str]] = {}
+    for role in roles.ROLES:
+        if role not in body.model_fields_set:
+            continue
+        value = getattr(body, role)
+        if value is None:
+            sent[role] = None
+            continue
+        cleaned = roles.clean_name(value)
+        if cleaned is None:
+            return error_response(roles.CODE_INVALID, 422)
+        sent[role] = cleaned
+
+    current = await _load_settings(db, project_id)
+    if current is None:
+        return error_response("NOT_FOUND", 404)
+    previous = roles.from_settings(current)
+    result = dict(previous)
+    result.update(sent)
+    if roles.has_duplicates(result):
+        return error_response(roles.CODE_DUPLICATE, 422)
+
+    touched = [role for role in roles.ROLES if role in sent and result[role] != previous[role]]
+    if not touched:
+        return roles.view(previous)
+
+    await _store_settings(db, project_id, roles.apply_to_settings(current, result))
+
+    await record_event(
+        db,
+        KIND_ROLE_NAMES_CHANGED,
+        "info",
+        {"user_id": scoped["user_id"], "roles": touched},
+        project_id=project_id,
+        ip=resolve_client_ip(request),
+    )
+    logger.info("role_names_changed project=%s user=%s roles=%s", project_id, scoped["user_id"], ",".join(touched))
+
+    namespace = await _namespace_of(db, project_id)
+    if namespace is not None:
+        await roles.broadcast_updated(sio, namespace)
+    return roles.view(result)
+
+
+@router.delete("/role-names", status_code=204)
+async def reset_role_names(
+    request: Request,
+    scoped: dict = require_admin,
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """
+    Restablece los tres nombres (solo admin): quita `role_names` de `settings` y conserva el resto. 204. Si ya no habia nombres
+    propios no se guarda, ni se audita, ni se avisa por socket; si los habia se emite `roles:updated`.
+    """
+    project_id: str = scoped["project"]["id"]
+    current = await _load_settings(db, project_id)
+    if current is None:
+        return error_response("NOT_FOUND", 404)
+    previous = roles.from_settings(current)
+    had_names = any(previous.values()) or roles.SETTINGS_KEY in current
+    if not had_names:
+        return Response(status_code=204)
+
+    await _store_settings(db, project_id, roles.apply_to_settings(current, roles.empty_names()))
+
+    cleared = [role for role in roles.ROLES if previous[role]]
+    await record_event(
+        db,
+        KIND_ROLE_NAMES_RESET,
+        "info",
+        {"user_id": scoped["user_id"], "roles": cleared},
+        project_id=project_id,
+        ip=resolve_client_ip(request),
+    )
+    logger.info("role_names_reset project=%s user=%s", project_id, scoped["user_id"])
+
+    namespace = await _namespace_of(db, project_id)
+    if namespace is not None:
+        await roles.broadcast_updated(sio, namespace)
+    return Response(status_code=204)
+
+
+# ---------------------------------------------------------------------------
 # Endpoints de administracion del proyecto (requieren JWT de admin)
 # ---------------------------------------------------------------------------
+
+def _checked_role_names(raw: Any) -> Union[roles.RoleNames, JSONResponse]:
+    """
+    Valida un `role_names` llegado por `PATCH /projects/me` con las mismas reglas que PUT /projects/role-names: un objeto con
+    solo client, agent y admin (texto valido o null); `null` lo restablece. Devuelve los nombres normalizados o la respuesta de error.
+    """
+    names = roles.empty_names()
+    if raw is None:
+        return names
+    if not isinstance(raw, dict) or any(key not in roles.ROLES for key in raw):
+        return error_response("VALIDATION_ERROR", 400)
+    for role in roles.ROLES:
+        value = raw.get(role)
+        if value is None:
+            continue
+        cleaned = roles.clean_name(value)
+        if cleaned is None:
+            return error_response(roles.CODE_INVALID, 422)
+        names[role] = cleaned
+    if roles.has_duplicates(names):
+        return error_response(roles.CODE_DUPLICATE, 422)
+    return names
+
 
 @router.get("/me")
 async def get_project_me(
@@ -396,6 +568,8 @@ async def update_project_me(
 
     project = dict(row)
 
+    project_settings = roles.parse_settings(project.get("settings"))
+
     # Construir campos a actualizar (nombres hardcodeados, no de inputs del usuario)
     update_fields = {}
 
@@ -408,12 +582,21 @@ async def update_project_me(
         # b28: la moneda por defecto solo se cambia con un valor de la lista cerrada (tambien por esta via)
         if "wallet_currency" in body.settings and not currencies.is_supported(body.settings["wallet_currency"]):
             return currencies.not_supported_response()
-        try:
-            existing = json.loads(project.get("settings") or "{}")
-        except (ValueError, TypeError):
-            existing = {}
+        existing = project_settings
         merged = {**existing, **body.settings}
+        # b31: los nombres de los roles tambien pasan por la misma validacion por esta via (se normalizan al guardar)
+        if roles.SETTINGS_KEY in body.settings:
+            checked = _checked_role_names(body.settings[roles.SETTINGS_KEY])
+            if isinstance(checked, JSONResponse):
+                return checked
+            merged = roles.apply_to_settings(merged, checked)
         update_fields["settings"] = json.dumps(merged)
+
+    names_changed = (
+        body.settings is not None
+        and roles.SETTINGS_KEY in body.settings
+        and roles.from_settings(json.loads(update_fields["settings"])) != roles.from_settings(project_settings)
+    )
 
     policy_changed = False
     if body.enforce_domain is not None:
@@ -442,6 +625,9 @@ async def update_project_me(
             ip=resolve_client_ip(request),
         )
         logger.info("project_domain_policy_changed project=%s user=%s", project_id, scoped["user_id"])
+
+    if names_changed:
+        await roles.broadcast_updated(sio, "/" + project["api_key"])
 
     # Retornar estado actualizado
     async with db.execute(

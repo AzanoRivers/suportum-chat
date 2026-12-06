@@ -52,6 +52,9 @@ KIND_WALLET_TRANSFER = "wallet_transfer"
 KIND_MAINTENANCE_CHANGED = "maintenance_changed"
 # b28: el admin cambia la moneda por defecto del chat (una fila por accion, info; payload con el usuario y las monedas anterior y nueva).
 KIND_CURRENCY_CHANGED = "currency_changed"
+# b31: el admin cambia o restablece los nombres de los roles (una fila por accion, info; payload con el usuario y los roles tocados, NUNCA los textos).
+KIND_ROLE_NAMES_CHANGED = "role_names_changed"
+KIND_ROLE_NAMES_RESET = "role_names_reset"
 # b23 T5: login, registro o socket con `enforce_domain = 1` desde un dominio que no es el del proyecto (agregado por IP, superficie y hora).
 KIND_DOMAIN_MISMATCH = "domain_mismatch"
 

@@ -1,0 +1,28 @@
+/* Microapp "Roles" de Ajustes (solo admin): contador de cada campo, vista previa con las insignias de color y el boton de
+   restablecer. La tarjeta, los campos y la barra de guardar vienen de molecules/settings.css; el boton, de integrations.css;
+   las insignias de rol, de molecules/badges.css. */
+
+.role-names__counter {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  line-height: 1.3;
+  text-align: right;
+}
+.role-names__counter--over { color: var(--color-status-cancelled); font-weight: 600; }
+
+.role-names__preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+}
+/* Un nombre largo se parte en vez de salirse de la tarjeta. */
+.role-names__preview .badge { max-width: 100%; overflow-wrap: anywhere; }
+
+.role-names__reset { width: 100%; }

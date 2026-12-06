@@ -8,6 +8,7 @@ import { useSessionVerifier } from '../hooks/useSessionVerifier'
 import { useMessageAlert } from '../hooks/useMessageAlert'
 import { useOrderIntakeAlert } from '../hooks/useOrderIntakeAlert'
 import { useDirectSync } from '../hooks/useDirectSync'
+import { useRoleNamesSync } from '../hooks/useRoleNamesSync'
 import { useBanState } from '../hooks/useBanState'
 import { useSocketAuth } from '../hooks/useSocketAuth'
 import { useSessionWatch } from '../hooks/useSessionWatch'
@@ -92,6 +93,7 @@ function SuportumChatInner({
   useMessageAlert(apiKey)
   useOrderIntakeAlert(apiKey)
   useDirectSync(apiUrl, apiKey)
+  useRoleNamesSync(apiKey)
   useBanState(apiKey)
   const checkSession = useSessionWatch()
   useSocketAuth(apiKey, checkSession)

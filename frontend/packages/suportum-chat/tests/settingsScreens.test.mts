@@ -14,7 +14,7 @@ import { en } from '../src/i18n/en.ts'
 import { es } from '../src/i18n/es.ts'
 
 test('el admin ve solo las pantallas del proyecto, en orden', () => {
-  assert.deepEqual([...screensForRole('admin')], ['key', 'appearance', 'identity', 'currency', 'integrations', 'account', 'danger'])
+  assert.deepEqual([...screensForRole('admin')], ['key', 'appearance', 'identity', 'currency', 'roles', 'integrations', 'account', 'danger'])
 })
 
 test('client y agent ven solo lo personal, en orden', () => {
