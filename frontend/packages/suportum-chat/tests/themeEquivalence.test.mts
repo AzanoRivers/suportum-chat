@@ -77,7 +77,17 @@ test('el selector heredado .theme-dark-dragon equivale a .theme-crew-dragon', ()
   assert.deepEqual(compareCss(BEFORE, renamed, 'crew-dragon').diffs, [])
 })
 
+test('--allow-additions acepta reglas nuevas pero no cambios en lo que ya existia', () => {
+  const extra = `${BEFORE}\n.suportum-root .nuevo { color: red; }`
+  assert.ok(compareCss(BEFORE, extra, 'crew-dragon').diffs.length > 0)
+  const ok = compareCss(BEFORE, extra, 'crew-dragon', true)
+  assert.deepEqual(ok.diffs, [])
+  assert.equal(ok.additions, 1)
+  const changed = extra.replace('0.28', '0.30')
+  assert.equal(compareCss(BEFORE, changed, 'crew-dragon', true).diffs.length, 1)
+})
+
 const baseline = process.env.SUPORTUM_THEME_BASELINE
 test('CSS real del paquete contra la linea base (SUPORTUM_THEME_BASELINE)', { skip: baseline ? false : 'sin SUPORTUM_THEME_BASELINE: ver scripts/theme-equivalence.mjs' }, async () => {
-  assert.equal(await main(['--baseline', baseline as string]), 0)
+  assert.equal(await main(['--baseline', baseline as string, '--allow-additions']), 0)
 })

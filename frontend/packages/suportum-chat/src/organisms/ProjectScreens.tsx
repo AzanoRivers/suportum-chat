@@ -5,7 +5,10 @@ import { useTheme } from '../providers/ThemeProvider'
 import { Input } from '../atoms/Input'
 import { Spinner } from '../atoms/Spinner'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
-import { ThemeCard } from '../molecules/ThemeCard'
+import { ThemePicker } from './ThemePicker'
+import { PositionPicker } from '../molecules/PositionPicker'
+import { ButtonLabelField } from '../molecules/ButtonLabelField'
+import { SettingsDivider } from '../molecules/SettingsDivider'
 import { LogoUploader } from '../molecules/LogoUploader'
 import { SettingsFrame } from '../molecules/SettingsFrame'
 import { SettingsSection } from '../molecules/SettingsSection'
@@ -18,7 +21,9 @@ import { ProjectKeySection } from './ProjectKeySection'
 import { RoleNamesForm } from './RoleNamesForm'
 import { useProjectSettings, type ProjectSettingsApi } from '../hooks/useProjectSettings'
 import type { Position } from '../lib/projectResponse'
-import { THEME_IDS, normalizeTheme, type ThemeId } from '../lib/themes'
+import { normalizeTheme, type ThemeId } from '../lib/themes'
+import { fillTemplate } from '../lib/template'
+import { BUTTON_LABEL_MAX } from '../lib/appearanceUi'
 import { useAuthStore } from '../store/authStore'
 import { useCurrencyStore } from '../store/currencyStore'
 import { useProjectCurrency } from '../hooks/useProjectCurrency'
@@ -149,43 +154,41 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
   return (
     <form className="settings__form" onSubmit={(e) => { void submit(e) }}>
       <SettingsSection title={t('settings.sections.appearance.title')} description={t('settings.sections.appearance.description')} icon={Palette}>
-        <SettingsField label={t('settings.theme')}>
-          <div className="settings-theme-grid">
-            {THEME_IDS.map((id) => (
-              <ThemeCard
-                key={id}
-                themeId={id}
-                isActive={theme === id}
-                onSelect={() => { setTheme(id); applyTheme(id); setDone(false) }}
-              />
-            ))}
-          </div>
+        <SettingsField label={t('settings.theme')} hint={t('settings.appearance.hints.theme')}>
+          <ThemePicker
+            label={t('settings.theme')}
+            value={theme}
+            onChange={(id) => { setTheme(id); applyTheme(id); setDone(false) }}
+          />
         </SettingsField>
-        <SettingsField label={t('settings.language')}>
+        <SettingsField label={t('settings.chatLanguage')} hint={t('settings.appearance.hints.language')}>
           <ChoiceGroup
-            label={t('settings.language')}
+            label={t('settings.chatLanguage')}
             name="language"
             options={languageOptions}
             value={language}
             onChange={(next) => { setLanguage(next); setLocale(next); setDone(false) }}
           />
         </SettingsField>
-        <SettingsField label={t('settings.position')}>
-          <ChoiceGroup
+        <SettingsDivider label={t('settings.adminDivider')} />
+        <SettingsField label={t('settings.position')} hint={t('settings.appearance.hints.position')}>
+          <PositionPicker
             label={t('settings.position')}
-            name="position"
             options={positionOptions}
             value={position}
             onChange={(next) => { setPosition(next); setDone(false) }}
           />
         </SettingsField>
-        <SettingsField label={t('settings.buttonLabel')} htmlFor="settings-button-label">
-          <Input
+        <SettingsField
+          label={t('settings.buttonLabel')}
+          htmlFor="settings-button-label"
+          hint={fillTemplate(t('settings.appearance.hints.buttonLabel'), { max: String(BUTTON_LABEL_MAX) })}
+        >
+          <ButtonLabelField
             id="settings-button-label"
             value={buttonLabel}
-            onChange={(e) => { setButtonLabel(e.target.value); setDone(false) }}
-            maxLength={60}
-            autoComplete="off"
+            onChange={(next) => { setButtonLabel(next); setDone(false) }}
+            disabled={isSaving}
           />
         </SettingsField>
       </SettingsSection>

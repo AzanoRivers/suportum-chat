@@ -242,3 +242,64 @@
   overflow-wrap: anywhere;
   text-overflow: ellipsis;
 }
+
+/* ── Separador de grupo (f36): linea fina de acento tenue con un texto corto a la izquierda ───────── */
+.settings-divider { display: flex; align-items: center; gap: 8px; margin: 4px 0; min-width: 0; }
+.settings-divider__text {
+  flex: none;
+  color: var(--color-accent);
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.settings-divider__line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--color-accent) 45%, transparent), transparent);
+}
+
+/* ── Etiqueta del boton: contador y chip de vista previa (f36) ───────────────────────────────────── */
+.settings-counter {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  text-align: right;
+}
+.settings-counter--over { color: var(--color-status-cancelled); font-weight: 600; }
+.settings-chip-preview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+}
+.settings-chip-preview__title {
+  color: var(--color-text-muted);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.settings-chip-preview__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  min-width: 0;
+  padding: 8px 14px;
+  border-radius: 999px;
+  background: var(--color-accent);
+  box-shadow: 0 0 12px var(--color-accent-glow);
+  color: var(--color-text-on-accent-solid);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.settings-chip-preview__chip > svg { flex: none; }
+.settings-chip-preview__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

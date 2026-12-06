@@ -7,7 +7,8 @@
 // Uso:
 //   node scripts/theme-equivalence.mjs --snapshot <archivo.css>     compila el CSS actual (sin minificar) y lo guarda como linea base
 //   node scripts/theme-equivalence.mjs --baseline <archivo.css>     compara el CSS actual contra esa linea base
-//   Opciones: --theme crew-dragon | light-clean | all (defecto: all), --verbose
+//   Opciones: --theme crew-dragon | light-clean | all (defecto: all), --verbose, --allow-additions (una feature posterior agrego reglas:
+//   las entradas que la linea base no tenia no cuentan como diferencia; lo que ya existia sigue debiendo ser identico)
 //
 // Como compara (por cada tema):
 //   1. Calcula los tokens del tema: custom properties de `.suportum-root` y del selector del tema, modelando la herencia (un var()
@@ -234,20 +235,26 @@ function effective(parsed, theme) {
 
 // ── Comparacion ─────────────────────────────────────────────────────
 
-function compareTheme(before, after, theme, verbose) {
+function compareTheme(before, after, theme, verbose, allowAdditions = false) {
   const b = effective(before, theme)
   const a = effective(after, theme)
   const diffs = []
   // 1. Entradas efectivas
   const keys = new Set([...b.map.keys(), ...a.map.keys()])
+  let additions = 0
   for (const k of keys) {
     const bv = b.map.get(k)
     const av = a.map.get(k)
-    if (bv !== av) diffs.push({ kind: 'entry', key: k, before: bv ?? '(ausente)', after: av ?? '(ausente)' })
+    if (bv === av) continue
+    // Con --allow-additions, una entrada que la linea base no tenia (regla nueva de una feature posterior) no es una diferencia.
+    if (allowAdditions && bv === undefined) { additions++; continue }
+    diffs.push({ kind: 'entry', key: k, before: bv ?? '(ausente)', after: av ?? '(ausente)' })
   }
   // 2. Orden de las entradas base
   const seqB = b.sequence.map((e) => e.key)
-  const seqA = a.sequence.map((e) => e.key)
+  // Las entradas nuevas permitidas se quitan de la lista: lo que ya existia conserva su orden relativo.
+  const knownB = new Set(seqB)
+  const seqA = a.sequence.map((e) => e.key).filter((k) => !allowAdditions || knownB.has(k))
   let orderDiffs = 0
   if (seqB.length === seqA.length) {
     for (let i = 0; i < seqB.length; i++) if (seqB[i] !== seqA[i]) { orderDiffs++; if (orderDiffs <= 5) diffs.push({ kind: 'order', key: `#${i}`, before: seqB[i], after: seqA[i] }) }
@@ -276,14 +283,15 @@ function compareTheme(before, after, theme, verbose) {
     entries: keys.size,
     tokensKept,
     tokensNew,
+    additions,
     newTokens: verbose ? newTokens : undefined,
     diffs,
   }
 }
 
 /** Compara dos CSS (texto) para un tema. Sirve a las pruebas unitarias del propio script. */
-export function compareCss(beforeCss, afterCss, theme) {
-  return compareTheme(parseCss(beforeCss), parseCss(afterCss), theme, true)
+export function compareCss(beforeCss, afterCss, theme, allowAdditions = false) {
+  return compareTheme(parseCss(beforeCss), parseCss(afterCss), theme, true, allowAdditions)
 }
 
 // ── Entrada ─────────────────────────────────────────────────────────
@@ -300,6 +308,7 @@ async function compileCurrent() {
 
 export async function main(argv) {
   const verbose = argv.includes('--verbose')
+  const allowAdditions = argv.includes('--allow-additions')
   const snapshot = readFlag(argv, '--snapshot')
   const baselinePath = readFlag(argv, '--baseline')
   const themeArg = readFlag(argv, '--theme') ?? 'all'
@@ -321,9 +330,9 @@ export async function main(argv) {
   const after = parseCss(current.css)
   let total = 0
   for (const theme of themes) {
-    const r = compareTheme(before, after, theme, verbose)
+    const r = compareTheme(before, after, theme, verbose, allowAdditions)
     console.log(`\n[${theme}] reglas base: ${r.rulesBefore}, reglas actuales: ${r.rulesAfter}, entradas comparadas: ${r.entries}`)
-    console.log(`[${theme}] tokens base conservados: ${r.tokensKept}, tokens nuevos: ${r.tokensNew}, diferencias: ${r.diffs.length}`)
+    console.log(`[${theme}] tokens base conservados: ${r.tokensKept}, tokens nuevos: ${r.tokensNew}, entradas nuevas permitidas: ${r.additions}, diferencias: ${r.diffs.length}`)
     if (verbose && r.newTokens) console.log(`[${theme}] tokens nuevos: ${r.newTokens.join(' ')}`)
     for (const d of r.diffs.slice(0, 60)) console.log(`  ${d.kind} ${d.key}\n    antes:   ${d.before}\n    despues: ${d.after}`)
     if (r.diffs.length > 60) console.log(`  ... y ${r.diffs.length - 60} mas`)

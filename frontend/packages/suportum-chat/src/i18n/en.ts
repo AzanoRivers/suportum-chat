@@ -715,9 +715,9 @@ export const en = {
   settings: {
     tab: 'Settings',
     projectName: 'Project name',
-    theme: 'Widget theme',
-    position: 'Button position',
-    buttonLabel: 'Button label',
+    theme: 'Chat Theme',
+    position: 'Chat Button Position',
+    buttonLabel: 'Chat Button Label',
     save: 'Save settings',
     saved: 'Settings saved',
     loadError: 'Could not load the project settings.',
@@ -794,6 +794,20 @@ export const en = {
       body: 'These are server keys for receiving paid orders. They are different from the widget key, which is in Key and domain. Each project has a single widget key.',
     },
     language: 'Language',
+    chatLanguage: 'Chat Language',
+    adminDivider: 'Admin',
+    appearance: {
+      hints: {
+        theme: 'The project theme. It applies right away and is saved with the button below.',
+        language: 'The project language. It applies right away and is saved with the button below.',
+        themePersonal: 'Only on this device.',
+        languagePersonal: 'Only on this device.',
+        position: 'Everyone sees the chat button in this corner of your site.',
+        buttonLabel: 'Everyone sees this text on the chat button. Up to {max} characters.',
+      },
+      labelCounter: '{n}/{max}',
+      labelPreview: 'Preview',
+    },
     sections: {
       identity: { title: 'Identity', description: 'Name and logo of your chat.' },
       appearance: { title: 'Appearance', description: 'Theme, language and where the chat button sits on your site.' },

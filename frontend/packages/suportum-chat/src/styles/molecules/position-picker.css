@@ -1,0 +1,66 @@
+/* Selector visual de la esquina del boton de chat (f36): mini pantalla 2x2 con un punto por esquina. Todo desde tokens del tema.
+   Hover solo con puntero real, area tactil de al menos 44 px por celda, foco visible y sin transiciones con movimiento reducido. */
+.position-picker { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }
+.position-picker__screen {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, minmax(44px, 1fr));
+  gap: 6px;
+  width: 100%;
+  max-width: 240px;
+  min-height: 112px;
+  padding: 6px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-base);
+}
+.position-picker__cell {
+  display: flex;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px dashed var(--color-border-default);
+  border-radius: 6px;
+  background: var(--color-bg-elevated);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  transition: border-color var(--ease-fast), background var(--ease-fast);
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.position-picker__cell--top-left { align-items: flex-start; justify-content: flex-start; }
+.position-picker__cell--top-right { align-items: flex-start; justify-content: flex-end; }
+.position-picker__cell--bottom-left { align-items: flex-end; justify-content: flex-start; }
+.position-picker__cell--bottom-right { align-items: flex-end; justify-content: flex-end; }
+.position-picker__dot {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--color-border-strong);
+  border-radius: 50%;
+  box-sizing: border-box;
+  transition: background var(--ease-fast), border-color var(--ease-fast), box-shadow var(--ease-fast);
+}
+.position-picker__cell--on { border-style: solid; border-color: var(--color-accent); background: var(--color-accent-dim); }
+.position-picker__cell--on .position-picker__dot {
+  border-color: var(--color-accent);
+  background: var(--color-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 28%, transparent);
+}
+.position-picker__cell:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+.position-picker__caption {
+  color: var(--color-text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+@media (hover: hover) {
+  .position-picker__cell:not(.position-picker__cell--on):hover { border-color: var(--color-border-strong); }
+  .position-picker__cell:not(.position-picker__cell--on):hover .position-picker__dot { border-color: var(--color-text-secondary); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .position-picker__cell,
+  .position-picker__dot { transition: none; }
+}

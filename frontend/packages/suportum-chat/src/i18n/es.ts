@@ -715,9 +715,9 @@ export const es = {
   settings: {
     tab: 'Ajustes',
     projectName: 'Nombre del proyecto',
-    theme: 'Tema del widget',
-    position: 'Posición del botón',
-    buttonLabel: 'Etiqueta del botón',
+    theme: 'Tema del Chat',
+    position: 'Posición del Botón de Chat',
+    buttonLabel: 'Etiqueta del Botón de Chat',
     save: 'Guardar configuración',
     saved: 'Configuración guardada',
     loadError: 'No se pudo cargar la configuración del proyecto.',
@@ -794,6 +794,20 @@ export const es = {
       body: 'Estas son claves de servidor para recibir órdenes pagadas. Son distintas de la clave del widget, que está en Clave y dominio. Cada proyecto tiene una sola clave del widget.',
     },
     language: 'Idioma',
+    chatLanguage: 'Idioma del Chat',
+    adminDivider: 'Admin',
+    appearance: {
+      hints: {
+        theme: 'El tema del proyecto. Se aplica al instante y se guarda con el botón de abajo.',
+        language: 'El idioma del proyecto. Se aplica al instante y se guarda con el botón de abajo.',
+        themePersonal: 'Solo en este dispositivo.',
+        languagePersonal: 'Solo en este dispositivo.',
+        position: 'Todos ven el botón del chat en esta esquina de tu sitio.',
+        buttonLabel: 'Todos ven este texto en el botón del chat. Hasta {max} caracteres.',
+      },
+      labelCounter: '{n}/{max}',
+      labelPreview: 'Vista previa',
+    },
     sections: {
       identity: { title: 'Identidad', description: 'Nombre y logo de tu chat.' },
       appearance: { title: 'Apariencia', description: 'Tema, idioma y dónde va el botón del chat en tu sitio.' },

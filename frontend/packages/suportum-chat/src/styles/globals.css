@@ -17,6 +17,7 @@
 @import './molecules/badges.css';
 @import './molecules/step-indicator.css';
 @import './molecules/theme-card.css';
+@import './molecules/position-picker.css';
 @import './molecules/project-logo.css';
 @import './molecules/command-args.css';
 @import './molecules/message-input.css';

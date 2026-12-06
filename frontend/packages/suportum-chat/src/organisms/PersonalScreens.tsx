@@ -8,11 +8,11 @@ import { SettingsSection } from '../molecules/SettingsSection'
 import { SettingsField } from '../molecules/SettingsField'
 import { SettingsSwitch } from '../molecules/SettingsSwitch'
 import { ChoiceGroup, type ChoiceOption } from '../molecules/ChoiceGroup'
+import { ThemePicker } from './ThemePicker'
 import { isChatSoundEnabled, setChatSoundEnabled } from '../lib/chatAlert'
 import { serializeSoundPref } from '../lib/soundPref'
 import { STORAGE_KEYS, writeStorage } from '../lib/safeStorage'
 import { useAuthStore } from '../store/authStore'
-import { THEME_IDS, THEMES, type ThemeId } from '../lib/themes'
 
 const LANGUAGES: Locale[] = ['en', 'es']
 
@@ -33,10 +33,6 @@ export function PersonalAppearanceScreen() {
 function PersonalAppearanceContent() {
   const { t, locale, setLocale } = useI18n()
   const { theme, setTheme } = useTheme()
-  const themeOptions = useMemo<ChoiceOption<ThemeId>[]>(
-    () => THEME_IDS.map((id) => ({ value: id, label: t(THEMES[id].labelKey) })),
-    [t],
-  )
   const languageOptions = useMemo<ChoiceOption<Locale>[]>(
     () => LANGUAGES.map((lang) => ({ value: lang, label: t(`settings.languages.${lang}`) })),
     [t],
@@ -44,10 +40,10 @@ function PersonalAppearanceContent() {
   return (
     <SettingsFrame title={t('settings.screens.personalAppearance')}>
       <SettingsSection title={t('settings.personal.appearance.title')} description={t('settings.personal.appearance.description')} icon={Palette}>
-        <SettingsField label={t('settings.theme')}>
-          <ChoiceGroup label={t('settings.theme')} name="personal-theme" options={themeOptions} value={theme} onChange={setTheme} />
+        <SettingsField label={t('settings.theme')} hint={t('settings.appearance.hints.themePersonal')}>
+          <ThemePicker label={t('settings.theme')} value={theme} onChange={setTheme} />
         </SettingsField>
-        <SettingsField label={t('settings.language')}>
+        <SettingsField label={t('settings.language')} hint={t('settings.appearance.hints.languagePersonal')}>
           <ChoiceGroup label={t('settings.language')} name="personal-language" options={languageOptions} value={locale} onChange={setLocale} />
         </SettingsField>
       </SettingsSection>
