@@ -3,11 +3,13 @@
 // `undefined`, el proyecto nunca cargaba y la clave del widget no se veia. Aqui se aceptan las dos formas.
 // Ninguna funcion lanza. Logica pura, sin textos.
 
-export type ThemeId = 'dark-dragon' | 'light-clean'
+export type { ThemeId, ThemeInput } from './themes'
+import type { ThemeInput } from './themes'
 export type Position = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'
 
 export interface ProjectSettings {
-  theme?: ThemeId
+  /** Id actual o el obsoleto `dark-dragon` (los proyectos viejos lo conservan: se lee con `normalizeTheme`). */
+  theme?: ThemeInput
   position?: Position
   button_label?: string
   language?: string

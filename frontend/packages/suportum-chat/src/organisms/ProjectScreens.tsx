@@ -17,13 +17,13 @@ import { IntegrationsPanel } from './IntegrationsPanel'
 import { ProjectKeySection } from './ProjectKeySection'
 import { RoleNamesForm } from './RoleNamesForm'
 import { useProjectSettings, type ProjectSettingsApi } from '../hooks/useProjectSettings'
-import type { Position, ThemeId } from '../lib/projectResponse'
+import type { Position } from '../lib/projectResponse'
+import { THEME_IDS, normalizeTheme, type ThemeId } from '../lib/themes'
 import { useAuthStore } from '../store/authStore'
 import { useCurrencyStore } from '../store/currencyStore'
 import { useProjectCurrency } from '../hooks/useProjectCurrency'
 import { formatMinor } from '../lib/money'
 
-const THEMES: ThemeId[] = ['dark-dragon', 'light-clean']
 const POSITIONS: Position[] = ['bottom-right', 'bottom-left', 'top-right', 'top-left']
 const LANGUAGES: Locale[] = ['en', 'es']
 
@@ -115,7 +115,7 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
   const { t, locale, setLocale } = useI18n()
   const { setTheme: applyTheme } = useTheme()
   const { project, isSaving, updateSettings } = api
-  const [theme, setTheme] = useState<ThemeId>((project?.settings?.theme ?? 'dark-dragon') as ThemeId)
+  const [theme, setTheme] = useState<ThemeId>(normalizeTheme(project?.settings?.theme))
   const [position, setPosition] = useState<Position>((project?.settings?.position ?? 'bottom-right') as Position)
   const [buttonLabel, setButtonLabel] = useState(project?.settings?.button_label ?? '')
   const saved = project?.settings?.language
@@ -151,7 +151,7 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
       <SettingsSection title={t('settings.sections.appearance.title')} description={t('settings.sections.appearance.description')} icon={Palette}>
         <SettingsField label={t('settings.theme')}>
           <div className="settings-theme-grid">
-            {THEMES.map((id) => (
+            {THEME_IDS.map((id) => (
               <ThemeCard
                 key={id}
                 themeId={id}

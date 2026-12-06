@@ -11,8 +11,9 @@ import {
 import type { CaptchaChallenge } from '../lib/captchaMachine'
 
 const FALLBACK_ACCENT = '#4FC3FF'
-const RED = '#ff2d55'
-const CYAN = '#00e5ff'
+// Respaldo de --glitch-red y --glitch-cyan (styles/themes/*.css); el valor del tema manda.
+const FALLBACK_GLITCH_RED = '#ff2d55'
+const FALLBACK_GLITCH_CYAN = '#00e5ff'
 const CHANNEL_ALPHA = 0.7
 
 // Buffers fuera de pantalla: el dibujo limpio y sus copias teñidas se pintan UNA vez por desafio. El glitch solo
@@ -49,6 +50,15 @@ function readColors(el: Element): CaptchaColors {
   const cs = getComputedStyle(el)
   const accent = cs.getPropertyValue('--color-accent').trim() || FALLBACK_ACCENT
   return { stroke: accent, noise: accent, scanline: accent }
+}
+
+/** Colores de los canales del glitch: los tokens del tema, con el valor de Crew Dragon como respaldo. */
+function readGlitchColors(el: Element): { red: string; cyan: string } {
+  const cs = getComputedStyle(el)
+  return {
+    red: cs.getPropertyValue('--glitch-red').trim() || FALLBACK_GLITCH_RED,
+    cyan: cs.getPropertyValue('--glitch-cyan').trim() || FALLBACK_GLITCH_CYAN,
+  }
 }
 
 function prefersReducedMotion(): boolean {
@@ -162,8 +172,9 @@ export function useCaptchaCanvas(challenge: CaptchaChallenge | null) {
       return
     }
 
-    bufs.red = tinted(base, RED)
-    bufs.cyan = tinted(base, CYAN)
+    const glitch = readGlitchColors(canvas)
+    bufs.red = tinted(base, glitch.red)
+    bufs.cyan = tinted(base, glitch.cyan)
 
     const frame = frameRef.current
     const rng = createRng((Math.random() * 4294967296) >>> 0)

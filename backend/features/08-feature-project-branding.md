@@ -63,7 +63,7 @@ Reutilizar el patrón del endpoint `/upload/{room_id}` (feature b05):
 ```json
 {
   "language": "es",
-  "theme": "dark-dragon",
+  "theme": "crew-dragon",
   "position": "bottom-right",
   "button_label": "Soporte",
   "logo_url": "/uploads/abc-123-def/branding/logo-xyz.webp"

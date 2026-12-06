@@ -12,11 +12,7 @@
 .app-footer {
   --lang-sparks-ms: 450ms;
   --spark-a: var(--color-accent);
-  --spark-b: #FF5A7A;
-}
-.theme-light-clean .app-footer {
-  --spark-a: #0066cc;
-  --spark-b: #d6285a;
+  --spark-b: var(--spark-footer);
 }
 
 .app-lang-sparks {

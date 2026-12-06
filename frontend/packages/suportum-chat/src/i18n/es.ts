@@ -856,7 +856,7 @@ export const es = {
       'top-left': 'Superior izquierda',
     },
     themes: {
-      'dark-dragon': 'Dark Dragon',
+      'crew-dragon': 'Crew Dragon',
       'light-clean': 'Light Clean',
     },
     languages: {

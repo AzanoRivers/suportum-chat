@@ -1,18 +1,5 @@
 import { useI18n } from '../i18n'
-
-type ThemeId = 'dark-dragon' | 'light-clean'
-
-interface ThemeColors {
-  bg: string
-  surface: string
-  accent: string
-  text: string
-}
-
-const THEME_PREVIEWS: Record<ThemeId, ThemeColors> = {
-  'dark-dragon': { bg: '#0a0a0f', surface: '#111118', accent: '#00d4ff', text: '#e8e8f0' },
-  'light-clean': { bg: '#f8f8fc', surface: '#ffffff', accent: '#0066cc', text: '#1a1a2e' },
-}
+import { THEMES, type ThemeId } from '../lib/themes'
 
 interface ThemeCardProps {
   themeId: ThemeId
@@ -22,7 +9,7 @@ interface ThemeCardProps {
 
 export function ThemeCard({ themeId, isActive, onSelect }: ThemeCardProps) {
   const { t } = useI18n()
-  const colors = THEME_PREVIEWS[themeId]
+  const colors = THEMES[themeId].preview
 
   return (
     <div
@@ -42,7 +29,7 @@ export function ThemeCard({ themeId, isActive, onSelect }: ThemeCardProps) {
       </div>
       <div className="theme-card__label px-2 py-1.5 flex items-center justify-between gap-1">
         <span className="text-xs text-(--color-text-primary) font-medium">
-          {t(`settings.themes.${themeId}`)}
+          {t(THEMES[themeId].labelKey)}
         </span>
         {isActive && (
           <span className="text-xs theme-card__check">&#10003;</span>

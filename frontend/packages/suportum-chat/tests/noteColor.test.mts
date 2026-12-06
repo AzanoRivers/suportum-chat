@@ -1,6 +1,5 @@
 // Color de las notas (f30): hex, HSL, contraste AA y geometria del selector. Funciones puras.
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
   COLOR_FAMILIES,
@@ -9,7 +8,6 @@ import {
   INK_LIGHT,
   LIGHTNESS_MAX,
   LIGHTNESS_MIN,
-  NOTE_SURFACE,
   QUICK_COLORS,
   WCAG_AA_NORMAL,
   blendHex,
@@ -24,6 +22,7 @@ import {
   noteColorFamily,
   noteColorVars,
   noteInk,
+  noteSurface,
   normalizeHex,
   pickerFromHex,
   pickerKey,
@@ -33,6 +32,7 @@ import {
   relativeLuminance,
   textOnColor,
 } from '../src/lib/noteColor.ts'
+import { THEMES } from '../src/lib/themes.ts'
 
 test('isValidHex y normalizeHex: solo #rrggbb', () => {
   assert.equal(isValidHex('#ffaa00'), true)
@@ -106,7 +106,7 @@ test('textOnColor cumple AA (4.5) sobre cualquier color de una muestra completa'
 
 test('noteInk cumple AA sobre el fondo suave de cada tema para los colores rapidos y los extremos', () => {
   const colors = [...QUICK_COLORS.map((c) => c.hex), '#ffffff', '#000000', '#ffff00', '#0000ff']
-  for (const theme of ['dark-dragon', 'light-clean'] as const) {
+  for (const theme of ['crew-dragon', 'dark-dragon', 'light-clean'] as const) {
     for (const hex of colors) {
       const bg = noteBackground(hex, theme)
       assert.ok(contrastRatio(bg, noteInk(hex, theme)) >= WCAG_AA_NORMAL, `${theme} ${hex}`)
@@ -122,22 +122,23 @@ test('blendHex mezcla como color-mix en srgb', () => {
 })
 
 test('noteColorVars: solo con un hex valido; sin color conserva el estilo actual', () => {
-  assert.equal(noteColorVars(null, 'dark-dragon'), null)
-  assert.equal(noteColorVars('red', 'dark-dragon'), null)
+  assert.equal(noteColorVars(null, 'crew-dragon'), null)
+  assert.equal(noteColorVars('red', 'crew-dragon'), null)
   assert.equal(noteColorVars('url(javascript:1)', 'light-clean'), null)
   const vars = noteColorVars('#FFFF00', 'light-clean')
   assert.deepEqual(vars, { '--note-color': '#ffff00', '--note-ink': INK_DARK, '--note-tint': '30%' })
 })
 
-test('NOTE_SURFACE coincide con --color-bg-surface de los temas (tokens.css y light-clean.css)', () => {
-  const surface = (file: string, selector: string) => {
-    const css = readFileSync(new URL(`../src/styles/${file}`, import.meta.url), 'utf8')
-    const block = css.slice(css.indexOf(selector))
-    const match = /--color-bg-surface:\s*(#[0-9a-fA-F]{6})/.exec(block)
-    return match ? match[1].toLowerCase() : null
-  }
-  assert.equal(surface('tokens.css', '.suportum-root {'), NOTE_SURFACE['dark-dragon'])
-  assert.equal(surface('themes/light-clean.css', '.theme-light-clean {'), NOTE_SURFACE['light-clean'])
+test('noteSurface lee la superficie del registro de temas (el id viejo equivale a crew-dragon)', () => {
+  assert.equal(noteSurface('crew-dragon'), THEMES['crew-dragon'].noteSurface)
+  assert.equal(noteSurface('dark-dragon'), THEMES['crew-dragon'].noteSurface)
+  assert.equal(noteSurface('light-clean'), THEMES['light-clean'].noteSurface)
+  assert.equal(noteSurface('crew-dragon'), '#0a1e72')
+  assert.equal(noteSurface('light-clean'), '#ffffff')
+})
+
+test('noteColorVars con el id viejo da lo mismo que con crew-dragon', () => {
+  assert.deepEqual(noteColorVars('#3b82f6', 'dark-dragon'), noteColorVars('#3b82f6', 'crew-dragon'))
 })
 
 test('pointerToHue: 0 arriba y crece en sentido horario', () => {

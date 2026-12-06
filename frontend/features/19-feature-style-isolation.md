@@ -741,7 +741,7 @@ Corren en `hostile` y `clean`, tema oscuro y claro (4 ejecuciones, cada una con 
 | `history-storage`, `no-globals` | (n) Tras navegar por todas las apps: `history.length` y `location.href` iguales, cero llamadas a `history.*`, `localStorage` solo `suportum:*`, `sessionStorage` y `document.cookie` vacios (el refresh token es HttpOnly de otro origen), `window` sin propiedades nuevas. |
 | `listeners-cleaned`, `unmount-clean` | (o) Tras desmontar con sesion: 0 listeners del widget sobre window/document (4 tipos, 14 registros durante el montaje), host fuera del documento, sin popover abierto. |
 | `sockets-closed`, `timers-cleaned` | (p) El WebSocket al backend (Network.webSocketClosed por CDP) se cierra, 0 peticiones nuevas en 3,5 s y 0 `setInterval` vivos. No se rastrean los `setTimeout` unicos uno a uno. |
-| `theme` | (q) Clase `theme-dark-dragon` o `theme-light-clean` y color de texto contrario al fondo; todo el recorrido se repite en los dos temas. |
+| `theme` | (q) Clase `theme-crew-dragon` o `theme-light-clean` y color de texto contrario al fondo; todo el recorrido se repite en los dos temas. |
 | `virtual-keyboard` | (k) NO medible sin dispositivo: sale `N/M` (no medible), no cuenta como PASS ni como FAIL. |
 | `host-probe-active` | (M1) El CSS y el JavaScript de la pagina estan aplicados de verdad (13.1). |
 | `input-isolation` | (M3) En el compositor y el chat de General, con los manejadores hostiles: teclear `a b/c` con texto, flechas, `insertText`, copiar, cortar y pegar, Tab, Escape, seleccion por arrastre de una burbuja, rueda sobre el chat; la pagina no se mueve y ningun manejador del sitio dispara (13.3). |

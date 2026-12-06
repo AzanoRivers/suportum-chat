@@ -1,4 +1,5 @@
 export { SuportumChat } from './templates/FloatingWidget'
 export { ThemeProvider, useTheme } from './providers/ThemeProvider'
+export type { ThemeId, ThemeInput } from './lib/themes'
 export { I18nProvider, useI18n } from './i18n'
 export type { Locale } from './i18n'

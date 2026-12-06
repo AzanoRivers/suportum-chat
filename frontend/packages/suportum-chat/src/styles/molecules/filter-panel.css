@@ -48,12 +48,11 @@
   padding: 0 6px;
   border-radius: 10px;
   background: var(--color-accent);
-  color: var(--color-text-on-accent, #fff);
+  color: var(--color-text-on-accent-solid);
   font-size: 0.6875rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.theme-light-clean .filter-bar__badge { color: #fff; }
 @keyframes suportum-tickets-badge-pop { from { transform: scale(0.7); } to { transform: scale(1); } }
 .filter-bar__badge { animation: suportum-tickets-badge-pop 180ms ease-out; }
 .filter-bar__chevron {
@@ -241,7 +240,7 @@
   border: 0;
   border-radius: var(--radius-sm);
   background: var(--color-accent);
-  color: var(--color-text-on-accent, #fff);
+  color: var(--color-text-on-accent-solid);
   font-size: 0.8125rem;
   font-weight: 600;
   white-space: nowrap;
@@ -249,7 +248,6 @@
   transition: filter var(--ease-fast);
   -webkit-tap-highlight-color: transparent;
 }
-.theme-light-clean .filter-bar__action { color: #fff; }
 @media (hover: hover) {
   .filter-bar__action:hover { filter: brightness(1.1); }
 }
@@ -263,7 +261,6 @@
   background: var(--color-bg-elevated);
   color: var(--color-text-primary);
 }
-.theme-light-clean .filter-bar__action--secondary { color: var(--color-text-primary); }
 @media (hover: hover) {
   .filter-bar__action--secondary:hover { filter: none; border-color: var(--color-accent); }
 }

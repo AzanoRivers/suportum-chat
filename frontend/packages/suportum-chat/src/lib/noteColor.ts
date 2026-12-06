@@ -2,6 +2,8 @@
 // HSL <-> hex, luminancia y contraste WCAG, el texto claro u oscuro que se lee sobre un color y la geometria del selector
 // (circulo cromatico y luminosidad). Nunca lanzan. Contrato: backend/features/29-feature-note-color.md (`#rrggbb` o null).
 
+import { THEMES, normalizeTheme, type ThemeInput } from './themes.ts'
+
 /** Formato exacto que acepta el servidor: `#` y 6 digitos hex. Nada de nombres de color, `rgb()` ni CSS. */
 const HEX_PATTERN = /^#[0-9a-fA-F]{6}$/
 
@@ -133,19 +135,19 @@ export function textOnColor(hex: string): typeof INK_LIGHT | typeof INK_DARK {
 
 // ── Color de la nota sobre la superficie del tema ──────────────────
 
-export type NoteTheme = 'dark-dragon' | 'light-clean'
+/** Tema para el color de las notas: acepta el id obsoleto `dark-dragon` (equivale a `crew-dragon`). */
+export type NoteTheme = ThemeInput
 
 /** Cuanto del color de la nota entra en el fondo suave de la tarjeta (el CSS lo recibe como --note-tint). */
 export const NOTE_TINT_PERCENT = 30
 
 /**
- * `--color-bg-surface` de cada tema (styles/tokens.css y styles/themes/light-clean.css). El fondo de la tarjeta es el color de la
- * nota mezclado con esta superficie, asi que el texto se calcula sobre esa mezcla y no sobre el color puro. Una prueba compara
- * estos valores con los tokens para que no se desfasen.
+ * Superficie (`--color-bg-surface`) del tema, leida del registro (lib/themes.ts, `noteSurface`). El fondo de la tarjeta es el color
+ * de la nota mezclado con esta superficie, asi que el texto se calcula sobre esa mezcla y no sobre el color puro. Una prueba compara
+ * el registro con los tokens de cada archivo de tema para que no se desfasen.
  */
-export const NOTE_SURFACE: Readonly<Record<NoteTheme, string>> = {
-  'dark-dragon': '#0a1e72',
-  'light-clean': '#ffffff',
+export function noteSurface(theme: NoteTheme): string {
+  return THEMES[normalizeTheme(theme)].noteSurface
 }
 
 /** Mezcla `fg` sobre `bg` con la fraccion de `fg` (0 a 1), como `color-mix(in srgb, fg X%, bg)`. Hex invalido: devuelve `bg`. */
@@ -159,7 +161,7 @@ export function blendHex(fg: string, bg: string, fraction: number): string {
 
 /** Fondo suave real de la tarjeta (el color de la nota sobre la superficie del tema). */
 export function noteBackground(hex: string, theme: NoteTheme): string {
-  return blendHex(hex, NOTE_SURFACE[theme], NOTE_TINT_PERCENT / 100)
+  return blendHex(hex, noteSurface(theme), NOTE_TINT_PERCENT / 100)
 }
 
 /** Texto (claro u oscuro, AA garantizado) sobre el fondo suave de la nota en ese tema. */

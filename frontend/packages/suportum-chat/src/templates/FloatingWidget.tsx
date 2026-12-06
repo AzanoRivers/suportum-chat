@@ -35,8 +35,8 @@ import { useActiveKeyStore } from '../store/activeKeyStore'
 import { resolveApiKey } from '../lib/socketKey'
 import { hydrateChatSound, hydratePageSizes } from '../store/hydratePrefs'
 import type { Locale } from '../i18n'
+import type { ThemeInput } from '../lib/themes'
 
-type Theme = 'dark-dragon' | 'light-clean'
 type Position = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'
 
 interface SuportumChatProps {
@@ -44,7 +44,8 @@ interface SuportumChatProps {
   apiKey: string
   position?: Position
   buttonLabel?: string
-  theme?: Theme
+  /** `'crew-dragon'` (defecto) o `'light-clean'`. `'dark-dragon'` es el id obsoleto de Crew Dragon: se sigue aceptando. */
+  theme?: ThemeInput
   /**
    * 'en' o 'es' fuerzan ese idioma siempre. 'auto' (o no pasar la prop) detecta
    * el idioma del navegador del visitante, y si no tiene espanol entre sus
@@ -216,7 +217,7 @@ function SuportumChatInner({
             'glass-panel widget-minimized overflow-hidden',
             'lg:rounded-lg',
             'border border-(--color-border-default)',
-            'shadow-[0_8px_32px_rgba(3,11,58,0.7)]',
+            'shadow-[0_8px_32px_rgba(var(--rgb-base),0.7)]',
             isBarClosing  ? 'bar-close-exit'  : '',
             barShrinking  ? 'bar-shrink-enter' : '',
             barGrowing    ? 'bar-grow-exit'    : '',
@@ -315,7 +316,7 @@ function SuportumChatInner({
           'lg:inset-auto lg:bottom-6 lg:right-6 lg:w-[430px]',
           'lg:rounded-lg',
           'border border-(--color-border-default)',
-          'shadow-[0_24px_64px_rgba(3,11,58,0.85)]',
+          'shadow-[0_24px_64px_rgba(var(--rgb-base),0.85)]',
           'overflow-hidden glass-panel widget-full-height widget-size-animate',
           isExpanded ? 'widget-expanded' : '',
           animClass,

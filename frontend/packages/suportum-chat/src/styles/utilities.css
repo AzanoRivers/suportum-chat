@@ -27,26 +27,18 @@
 
 /* ── Fondos ──────────────────────────────────────────────────────── */
 .glass-panel {
-  background: linear-gradient(
-    158deg,
-    rgba(2, 6, 42, 0.98) 0%,
-    rgba(6, 16, 76, 0.96) 48%,
-    rgba(11, 26, 108, 0.93) 100%
-  );
+  background: var(--bg-panel-glass);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
 }
 
 .widget-bg {
-  background:
-    radial-gradient(ellipse 110% 55% at 25% 0%, rgba(79, 195, 255, 0.055) 0%, transparent 65%),
-    radial-gradient(ellipse 70% 45% at 85% 100%, rgba(17, 40, 130, 0.45) 0%, transparent 60%),
-    linear-gradient(168deg, #020830 0%, #040f3e 30%, #071460 62%, #0c1d78 100%);
+  background: var(--bg-widget);
 }
 
 .dragon-panel {
-  background: rgba(255, 255, 255, 0.02);
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(var(--rgb-veil), 0.02);
+  border: 1px solid rgba(var(--rgb-veil), 0.12);
 }
 
 /* ── Tipografía utilitaria ───────────────────────────────────────── */

@@ -1,4 +1,13 @@
+/* ══════════════════════════════════════════════════════════════════
+   Tema Light Clean. Fondo claro, acento azul medio.
+
+   Declara el MISMO conjunto de tokens que crew-dragon.css (f35; lo verifica tests/themeTokens.test.mts). Los tokens que este tema
+   nunca redefinio conservan el valor de Crew Dragon, ahora de forma explicita (se marcan abajo): son los primeros candidatos a
+   revisar cuando este tema se redisene. Los valores propios del tema claro no cambiaron.
+   ══════════════════════════════════════════════════════════════════ */
+
 .theme-light-clean {
+  /* Scrollbar */
   --sb-thumb:       rgba(0, 102, 204, 0.25);
   --sb-thumb-hover: rgba(0, 102, 204, 0.50);
   --sb-track:       rgba(200, 208, 240, 0.5);
@@ -8,6 +17,22 @@
   --color-bg-elevated:  #f0f0f8;
   --color-bg-overlay:   #e8e8f4;
   --color-scrim:        rgba(232, 232, 244, 0.55);
+  /* Heredados de Crew Dragon (este tema no los redefinia) */
+  --color-bg-glass:      rgba(10, 30, 114, 0.88);
+  --color-overlay:       rgba(3, 11, 58, 0.75);
+  --color-overlay-heavy: rgba(3, 11, 58, 0.94);
+
+  /* Heredados de Crew Dragon: el panel y el fondo de las pantallas siguen siendo azul profundo */
+  --bg-panel-glass: linear-gradient(
+    158deg,
+    rgba(2, 6, 42, 0.98) 0%,
+    rgba(6, 16, 76, 0.96) 48%,
+    rgba(11, 26, 108, 0.93) 100%
+  );
+  --bg-widget:
+    radial-gradient(ellipse 110% 55% at 25% 0%, rgba(var(--rgb-accent), 0.055) 0%, transparent 65%),
+    radial-gradient(ellipse 70% 45% at 85% 100%, rgba(17, 40, 130, 0.45) 0%, transparent 60%),
+    linear-gradient(168deg, #020830 0%, #040f3e 30%, #071460 62%, #0c1d78 100%);
 
   --color-border-subtle:  #e0e0ec;
   --color-border-default: #d0d0e4;
@@ -16,17 +41,65 @@
   --color-text-primary:   #1a1a2e;
   --color-text-secondary: #5a5a7a;
   --color-text-muted:     #9a9ab8;
-
-  --spark-a: #E0264F;
-  --spark-b: #0066cc;
-  --spark-c: #7C3AED;
-  --spark-hot: #C2410C;
+  /* Heredado de Crew Dragon */
+  --color-text-label:     rgba(255, 255, 255, 0.35);
 
   --color-accent:       #0066cc;
-  --color-notify:       #d96c00;
+  --color-accent-dim:   #0066cc22;
+  --color-accent-hover: #0055bb;
+  /* Heredado de Crew Dragon */
+  --color-accent-glow:  rgba(79, 195, 255, 0.15);
+
+  /* Estados. Heredados de Crew Dragon: pending, active, taken, completed, cancelled, refund. Propios: el resto. */
+  --color-status-pending:   #FFC857;
+  --color-status-active:    #00F5B0;
+  --color-status-taken:     #A78BFA;
+  --color-status-completed: #00F5B0;
+  --color-status-settled:   #4d7c0f;
+  --color-status-cancelled: #FF5A7A;
+  --color-status-priority:  #a21caf;
+  --color-status-refund:    #38BDF8;
+  --color-status-closed:    #d6458f;
+  --color-pay-paid:      #15803d;
+  --color-pay-partial:   #0f766e;
+  --color-pay-voided:    #475569;
+  --color-pay-underpaid: #c2410c;
+  --color-pay-overpaid:  #4f46e5;
+  --color-pay-held:      #8a5a14;
+  /* Heredado de Crew Dragon */
+  --color-warning:          #FFC857;
+  --color-notify:           #d96c00;
+
+  /* Colores semanticos de uso (se oscurecen para leerse sobre fondo claro) */
+  --color-success:         #00805a;
+  --color-danger:          #b91c3c;
+  --color-late:            #9a4a00;
+  --color-text-ok:         var(--color-text-primary);
+  --color-text-caution:    var(--color-text-primary);
+  --color-text-over-limit: var(--color-status-cancelled);
+  --color-text-tooltip:    var(--color-text-primary);
+
+  /* Texto sobre superficies de color solido. Heredados de Crew Dragon: on-accent, on-danger, on-notify, toggle-knob. */
+  --color-text-on-accent:       #000814;
+  --color-text-on-accent-solid: #ffffff;
+  --color-text-on-danger:       #ffffff;
+  --color-text-on-notify:       #1a1200;
+  --color-toggle-knob:          #ffffff;
+
+  /* Triadas rgb. Heredadas de Crew Dragon (el cian del acento oscuro, blanco para los velos): este tema no las redefinia. */
+  --rgb-accent:    79, 195, 255;
+  --rgb-active:    0, 245, 176;
+  --rgb-cancelled: 255, 90, 122;
+  --rgb-warning:   255, 200, 87;
+  --rgb-menu-danger: 248, 113, 113;
+  /* Propia del tema claro: el texto principal */
+  --rgb-ink:       26, 26, 46;
+  --rgb-veil:      255, 255, 255;
+  --rgb-shadow:    0, 0, 0;
+  --rgb-base:      3, 11, 58;
 
   /* Colores de los argumentos de los comandos "/". Se redeclaran aqui porque un var() se resuelve donde se declara
-     (en .suportum-root, con los valores oscuros) y el tema claro no lo heredaria. Amarillo, verde y rojo van mas
+     (en el bloque de Crew Dragon, con los valores oscuros) y el tema claro no lo heredaria. Amarillo, verde y rojo van mas
      oscuros para que se lean sobre fondo claro. */
   --arg-command: var(--color-accent);
   --arg-target:  var(--color-text-primary);
@@ -34,18 +107,29 @@
   --arg-choice:  #00805a;
   --arg-reason:  #c8264a;
   --arg-message: var(--color-text-primary);
-  --color-status-closed: #d6458f;
-  --color-status-priority: #a21caf;
-  --color-status-settled: #4d7c0f;
-  --color-pay-paid: #15803d;
-  --color-pay-partial: #0f766e;
-  --color-pay-voided: #475569;
-  --color-pay-underpaid: #c2410c;
-  --color-pay-overpaid: #4f46e5;
-  --color-pay-held: #8a5a14;
-  --color-accent-dim:   #0066cc22;
-  --color-accent-hover: #0055bb;
+
+  /* Heredados de Crew Dragon */
+  --glitch-red:  #ff2d55;
+  --glitch-cyan: #00e5ff;
+
+  --spark-a: #E0264F;
+  --spark-b: #0066cc;
+  --spark-c: #7C3AED;
+  --spark-hot: #C2410C;
+  --spark-footer: #d6285a;
+
+  /* Heredado de Crew Dragon */
+  --color-grid: #FF5A7A;
 }
+
+.theme-light-clean {
+  color-scheme: light;
+  color: var(--color-text-primary);
+}
+
+/* Controles nativos (fecha y lista): el esquema claro. Un tema claro nuevo copia estas dos reglas. */
+.theme-light-clean input[type="date"].field-input { color-scheme: light; }
+.theme-light-clean .field-select { color-scheme: light; }
 
 /* Badge de admin arcoiris sobre fondo claro: el amarillo y el cian del degradado quedan palidos, se oscurecen un poco. */
 .theme-light-clean .badge--role-admin { filter: saturate(1.2) brightness(0.78); }

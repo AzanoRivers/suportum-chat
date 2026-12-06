@@ -99,11 +99,7 @@
   }
 
   /* `all: initial` + var() se resuelve en la raiz: el tema es un hijo (.theme-X) que redefine los tokens, asi que el
-     color de texto se recalcula en el, de lo contrario el tema claro heredaria el blanco de la raiz. */
-  .suportum-root .theme-dark-dragon,
-  .suportum-root .theme-light-clean {
-    color: var(--color-text-primary);
-  }
+     color de texto se recalcula en el. Esa regla (y el `color-scheme`) vive en el archivo de cada tema (themes/<id>.css). */
 
   /* ── 2. Preflight de Tailwind v4 acotado ─────────────────────────────── */
   /* Caja, margenes, padding y bordes (el original: `*, ::after, ::before, ::backdrop, ::file-selector-button`) */

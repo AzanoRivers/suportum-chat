@@ -34,7 +34,7 @@
      asi nunca toca el borde recortado del frame y no sangra color claro por el
      antialiasing de la curva, aunque la imagen sea blanca. */
   padding: 3px;
-  background: rgb(3, 11, 58);
+  background: rgb(var(--rgb-base));
   cursor: default;
   transform-origin: center;
   will-change: transform;
@@ -71,7 +71,7 @@
   left: 0;
   right: 0;
   display: flex;
-  background: rgba(3, 11, 58, 0.96);
+  background: rgba(var(--rgb-base), 0.96);
   color: #fff;
   /* Aparecen cuando termina la expansion y salen primero al cerrar. */
   opacity: 0;
@@ -109,7 +109,7 @@
   transition: background-color 140ms ease-out;
 }
 @media (hover: hover) {
-  .image-lightbox__btn:hover { background: rgba(255, 255, 255, 0.16); }
+  .image-lightbox__btn:hover { background: rgba(var(--rgb-veil), 0.16); }
 }
 .image-lightbox__btn:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 

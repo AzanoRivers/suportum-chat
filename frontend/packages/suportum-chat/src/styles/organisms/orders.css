@@ -445,9 +445,8 @@
 .order-detail__btn--primary {
   border-color: var(--color-accent);
   background: var(--color-accent);
-  color: var(--color-text-on-accent, #fff);
+  color: var(--color-text-on-accent-solid);
 }
-.theme-light-clean .order-detail__btn--primary { color: #fff; }
 .order-detail__btn--danger {
   border-color: var(--color-status-cancelled);
   color: var(--color-status-cancelled);
@@ -495,9 +494,8 @@
 .order-source__paid {
   border-color: color-mix(in srgb, var(--color-status-completed) 55%, var(--color-border-default));
   background: color-mix(in srgb, var(--color-status-completed) 12%, var(--color-bg-surface));
-  color: var(--color-status-completed);
+  color: var(--color-text-ok);
 }
-.theme-light-clean .order-source__paid { color: var(--color-text-primary); }
 .order-source__text {
   min-width: 0;
   overflow: hidden;
@@ -684,7 +682,7 @@
   border: 2px solid var(--color-bg-base);
   border-radius: 9px;
   background: var(--color-notify);
-  color: #1a1200;
+  color: var(--color-text-on-notify);
   font-size: 0.6875rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

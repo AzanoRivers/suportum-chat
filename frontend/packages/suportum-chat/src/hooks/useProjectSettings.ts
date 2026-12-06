@@ -4,6 +4,7 @@ import { apiClient, ApiError } from '../lib/api'
 import { runRotate, type RotateResult } from '../lib/projectKey'
 import { readEnforceDomain, runOptimisticToggle, type ToggleResult } from '../lib/domainGuard'
 import { parseProjectResponse, type Project, type ProjectSettings } from '../lib/projectResponse'
+import { parseTheme } from '../lib/themes'
 import { useActiveKeyStore } from '../store/activeKeyStore'
 
 export type { Project, ProjectSettings }
@@ -38,7 +39,8 @@ export function useProjectSettings(_apiUrl: string) {
         }
         setProject(parsed)
         // Aplicar tema del backend al montar
-        if (parsed.settings?.theme) setTheme(parsed.settings.theme)
+        const projectTheme = parseTheme(parsed.settings?.theme)
+        if (projectTheme) setTheme(projectTheme)
       })
       .catch(() => {
         if (!cancelled) setLoadFailed(true)
@@ -64,7 +66,8 @@ export function useProjectSettings(_apiUrl: string) {
       const parsed = parseProjectResponse(res)
       if (parsed) setProject(parsed)
       // Aplicar tema si fue cambiado
-      if (data.settings?.theme) setTheme(data.settings.theme)
+      const savedTheme = parseTheme(data.settings?.theme)
+      if (savedTheme) setTheme(savedTheme)
       return { ok: true }
     } catch (err) {
       const code = err instanceof ApiError ? err.code : 'INTERNAL_ERROR'

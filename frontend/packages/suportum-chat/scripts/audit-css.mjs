@@ -327,7 +327,7 @@ export function auditCss(css) {
   const allSelectors = styleRules.flatMap((r) => splitSelectors(r.prelude))
   const themeSameElement = allSelectors.filter((s) => /\.suportum-root\.theme-/.test(s))
   for (const s of themeSameElement) add('ERROR', 'THEME_SAME_ELEMENT_NEVER_MATCHES', s)
-  const themeDescendant = allSelectors.filter((s) => /\.suportum-root\s+\.theme-(light|dark)-[\w-]+/.test(s))
+  const themeDescendant = allSelectors.filter((s) => /\.suportum-root\s+\.theme-[\w-]+/.test(s))
   if (!themeDescendant.length) add('ERROR', 'THEME_RULES_MISSING', 'no hay selectores `.suportum-root .theme-*` en el CSS emitido')
 
   // (e) Duplicados: misma regla (contexto + selector + cuerpo) repetida.

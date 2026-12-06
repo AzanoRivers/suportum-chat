@@ -611,8 +611,8 @@ export async function runFunctionalJob(ctx, env, job) {
 
     // ------------------------------------------------------------------ (q) tema
     await guarded(add, 'live-theme', async () => {
-      const info = await B.val(`(() => { const r = window.__live.sh(); const t = r.querySelector('.theme-dark-dragon, .theme-light-clean'); if (!t) return null; const v = getComputedStyle(t).getPropertyValue('--color-bg-base').trim(); return { cls: t.className, v, bg: getComputedStyle(t).backgroundColor, fg: getComputedStyle(t).color } })()`, null)
-      const want = job.theme === 'light' ? 'theme-light-clean' : 'theme-dark-dragon'
+      const info = await B.val(`(() => { const r = window.__live.sh(); const t = r.querySelector('.theme-crew-dragon, .theme-light-clean'); if (!t) return null; const v = getComputedStyle(t).getPropertyValue('--color-bg-base').trim(); return { cls: t.className, v, bg: getComputedStyle(t).backgroundColor, fg: getComputedStyle(t).color } })()`, null)
+      const want = job.theme === 'light' ? 'theme-light-clean' : 'theme-crew-dragon'
       const lum = (c) => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(c || ''); return m ? (Number(m[1]) + Number(m[2]) + Number(m[3])) / 3 : -1 }
       const fgLum = info ? lum(info.fg) : -1
       // El color de texto es el contrario al fondo: claro sobre oscuro, oscuro sobre claro.

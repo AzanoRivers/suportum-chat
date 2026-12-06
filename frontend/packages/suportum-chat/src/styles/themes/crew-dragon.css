@@ -1,0 +1,139 @@
+/* ══════════════════════════════════════════════════════════════════
+   Tema Crew Dragon (antes "dark-dragon"). Azul profundo, acento cian. Es el tema por defecto.
+
+   Archivo de tema (f35): TODOS los tokens que varian por tema viven aqui y en cada `themes/<id>.css`, con EL MISMO conjunto de
+   nombres (una prueba lo verifica: tests/themeTokens.test.mts). Agregar un tema = copiar este archivo, cambiar el selector y los
+   valores, importarlo en globals.css, registrarlo en lib/themes.ts y agregar su etiqueta en i18n.
+
+   - El selector incluye `.suportum-root`: es el respaldo de los tokens para todo lo que se pinte fuera del div del tema.
+   - Un var() se resuelve donde se declara: los tokens derivados (--arg-command: var(--color-accent)) van en este mismo bloque.
+   - Triadas `--rgb-*` ("r, g, b"): se usan como `rgba(var(--rgb-veil), 0.12)` para sombras, velos y tintes con transparencia.
+   - Los literales de color de los componentes se rechazan por la prueba guardian (tests/colorLiterals.test.mts): un color de tema
+     nuevo se agrega como token aqui y en cada tema.
+   ══════════════════════════════════════════════════════════════════ */
+
+.suportum-root,
+.theme-crew-dragon {
+  /* Scrollbar */
+  --sb-thumb:       rgba(79, 195, 255, 0.22);
+  --sb-thumb-hover: rgba(79, 195, 255, 0.48);
+  --sb-track:       transparent;
+
+  /* Dragon OS: deep blue palette */
+  --color-bg-base:     #030B3A;
+  --color-bg-surface:  #0A1E72;
+  --color-bg-elevated: #112884;
+  --color-bg-overlay:  rgba(7, 24, 93, 0.94);
+  --color-bg-glass:    rgba(10, 30, 114, 0.88);
+  /* Velo translucido de los overlays de pantalla completa (dialogos, mantenimiento, aviso de sesion) */
+  --color-scrim:       rgba(3, 11, 58, 0.55);
+  --color-overlay:       rgba(3, 11, 58, 0.75);
+  --color-overlay-heavy: rgba(3, 11, 58, 0.94);
+
+  /* Fondos de superficie: panel de vidrio (ventana flotante) y fondo de las pantallas (home, login, registro, setup) */
+  --bg-panel-glass: linear-gradient(
+    158deg,
+    rgba(2, 6, 42, 0.98) 0%,
+    rgba(6, 16, 76, 0.96) 48%,
+    rgba(11, 26, 108, 0.93) 100%
+  );
+  --bg-widget:
+    radial-gradient(ellipse 110% 55% at 25% 0%, rgba(var(--rgb-accent), 0.055) 0%, transparent 65%),
+    radial-gradient(ellipse 70% 45% at 85% 100%, rgba(17, 40, 130, 0.45) 0%, transparent 60%),
+    linear-gradient(168deg, #020830 0%, #040f3e 30%, #071460 62%, #0c1d78 100%);
+
+  --color-border-subtle:  rgba(255, 255, 255, 0.06);
+  --color-border-default: rgba(255, 255, 255, 0.14);
+  --color-border-strong:  rgba(255, 255, 255, 0.28);
+
+  --color-text-primary:   #ffffff;
+  --color-text-secondary: rgba(255, 255, 255, 0.70);
+  --color-text-muted:     rgba(255, 255, 255, 0.40);
+  --color-text-label:     rgba(255, 255, 255, 0.35);
+
+  --color-accent:       #4FC3FF;
+  --color-accent-dim:   rgba(79, 195, 255, 0.10);
+  --color-accent-hover: #79D8FF;
+  --color-accent-glow:  rgba(79, 195, 255, 0.15);
+
+  --color-status-pending:   #FFC857;
+  --color-status-active:    #00F5B0;
+  --color-status-taken:     #A78BFA;
+  --color-status-completed: #00F5B0;
+  --color-status-settled:   #A3E635;
+  --color-status-cancelled: #FF5A7A;
+  --color-status-priority:  #D946EF;
+  --color-status-refund:    #38BDF8;
+  --color-status-closed:    #F9A8D4;
+  /* Estado de pago interno (solo staff): paleta propia, distinta de la del estado de la orden. */
+  --color-pay-paid:      #4ADE80;
+  --color-pay-partial:   #2DD4BF;
+  --color-pay-voided:    #94A3B8;
+  --color-pay-underpaid: #FB923C;
+  --color-pay-overpaid:  #818CF8;
+  --color-pay-held:      #D6A15A;
+  --color-warning:          #FFC857;
+  --color-notify:           #FF9F1C;
+
+  /* Colores semanticos de uso: lo que en un tema oscuro es el neon del estado, en un tema claro se oscurece para leerse. */
+  --color-success:         var(--color-status-completed);
+  --color-danger:          var(--color-status-cancelled);
+  --color-late:            var(--color-notify);
+  --color-text-ok:         var(--color-status-active);
+  --color-text-caution:    var(--color-warning);
+  --color-text-over-limit: var(--color-warning);
+  --color-text-tooltip:    var(--color-text-secondary);
+
+  /* Texto sobre superficies de color solido */
+  --color-text-on-accent:       #000814;
+  --color-text-on-accent-solid: var(--color-text-on-accent);
+  --color-text-on-danger:       #ffffff;
+  --color-text-on-notify:       #1a1200;
+  --color-toggle-knob:          #ffffff;
+
+  /* Triadas "r, g, b" para colores con transparencia (rgba(var(--rgb-x), a)). */
+  --rgb-accent:    79, 195, 255;
+  --rgb-active:    0, 245, 176;
+  --rgb-cancelled: 255, 90, 122;
+  --rgb-warning:   255, 200, 87;
+  --rgb-menu-danger: 248, 113, 113;
+  /* Tinta: el color del texto principal (para sombras suaves de tema claro). */
+  --rgb-ink:       255, 255, 255;
+  /* Velos de realce (hover, rayas, bordes finos): blanco sobre fondo oscuro. */
+  --rgb-veil:      255, 255, 255;
+  /* Sombras proyectadas. */
+  --rgb-shadow:    0, 0, 0;
+  /* Sombras y fondos del color de la base (visor de imagenes, botones de acento). */
+  --rgb-base:      3, 11, 58;
+
+  /* Colores de los argumentos de los comandos "/" (ver lib/commandTokens.ts). El comando va en el azul de acento. */
+  --arg-command: var(--color-accent);
+  --arg-target:  var(--color-text-primary);
+  --arg-time:    var(--color-warning);
+  --arg-choice:  var(--color-status-active);
+  --arg-reason:  var(--color-status-cancelled);
+  --arg-message: var(--color-text-primary);
+
+  /* Capas de aberracion cromatica del efecto glitch (rojo y cian de VHS). Tambien las lee el canvas del captcha. */
+  --glitch-red:  #ff2d55;
+  --glitch-cyan: #00e5ff;
+
+  /* Chispas del fondo del home (lib/sparks.ts). El cian sigue al acento del tema; el blanco ocasional cambia en tema claro. */
+  --spark-a: #FF5A7A;
+  --spark-b: var(--color-accent);
+  --spark-c: #ffffff;
+  /* Blanco calido de los +9 y +10 y del aviso de despegue. */
+  --spark-hot: #FFF1D0;
+  /* Segundo color de las chispas del cambio de idioma (pie del home). */
+  --spark-footer: #FF5A7A;
+
+  /* Linea rosa del piso en perspectiva del home. */
+  --color-grid: #FF5A7A;
+}
+
+/* Propiedades del propio div del tema. `color` se declara aqui porque `.suportum-root { all: initial }` resuelve su color con los
+   tokens de la raiz y el tema (un hijo) los redefine. */
+.theme-crew-dragon {
+  color-scheme: dark;
+  color: var(--color-text-primary);
+}

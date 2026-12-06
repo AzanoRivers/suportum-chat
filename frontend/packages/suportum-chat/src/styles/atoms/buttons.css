@@ -6,24 +6,24 @@ button:not(:disabled),
 
 /* ── Botón principal con glow ────────────────────────────────────── */
 .btn-glow {
-  box-shadow: 0 0 10px var(--color-accent-glow), 0 4px 24px rgba(3, 11, 58, 0.7);
+  box-shadow: 0 0 10px var(--color-accent-glow), 0 4px 24px rgba(var(--rgb-base), 0.7);
   transition: box-shadow var(--ease-base);
 }
 @media (hover: hover) {
   .btn-glow:hover {
-    box-shadow: 0 0 18px var(--color-accent-glow), 0 6px 28px rgba(3, 11, 58, 0.8);
+    box-shadow: 0 0 18px var(--color-accent-glow), 0 6px 28px rgba(var(--rgb-base), 0.8);
   }
 }
 
 /* ── Botón secundario tipo comando ───────────────────────────────── */
 .btn-command {
   background: transparent;
-  border: 1px solid rgba(255, 255, 255, 0.20);
+  border: 1px solid rgba(var(--rgb-veil), 0.20);
   transition: background var(--ease-fast);
 }
 @media (hover: hover) {
   .btn-command:hover {
-    background: rgba(255, 255, 255, 0.08);
+    background: rgba(var(--rgb-veil), 0.08);
   }
 }
 
@@ -71,7 +71,7 @@ button:not(:disabled),
 }
 @media (hover: hover) {
   .auth-switch-btn:hover {
-    background: rgba(255, 255, 255, 0.07);
+    background: rgba(var(--rgb-veil), 0.07);
   }
 }
 .auth-switch-btn__icon {

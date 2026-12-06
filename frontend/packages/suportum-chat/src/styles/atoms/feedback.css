@@ -52,8 +52,8 @@
   /* Lineas de escaneo CRT, estaticas (no cuestan repintado) */
   background-image: repeating-linear-gradient(
     0deg,
-    rgba(255, 255, 255, 0.035) 0,
-    rgba(255, 255, 255, 0.035) 1px,
+    rgba(var(--rgb-veil), 0.035) 0,
+    rgba(var(--rgb-veil), 0.035) 1px,
     transparent 1px,
     transparent 3px
   );
@@ -124,10 +124,10 @@
 .feedback-banner__action:active { transform: scale(0.94); }
 
 /* ── Variantes de color ──────────────────────────────────────────── */
-.feedback-banner--error   { --fb-color: var(--color-status-cancelled); --fb-rgb: 255, 90, 122; }
-.feedback-banner--warning { --fb-color: var(--color-warning);          --fb-rgb: 255, 200, 87; }
-.feedback-banner--info    { --fb-color: var(--color-accent);           --fb-rgb: 79, 195, 255; }
-.feedback-banner--success { --fb-color: var(--color-status-active);    --fb-rgb: 0, 245, 176; }
+.feedback-banner--error   { --fb-color: var(--color-status-cancelled); --fb-rgb: var(--rgb-cancelled); }
+.feedback-banner--warning { --fb-color: var(--color-warning);          --fb-rgb: var(--rgb-warning); }
+.feedback-banner--info    { --fb-color: var(--color-accent);           --fb-rgb: var(--rgb-accent); }
+.feedback-banner--success { --fb-color: var(--color-status-active);    --fb-rgb: var(--rgb-active); }
 
 @media (prefers-reduced-motion: reduce) {
   .feedback-banner--soft { animation: none; }

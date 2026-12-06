@@ -767,7 +767,7 @@ async function run() {
   topInfo.push(...siteProbe.info)
   scrollSamples.push(window.scrollY)
   await step('abrir', async () => { clickEl(sh().querySelector('button.chat-btn')) }, 700)
-  await step('tema', async () => { H.api.remount(themeName === 'light' ? 'dark-dragon' : 'light-clean') }, 800)
+  await step('tema', async () => { H.api.remount(themeName === 'light' ? 'crew-dragon' : 'light-clean') }, 800)
   await step('abrir con el otro tema', async () => { clickEl(sh().querySelector('button.chat-btn')) }, 700)
 
   // Re-montaje (el paso 'tema' re-monta el host): el host nuevo vuelve a estar en la capa superior.

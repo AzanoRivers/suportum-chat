@@ -5,7 +5,7 @@ import { StrictMode } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { SuportumChat } from 'suportum-chat'
 
-type ThemeId = 'dark-dragon' | 'light-clean'
+type ThemeId = 'crew-dragon' | 'light-clean'
 
 interface IsolationHarness {
   params: URLSearchParams
@@ -19,7 +19,7 @@ const container = document.getElementById('root') as HTMLElement
 // Modo live (`?live=<apiUrl>&apiKey=<key>`): backend real temporal. Sin el, la apiUrl falsa que atiende `instrument.js`.
 const apiUrl = harness.live ? harness.live.apiUrl : 'https://isolation.invalid'
 const apiKey = harness.live ? harness.live.apiKey : 'isolation-test-key'
-const initialTheme: ThemeId = harness.params.get('theme') === 'light' ? 'light-clean' : 'dark-dragon'
+const initialTheme: ThemeId = harness.params.get('theme') === 'light' ? 'light-clean' : 'crew-dragon'
 
 let root: Root | null = null
 

@@ -5,7 +5,7 @@
 /* Piso synthwave: plano rosa en perspectiva con desvanecido hacia horizonte y bordes.
    Solo transform en el loop (GPU), sin JS, sin filter ni box-shadow. */
 .app-launcher-grid {
-  --grid-pink: #FF5A7A;
+  --grid-pink: var(--color-grid);
   --grid-tile: 36px;
   position: absolute; left: 0; right: 0; bottom: 0; height: 58%;
   z-index: 0; pointer-events: none; overflow: hidden;
@@ -38,7 +38,7 @@
 }
 .app-user-avatar {
   width: 30px; height: 30px; border-radius: 50%;
-  background: rgba(79,195,255,0.14); border: 1.5px solid rgba(79,195,255,0.35);
+  background: rgba(var(--rgb-accent), 0.14); border: 1.5px solid rgba(var(--rgb-accent), 0.35);
   display: flex; align-items: center; justify-content: center;
   font-size: 0.8rem; font-weight: 700; color: var(--color-accent); flex-shrink: 0;
 }
@@ -71,19 +71,19 @@
   display: flex; align-items: center; justify-content: center;
   transform: scale(1);
   transition: transform 180ms ease-out, background 160ms ease-out, border-color 160ms ease-out, box-shadow 180ms ease-out;
-  box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+  box-shadow: 0 1px 4px rgba(var(--rgb-shadow), 0.12);
 }
 @media (hover: hover) {
   .app-icon-btn:hover .app-icon-box {
     background: color-mix(in srgb, var(--app-color) 14%, transparent);
     border-color: color-mix(in srgb, var(--app-color) 45%, transparent);
     transform: scale(1.05) translateY(-2px);
-    box-shadow: 0 4px 14px color-mix(in srgb, var(--app-color) 20%, transparent), 0 1px 4px rgba(0,0,0,0.18);
+    box-shadow: 0 4px 14px color-mix(in srgb, var(--app-color) 20%, transparent), 0 1px 4px rgba(var(--rgb-shadow), 0.18);
   }
 }
 .app-icon-btn:active .app-icon-box {
   transform: scale(0.95);
-  box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+  box-shadow: 0 1px 4px rgba(var(--rgb-shadow), 0.12);
 }
 .app-icon-box { position: relative; }
 .app-icon-dot {
@@ -103,8 +103,8 @@
 }
 .app-icon-label {
   font-size: 0.595rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase;
-  color: var(--color-text-muted); background: rgba(255,255,255,0.04);
-  border: 1px solid rgba(255,255,255,0.08); border-radius: 5px; padding: 2px 6px;
+  color: var(--color-text-muted); background: rgba(var(--rgb-veil), 0.04);
+  border: 1px solid rgba(var(--rgb-veil), 0.08); border-radius: 5px; padding: 2px 6px;
   transition: color 160ms ease-out, background 160ms ease-out, border-color 160ms ease-out;
   max-width: 72px; text-align: center; line-height: 1.4;
   overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
@@ -166,6 +166,6 @@
 }
 .app-lang-btn--active {
   background: color-mix(in srgb, var(--color-accent) 13%, transparent);
-  border-color: rgba(79, 195, 255, 0.38);
+  border-color: rgba(var(--rgb-accent), 0.38);
   color: var(--color-accent);
 }

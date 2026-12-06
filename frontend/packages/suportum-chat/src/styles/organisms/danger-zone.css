@@ -43,7 +43,7 @@
   touch-action: manipulation;
 }
 .danger-zone__btn--danger {
-  color: #fff;
+  color: var(--color-text-on-danger);
   background: var(--color-status-cancelled);
   border-color: var(--color-status-cancelled);
 }

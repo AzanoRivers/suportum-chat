@@ -63,13 +63,35 @@ The widget mounts a floating button fixed to the screen. When clicked it opens a
 | `apiUrl` | `string` | - | Yes | Base URL of your Suportum backend (e.g. `https://chat.azanolabs.com`) |
 | `apiKey` | `string` | - | Yes | Project API key from the Suportum dashboard |
 | `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Screen position of the floating button |
-| `theme` | `'dark-dragon' \| 'light-clean'` | `'dark-dragon'` | No | Visual theme. Persisted in `localStorage` (key `suportum:theme`) unless `persist={false}` |
+| `theme` | `'crew-dragon' \| 'light-clean'` (`'dark-dragon'` is a deprecated alias of `'crew-dragon'`) | `'crew-dragon'` | No | Visual theme. See [Themes](#themes). Persisted in `localStorage` (key `suportum:theme`) unless `persist={false}` |
 | `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` force that language. `'auto'` (or omitting the prop) detects the visitor's browser language, falling back to English if it's not Spanish. Manual language switches from the widget's own EN/ES toggle are remembered in `localStorage` (key `suportum:locale`) across reloads, unless `persist={false}` |
 | `buttonLabel` | `string` | `'Support'` | No | Label shown on the floating button |
 | `userToken` | `string` | - | No | Pre-load an existing JWT to skip the login screen |
 | `persist` | `boolean` | `true` | No | When `true` the widget remembers theme, language and list page size in the page's `localStorage`, using only its own `suportum:*` keys (`suportum:theme`, `suportum:locale`, `suportum:pageSize`). When `false` it never reads or writes the page's storage. Tokens are never stored: the access token lives in memory and the refresh token in an httpOnly cookie |
 | `onSetupComplete` | `(apiKey: string) => void` | - | No | Callback fired after first-time project setup is completed |
 | `onProjectReset` | `() => void` | - | No | Callback fired when there's no `apiKey` to work with. Use it to clear any key your app may have stored (e.g. in `localStorage`), so the next load starts clean |
+
+---
+
+## Themes
+
+| Id | Name | Description |
+|----|------|-------------|
+| `crew-dragon` | Crew Dragon | Deep blue with a cyan accent. The default. Formerly `dark-dragon` |
+| `light-clean` | Light Clean | Light background with a medium blue accent |
+
+- The `theme` prop sets the initial theme. The visitor's choice (Settings, Appearance) is remembered in `localStorage` under `suportum:theme`, unless `persist={false}`.
+- **Deprecated alias:** `dark-dragon` is the old id of Crew Dragon. It is still accepted in the `theme` prop, in a value stored in `localStorage` and in a project's `settings.theme`, and it is always read as `crew-dragon`. The widget only ever writes the new id. Unknown values fall back to `crew-dragon`.
+- The theme lives in the widget's own Shadow DOM: page CSS cannot restyle it.
+
+### Adding a theme (contributors)
+
+1. Copy `src/styles/themes/crew-dragon.css` to `src/styles/themes/<id>.css`, change the selector to `.theme-<id>` and the values. Keep the same set of tokens: `tests/themeTokens.test.mts` fails if a theme declares more or fewer. Declare derived tokens (`--arg-command: var(--color-accent)`) in the same block as their sources, because a `var()` resolves where it is declared.
+2. Add `@import './themes/<id>.css';` to `src/styles/globals.css`.
+3. Add the entry to `src/lib/themes.ts` (`id`, `labelKey`, `colorScheme`, `preview`, `noteSurface`) and the id to `THEME_IDS` and the `ThemeId` type.
+4. Add the label `settings.themes.<id>` to `src/i18n/en.ts` and `src/i18n/es.ts`.
+
+Components never hardcode colors: `tests/colorLiterals.test.mts` rejects any hex, `rgb()`, `rgba()` or `hsl()` literal in `src/styles/**` outside `tokens.css` and `themes/*` (translucent colors are written `rgba(var(--rgb-veil), 0.12)`). `node scripts/theme-equivalence.mjs --baseline <css>` proves that a token refactor leaves a theme's compiled CSS identical.
 
 ---
 
@@ -195,7 +217,7 @@ By default (`persist={true}`) the widget remembers three preferences in the page
 
 | Key | Content |
 |-----|---------|
-| `suportum:theme` | `dark-dragon` or `light-clean`, written when the user changes the theme |
+| `suportum:theme` | `crew-dragon` or `light-clean`, written when the user changes the theme (a stored `dark-dragon` is still read as `crew-dragon`) |
 | `suportum:locale` | `en` or `es`, written when the user changes the language |
 | `suportum:pageSize` | list page size per device |
 
@@ -344,13 +366,35 @@ El widget monta un botón flotante fijo en la pantalla. Al hacer click abre un p
 | `apiUrl` | `string` | - | Si | URL base del backend Suportum (ej. `https://chat.azanolabs.com`) |
 | `apiKey` | `string` | - | Si | API key del proyecto desde el panel de Suportum |
 | `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Posición en pantalla del botón flotante |
-| `theme` | `'dark-dragon' \| 'light-clean'` | `'dark-dragon'` | No | Tema visual. Se persiste en `localStorage` (clave `suportum:theme`) salvo con `persist={false}` |
+| `theme` | `'crew-dragon' \| 'light-clean'` (`'dark-dragon'` es un alias obsoleto de `'crew-dragon'`) | `'crew-dragon'` | No | Tema visual. Ver [Temas](#temas). Se persiste en `localStorage` (clave `suportum:theme`) salvo con `persist={false}` |
 | `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` fuerzan ese idioma. `'auto'` (o no pasar el prop) detecta el idioma del navegador del visitante, y cae a inglés si no es español. El toggle EN/ES propio del widget se recuerda en `localStorage` (clave `suportum:locale`) entre recargas, salvo con `persist={false}` |
 | `buttonLabel` | `string` | `'Support'` | No | Etiqueta del botón flotante |
 | `userToken` | `string` | - | No | JWT pre-cargado para saltear la pantalla de login |
 | `persist` | `boolean` | `true` | No | Con `true` el widget recuerda tema, idioma y tamaño de página en el `localStorage` de la página, solo con claves propias `suportum:*` (`suportum:theme`, `suportum:locale`, `suportum:pageSize`). Con `false` no lee ni escribe nada en el storage de la página. Los tokens nunca se guardan: el access token vive en memoria y el refresh en una cookie httpOnly |
 | `onSetupComplete` | `(apiKey: string) => void` | - | No | Callback que se dispara al completar la configuración inicial del proyecto |
 | `onProjectReset` | `() => void` | - | No | Callback que se dispara cuando no hay ningún `apiKey` para trabajar. Usalo para limpiar cualquier clave que tu app haya guardado (ej. en `localStorage`), así la próxima carga arranca limpia |
+
+---
+
+## Temas
+
+| Id | Nombre | Descripción |
+|----|--------|-------------|
+| `crew-dragon` | Crew Dragon | Azul profundo con acento cian. Es el tema por defecto. Antes `dark-dragon` |
+| `light-clean` | Light Clean | Fondo claro con acento azul medio |
+
+- El prop `theme` fija el tema inicial. La elección del visitante (Ajustes, Apariencia) se recuerda en `localStorage` bajo `suportum:theme`, salvo con `persist={false}`.
+- **Alias obsoleto:** `dark-dragon` es el id viejo de Crew Dragon. Se sigue aceptando en el prop `theme`, en un valor guardado en `localStorage` y en el `settings.theme` de un proyecto, y siempre se lee como `crew-dragon`. El widget solo escribe el id nuevo. Un valor desconocido cae a `crew-dragon`.
+- El tema vive en el Shadow DOM propio del widget: el CSS de la página no puede reestilizarlo.
+
+### Agregar un tema (contribuidores)
+
+1. Copiá `src/styles/themes/crew-dragon.css` a `src/styles/themes/<id>.css`, cambiá el selector a `.theme-<id>` y los valores. Mantené el mismo conjunto de tokens: `tests/themeTokens.test.mts` falla si un tema declara más o menos. Los tokens derivados (`--arg-command: var(--color-accent)`) se declaran en el mismo bloque que sus fuentes, porque un `var()` se resuelve donde se declara.
+2. Agregá `@import './themes/<id>.css';` en `src/styles/globals.css`.
+3. Agregá la entrada en `src/lib/themes.ts` (`id`, `labelKey`, `colorScheme`, `preview`, `noteSurface`) y el id en `THEME_IDS` y en el tipo `ThemeId`.
+4. Agregá la etiqueta `settings.themes.<id>` en `src/i18n/en.ts` y `src/i18n/es.ts`.
+
+Los componentes nunca llevan colores fijos: `tests/colorLiterals.test.mts` rechaza cualquier literal hex, `rgb()`, `rgba()` o `hsl()` en `src/styles/**` fuera de `tokens.css` y `themes/*` (los colores translúcidos se escriben `rgba(var(--rgb-veil), 0.12)`). `node scripts/theme-equivalence.mjs --baseline <css>` prueba que un refactor de tokens deja idéntico el CSS compilado de un tema.
 
 ---
 
@@ -476,7 +520,7 @@ Por defecto (`persist={true}`) el widget recuerda tres preferencias en el `local
 
 | Clave | Contenido |
 |-------|-----------|
-| `suportum:theme` | `dark-dragon` o `light-clean`, se escribe cuando el usuario cambia el tema |
+| `suportum:theme` | `crew-dragon` o `light-clean`, se escribe cuando el usuario cambia el tema (un `dark-dragon` guardado se sigue leyendo como `crew-dragon`) |
 | `suportum:locale` | `en` o `es`, se escribe cuando el usuario cambia el idioma |
 | `suportum:pageSize` | tamano de pagina de las listas por dispositivo |
 

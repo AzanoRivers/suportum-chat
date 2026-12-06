@@ -12,9 +12,8 @@ import { isChatSoundEnabled, setChatSoundEnabled } from '../lib/chatAlert'
 import { serializeSoundPref } from '../lib/soundPref'
 import { STORAGE_KEYS, writeStorage } from '../lib/safeStorage'
 import { useAuthStore } from '../store/authStore'
-import type { ThemeId } from '../lib/projectResponse'
+import { THEME_IDS, THEMES, type ThemeId } from '../lib/themes'
 
-const THEMES: ThemeId[] = ['dark-dragon', 'light-clean']
 const LANGUAGES: Locale[] = ['en', 'es']
 
 function isPersonalRole(role: string | null): boolean {
@@ -35,7 +34,7 @@ function PersonalAppearanceContent() {
   const { t, locale, setLocale } = useI18n()
   const { theme, setTheme } = useTheme()
   const themeOptions = useMemo<ChoiceOption<ThemeId>[]>(
-    () => THEMES.map((id) => ({ value: id, label: t(`settings.themes.${id}`) })),
+    () => THEME_IDS.map((id) => ({ value: id, label: t(THEMES[id].labelKey) })),
     [t],
   )
   const languageOptions = useMemo<ChoiceOption<Locale>[]>(
@@ -46,7 +45,7 @@ function PersonalAppearanceContent() {
     <SettingsFrame title={t('settings.screens.personalAppearance')}>
       <SettingsSection title={t('settings.personal.appearance.title')} description={t('settings.personal.appearance.description')} icon={Palette}>
         <SettingsField label={t('settings.theme')}>
-          <ChoiceGroup label={t('settings.theme')} name="personal-theme" options={themeOptions} value={theme as ThemeId} onChange={setTheme} />
+          <ChoiceGroup label={t('settings.theme')} name="personal-theme" options={themeOptions} value={theme} onChange={setTheme} />
         </SettingsField>
         <SettingsField label={t('settings.language')}>
           <ChoiceGroup label={t('settings.language')} name="personal-language" options={languageOptions} value={locale} onChange={setLocale} />

@@ -20,7 +20,7 @@ POST   /projects/me/rotate-key   # Rota el api_key (solo admin)
   "api_key": "sproj_xxx",
   "slug": "string",
   "settings": {
-    "theme": "dark-dragon",
+    "theme": "crew-dragon",
     "language": "es",
     "widget_position": "bottom-right",
     "button_label": "Soporte"

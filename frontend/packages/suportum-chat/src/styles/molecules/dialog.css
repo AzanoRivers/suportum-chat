@@ -36,8 +36,8 @@
   /* Lineas de escaneo CRT, estaticas, igual que el aviso de sesion */
   background-image: repeating-linear-gradient(
     0deg,
-    rgba(255, 255, 255, 0.035) 0,
-    rgba(255, 255, 255, 0.035) 1px,
+    rgba(var(--rgb-veil), 0.035) 0,
+    rgba(var(--rgb-veil), 0.035) 1px,
     transparent 1px,
     transparent 3px
   );
@@ -119,9 +119,8 @@
 /* Boton seguro (foco inicial): el primario del tema */
 .suportum-root .dialog__btn--safe {
   background-color: var(--color-accent);
-  color: var(--color-text-on-accent);
+  color: var(--color-text-on-accent-solid);
 }
-.theme-light-clean .dialog__btn--safe { color: #fff; }
 
 /* Boton de peligro: contorno rojo, sin relleno (no compite con el seguro) */
 .suportum-root .dialog__btn--danger {
