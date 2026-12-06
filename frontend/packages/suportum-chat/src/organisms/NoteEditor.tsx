@@ -1,11 +1,11 @@
-import { useCallback, useMemo, useState, type CSSProperties, type FormEvent } from 'react'
+import { useCallback, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { ArrowDown, ArrowUp, Palette, StickyNote, Trash2 } from 'lucide-react'
 import { useI18n } from '../i18n'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { Input } from '../atoms/Input'
 import { Spinner } from '../atoms/Spinner'
 import { ConfirmDialog } from '../molecules/ConfirmDialog'
-import { NoteColorPicker } from '../molecules/NoteColorPicker'
+import { NoteColorDialog } from '../molecules/NoteColorDialog'
 import { SettingsField } from '../molecules/SettingsField'
 import { SettingsFrame } from '../molecules/SettingsFrame'
 import { SettingsSection } from '../molecules/SettingsSection'
@@ -26,7 +26,7 @@ interface NoteEditorProps {
 }
 
 // Editor de una nota (crear y editar): titulo y cuerpo con contadores, Guardar y, al editar, Eliminar con ConfirmDialog y los
-// botones Subir y Bajar (alternativa por teclado al arrastre, con aviso aria-live de la nueva posicion). Texto plano.
+// botones Subir y Bajar (alternativa por teclado al arrastre, con aviso aria-live de la nueva posicion). Texto plano (aria-label del cuerpo). El color se elige en un modal desde el circulo junto al titulo.
 export function NoteEditor({ noteId, onDone }: NoteEditorProps) {
   const { t } = useI18n()
   const { theme } = useTheme()
@@ -40,6 +40,8 @@ export function NoteEditor({ noteId, onDone }: NoteEditorProps) {
   const [color, setColor] = useState<string | null>(note?.color ?? null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [pickingColor, setPickingColor] = useState(false)
+  const colorBtnRef = useRef<HTMLButtonElement>(null)
   const [confirmingDelete, setConfirmingDelete] = useState<{ opener: HTMLElement | null } | null>(null)
 
   const errorText = useCallback((code: string): string => {
@@ -75,6 +77,11 @@ export function NoteEditor({ noteId, onDone }: NoteEditorProps) {
     const result = await deleteNote(note.id)
     return result
   }, [note])
+  // Al cerrar el modal el foco vuelve al circulo. Se espera un frame: el widget sigue inerte hasta que se libera el bloqueo.
+  const closeColor = useCallback(() => {
+    setPickingColor(false)
+    requestAnimationFrame(() => { colorBtnRef.current?.focus({ preventScroll: true }) })
+  }, [])
   const closeDelete = useCallback(() => {
     setConfirmingDelete(null)
     // Si la nota ya no existe (se borro), se vuelve a la lista.
@@ -94,16 +101,30 @@ export function NoteEditor({ noteId, onDone }: NoteEditorProps) {
         onSubmit={(e) => { void submit(e) }}
         noValidate
       >
-        <SettingsSection title={t('notes.sectionTitle')} description={t('notes.sectionDescription')} icon={StickyNote}>
+        <SettingsSection title={t('notes.sectionTitle')} icon={StickyNote}>
           <SettingsField label={t('notes.titleLabel')} htmlFor="note-title">
-            <Input
-              id="note-title"
-              value={title}
-              onChange={(e) => { setTitle(e.target.value); setError(null) }}
-              maxLength={NOTE_TITLE_MAX + 20}
-              autoComplete="off"
-              disabled={saving}
-            />
+            <div className="note-title-row">
+              <Input
+                id="note-title"
+                value={title}
+                onChange={(e) => { setTitle(e.target.value); setError(null) }}
+                maxLength={NOTE_TITLE_MAX + 20}
+                autoComplete="off"
+                disabled={saving}
+              />
+              <button
+                ref={colorBtnRef}
+                type="button"
+                className={['note-color-btn', color ? 'note-color-btn--filled' : ''].filter(Boolean).join(' ')}
+                aria-label={t('notes.color.open')}
+                title={t('notes.color.open')}
+                aria-haspopup="dialog"
+                disabled={saving}
+                onClick={() => setPickingColor(true)}
+              >
+                <Palette size={16} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
             <span className={['note-counter', counterWarn(title.length, NOTE_TITLE_MAX) ? 'note-counter--warn' : ''].filter(Boolean).join(' ')}>
               {title.length}/{NOTE_TITLE_MAX}
             </span>
@@ -116,16 +137,15 @@ export function NoteEditor({ noteId, onDone }: NoteEditorProps) {
               onChange={(e) => { setBody(e.target.value); setError(null) }}
               maxLength={NOTE_BODY_MAX + 200}
               rows={8}
+              aria-label={t('notes.bodyAria')}
+              aria-describedby="note-private"
               disabled={saving}
             />
             <span className={['note-counter', counterWarn(body.length, NOTE_BODY_MAX) ? 'note-counter--warn' : ''].filter(Boolean).join(' ')}>
               {body.length}/{NOTE_BODY_MAX}
             </span>
           </SettingsField>
-        </SettingsSection>
-
-        <SettingsSection title={t('notes.color.title')} description={t('notes.color.description')} icon={Palette}>
-          <NoteColorPicker value={color} onChange={(next) => { setColor(next); setError(null) }} disabled={saving} />
+          <p id="note-private" className="note-comment">{t('notes.privateComment')}</p>
         </SettingsSection>
 
         {note && position && (
@@ -181,6 +201,10 @@ export function NoteEditor({ noteId, onDone }: NoteEditorProps) {
           </div>
         </div>
       </form>
+
+      {pickingColor && (
+        <NoteColorDialog value={color} onChange={(next) => { setColor(next); setError(null) }} onClosed={closeColor} />
+      )}
 
       {confirmingDelete && note && (
         <ConfirmDialog

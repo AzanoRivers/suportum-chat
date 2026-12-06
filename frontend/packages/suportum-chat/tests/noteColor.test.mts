@@ -199,7 +199,7 @@ test('i18n: textos del selector de color y de sus errores en es y en', async () 
   const { es } = await import('../src/i18n/es.ts')
   for (const loc of [en, es]) {
     const l = loc as unknown as { notes: { color: Record<string, unknown> }; errors: Record<string, string> }
-    for (const key of ['title', 'description', 'hue', 'lightness', 'quick', 'none']) assert.equal(typeof l.notes.color[key], 'string', key)
+    for (const key of ['title', 'open', 'done', 'hue', 'lightness', 'quick', 'none']) assert.equal(typeof l.notes.color[key], 'string', key)
     const names = l.notes.color.names as Record<string, string>
     for (const c of QUICK_COLORS) assert.equal(typeof names[c.id], 'string', c.id)
     assert.equal(typeof l.errors.NOTE_COLOR_INVALID, 'string')

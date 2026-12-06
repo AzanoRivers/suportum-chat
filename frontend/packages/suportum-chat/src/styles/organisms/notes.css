@@ -414,3 +414,51 @@
   .notes-btn { transition: none; }
   .note-card--lifted { transform: translate(var(--note-dx), var(--note-dy)); }
 }
+
+/* ── Comentario de privacidad y circulo de color del editor (f34) ──────────── */
+.note-comment {
+  margin: 0;
+  color: var(--color-text-muted);
+  font-size: 0.75rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 1.35;
+}
+.note-editor--colored .note-comment { color: var(--note-ink); }
+
+/* Fila del titulo: campo y circulo de color a su lado */
+.note-title-row { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.note-color-btn {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px dashed var(--color-border-strong);
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: border-color var(--ease-fast), transform var(--ease-fast);
+}
+/* Area tactil de 44px sin cambiar el aspecto (32px visibles) */
+.note-color-btn::before { content: ''; position: absolute; inset: -6px; }
+.note-color-btn--filled {
+  border-style: solid;
+  border-color: var(--color-text-primary);
+  background: var(--note-color);
+  color: var(--note-ink);
+}
+.note-color-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
+.note-color-btn:disabled { cursor: default; opacity: 0.5; }
+@media (hover: hover) {
+  .note-color-btn:not(:disabled):hover { border-color: var(--color-accent); transform: scale(1.06); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-color-btn { transition: none; }
+}
