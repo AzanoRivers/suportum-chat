@@ -438,26 +438,29 @@
   height: 32px;
   padding: 0;
   border-radius: 50%;
-  border: 2px dashed var(--color-border-strong);
-  background: transparent;
-  color: var(--color-text-muted);
+  border: 0;
+  /* Sin color: rueda cromatica (hex de FAMILY_SWATCH) con disco interior de superficie para leer el icono */
+  background:
+    radial-gradient(circle farthest-side, var(--color-bg-elevated) 0, var(--color-bg-elevated) 62%, transparent 64%),
+    conic-gradient(from 0deg, #ef4444, #f97316, #facc15, #84cc16, #22c55e, #14b8a6, #06b6d4, #3b82f6, #a855f7, #ec4899, #ef4444);
+  color: var(--color-text-primary);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: border-color var(--ease-fast), transform var(--ease-fast);
+  transition: filter var(--ease-fast), transform var(--ease-fast);
 }
 /* Area tactil de 44px sin cambiar el aspecto (32px visibles) */
 .note-color-btn::before { content: ''; position: absolute; inset: -6px; }
 .note-color-btn--filled {
-  border-style: solid;
-  border-color: var(--color-text-primary);
+  border: 2px solid var(--color-text-primary);
   background: var(--note-color);
   color: var(--note-ink);
 }
 .note-color-btn:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 3px; }
 .note-color-btn:disabled { cursor: default; opacity: 0.5; }
 @media (hover: hover) {
-  .note-color-btn:not(:disabled):hover { border-color: var(--color-accent); transform: scale(1.06); }
+  .note-color-btn:not(:disabled):hover { -webkit-filter: brightness(1.15); filter: brightness(1.15); transform: scale(1.06); }
+  .note-color-btn--filled:not(:disabled):hover { -webkit-filter: none; filter: none; border-color: var(--color-accent); }
 }
 @media (prefers-reduced-motion: reduce) {
   .note-color-btn { transition: none; }
