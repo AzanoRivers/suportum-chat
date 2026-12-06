@@ -10,10 +10,12 @@ import {
   colorChoices,
   colorsPresent,
   filterNotes,
+  type NoteColorFilter,
   normalizeColorFilter,
   reorderWithinPage,
   sortNotes,
 } from '../src/lib/noteView.ts'
+import { COLOR_FAMILIES } from '../src/lib/noteColor.ts'
 import { clampPage, pageCount, sliceAt } from '../src/lib/pagination.ts'
 import { useNoteViewStore } from '../src/store/noteViewStore.ts'
 import type { Note } from '../src/lib/notes.ts'
@@ -44,39 +46,67 @@ test('busqueda en titulo y contenido, sin acentos ni mayusculas, todas las palab
 test('sin filtros devuelve la misma lista y no muta la entrada', () => {
   const list = [note('a'), note('b')]
   assert.equal(filterNotes(list, { search: '', color: COLOR_ALL }), list)
-  filterNotes(list, { search: 'a', color: RED })
+  filterNotes(list, { search: 'a', color: 'red' })
   assert.equal(list.length, 2)
 })
 
-test('filtro de color: un color, sin color y combinado con la busqueda', () => {
-  const list = [note('uno', { color: RED }), note('dos', { color: BLUE }), note('tres'), note('uno rojo', { color: RED })]
-  const titles = (search: string, color: string) => filterNotes(list, { search, color }).map((x) => x.title)
-  assert.deepEqual(titles('', RED), ['uno', 'uno rojo'])
+test('filtro de color por familia: cualquier tono, sin color y combinado con la busqueda', () => {
+  const list = [
+    note('uno', { color: RED }),
+    note('dos', { color: BLUE }),
+    note('tres'),
+    note('uno rojo', { color: '#b91c1c' }),
+    note('sol', { color: '#facc15' }),
+    note('limon', { color: '#FFF59D' }),
+  ]
+  const titles = (search: string, color: NoteColorFilter) => filterNotes(list, { search, color }).map((x) => x.title)
+  assert.deepEqual(titles('', 'red'), ['uno', 'uno rojo'])
+  assert.deepEqual(titles('', 'yellow'), ['sol', 'limon'])
   assert.deepEqual(titles('', COLOR_NONE), ['tres'])
-  assert.deepEqual(titles('rojo', RED), ['uno rojo'])
-  assert.deepEqual(titles('rojo', BLUE), [])
-  assert.deepEqual(titles('', '#EF4444'), ['uno', 'uno rojo'])
+  assert.deepEqual(titles('rojo', 'red'), ['uno rojo'])
+  assert.deepEqual(titles('rojo', 'blue'), [])
+  assert.deepEqual(titles('', 'green'), [])
 })
 
-test('normalizeColorFilter acepta all, none y hex; lo demas cae a all', () => {
+test('normalizeColorFilter acepta all, none y familias; un hex u otro valor cae a all', () => {
   assert.equal(normalizeColorFilter('none'), COLOR_NONE)
-  assert.equal(normalizeColorFilter('#EF4444'), RED)
-  assert.equal(normalizeColorFilter('red'), COLOR_ALL)
+  assert.equal(normalizeColorFilter('yellow'), 'yellow')
+  for (const family of COLOR_FAMILIES) assert.equal(normalizeColorFilter(family), family)
+  assert.equal(normalizeColorFilter('#EF4444'), COLOR_ALL)
+  assert.equal(normalizeColorFilter('#ef4444'), COLOR_ALL)
+  assert.equal(normalizeColorFilter('Red'), COLOR_ALL)
   assert.equal(normalizeColorFilter(null), COLOR_ALL)
 })
 
-test('colores presentes: sin repetir, en orden de aparicion, con marca de notas sin color', () => {
-  const list = [note('a', { color: BLUE }), note('b', { color: RED }), note('c', { color: BLUE })]
-  assert.deepEqual(colorsPresent(list), { colors: [BLUE, RED], hasUncolored: false })
-  assert.deepEqual(colorsPresent([...list, note('d')]), { colors: [BLUE, RED], hasUncolored: true })
-  assert.deepEqual(colorsPresent([]), { colors: [], hasUncolored: false })
+test('familias presentes: contador por familia, orden fijo y contador de notas sin color', () => {
+  const list = [
+    note('a', { color: BLUE }),
+    note('b', { color: RED }),
+    note('c', { color: '#1e3a8a' }),
+    note('d', { color: '#ffff00' }),
+  ]
+  assert.deepEqual(colorsPresent(list), {
+    families: [
+      { family: 'red', count: 1 },
+      { family: 'yellow', count: 1 },
+      { family: 'blue', count: 2 },
+    ],
+    uncolored: 0,
+  })
+  assert.equal(colorsPresent([...list, note('e'), note('f')]).uncolored, 2)
+  assert.deepEqual(colorsPresent([]), { families: [], uncolored: 0 })
 })
 
-test('colorChoices conserva el color elegido aunque ya no exista en ninguna nota', () => {
+test('colorChoices conserva la familia elegida sin notas con contador 0 y muestra Sin color si esta elegido', () => {
   const list = [note('a', { color: BLUE })]
-  assert.deepEqual(colorChoices(list, RED).colors, [BLUE, RED])
-  assert.equal(colorChoices(list, COLOR_NONE).hasUncolored, true)
-  assert.deepEqual(colorChoices(list, COLOR_ALL).colors, [BLUE])
+  assert.deepEqual(colorChoices(list, 'red').families, [
+    { family: 'red', count: 0 },
+    { family: 'blue', count: 1 },
+  ])
+  assert.equal(colorChoices(list, COLOR_NONE).showUncolored, true)
+  assert.equal(colorChoices(list, COLOR_ALL).showUncolored, false)
+  assert.deepEqual(colorChoices(list, COLOR_ALL).families, [{ family: 'blue', count: 1 }])
+  assert.equal(colorChoices([note('x')], COLOR_ALL).showUncolored, true)
 })
 
 test('orden: manual conserva, recientes, antiguas y titulo A-Z (sin acentos), estable', () => {
@@ -114,14 +144,14 @@ test('arrastre: solo con orden manual, sin busqueda y sin color', () => {
   assert.equal(canReorderNotes({ search: '', color: COLOR_ALL, sort: 'manual' }), true)
   assert.equal(canReorderNotes({ search: '  ', color: COLOR_ALL, sort: 'manual' }), true)
   assert.equal(canReorderNotes({ search: 'a', color: COLOR_ALL, sort: 'manual' }), false)
-  assert.equal(canReorderNotes({ search: '', color: RED, sort: 'manual' }), false)
+  assert.equal(canReorderNotes({ search: '', color: 'red', sort: 'manual' }), false)
   assert.equal(canReorderNotes({ search: '', color: COLOR_NONE, sort: 'manual' }), false)
   assert.equal(canReorderNotes({ search: '', color: COLOR_ALL, sort: 'title' }), false)
 })
 
 test('filtros aplicados: busqueda, color y orden distinto al manual', () => {
   assert.equal(appliedNoteFilterCount({ search: '', color: COLOR_ALL, sort: 'manual' }), 0)
-  assert.equal(appliedNoteFilterCount({ search: 'x', color: RED, sort: 'newest' }), 3)
+  assert.equal(appliedNoteFilterCount({ search: 'x', color: 'red', sort: 'newest' }), 3)
   assert.equal(appliedNoteFilterCount({ search: ' ', color: COLOR_NONE, sort: 'manual' }), 1)
 })
 
@@ -180,14 +210,21 @@ test('store: cambiar busqueda, color u orden vuelve a la pagina 1 y sube el cont
   store().setSearch('HOLA')
   assert.equal(store().viewChange, token)
   store().setPage(2)
-  store().setColor(RED)
+  store().setColor('red')
   assert.equal(store().page, 1)
+  assert.equal(store().color, 'red')
   store().setPage(2)
   store().setSort('title')
   assert.equal(store().page, 1)
   const before = store().viewChange
   store().setSort('title')
   assert.equal(store().viewChange, before)
+})
+
+test('store: un hex guardado como filtro cae a all', () => {
+  store().setColor('red')
+  store().setColor('#ef4444' as NoteColorFilter)
+  assert.equal(store().color, COLOR_ALL)
 })
 
 test('store: cambiar el tamano vuelve a la pagina 1 y un tamano invalido cae a 20', () => {
@@ -202,7 +239,7 @@ test('store: limpiar filtros vuelve a mi orden sin tocar el tamano ni el panel; 
   store().setPageSize(60)
   store().toggleFilters()
   store().setSearch('x')
-  store().setColor(BLUE)
+  store().setColor('blue')
   store().setSort('oldest')
   store().resetFilters()
   assert.deepEqual([store().search, store().color, store().sort, store().page], ['', COLOR_ALL, 'manual', 1])

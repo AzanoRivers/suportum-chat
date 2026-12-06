@@ -2,7 +2,7 @@
 // Funciones puras, sin React ni stores y sin textos. Ninguna lanza ni muta sus entradas.
 
 import { moveIndex } from './noteOrder.ts'
-import { normalizeHex } from './noteColor.ts'
+import { COLOR_FAMILIES, isColorFamily, noteColorFamily, type ColorFamily } from './noteColor.ts'
 import type { Note } from './notes.ts'
 import { buildSearchText, matchesWords, normalizeSearch, searchWords } from './searchText.ts'
 
@@ -11,19 +11,19 @@ export const NOTE_SORTS = ['manual', 'newest', 'oldest', 'title'] as const
 export type NoteSort = (typeof NOTE_SORTS)[number]
 export const DEFAULT_NOTE_SORT: NoteSort = 'manual'
 
-/** Filtro de color: todas, solo las notas sin color, o un `#rrggbb` en minusculas. */
+/** Filtro de color: todas, solo las notas sin color, o el id de una familia de color (f33). */
 export const COLOR_ALL = 'all'
 export const COLOR_NONE = 'none'
-export type NoteColorFilter = typeof COLOR_ALL | typeof COLOR_NONE | string
+export type NoteColorFilter = typeof COLOR_ALL | typeof COLOR_NONE | ColorFamily
 
 export function isNoteSort(value: unknown): value is NoteSort {
   return (NOTE_SORTS as readonly unknown[]).includes(value)
 }
 
-/** Un filtro de color valido (`all`, `none` o un hex). Cualquier otra cosa cae a `all`. */
+/** Un filtro de color valido (`all`, `none` o una familia). Cualquier otra cosa, un hex incluido, cae a `all`. */
 export function normalizeColorFilter(value: unknown): NoteColorFilter {
   if (value === COLOR_NONE) return COLOR_NONE
-  return normalizeHex(value) ?? COLOR_ALL
+  return isColorFamily(value) ? value : COLOR_ALL
 }
 
 export interface NoteFilters {
@@ -43,7 +43,7 @@ export function filterNotes(notes: readonly Note[], filters: NoteFilters): reado
   if (words.length === 0 && color === COLOR_ALL) return notes
   return notes.filter((note) => {
     if (color === COLOR_NONE && note.color !== null) return false
-    if (color !== COLOR_ALL && color !== COLOR_NONE && note.color !== color) return false
+    if (color !== COLOR_ALL && color !== COLOR_NONE && (note.color === null || noteColorFamily(note.color) !== color)) return false
     return words.length === 0 || matchesWords(noteSearchText(note), words)
   })
 }
@@ -75,34 +75,51 @@ export function sortNotes(notes: readonly Note[], sort: NoteSort): Note[] {
   return indexed.map((x) => x.note)
 }
 
-export interface ColorOptions {
-  /** Colores que existen en las notas (hex en minusculas, sin repetir), en orden de aparicion. */
-  colors: string[]
-  /** Hay notas sin color. */
-  hasUncolored: boolean
+export interface FamilyCount {
+  family: ColorFamily
+  count: number
 }
 
-/** Colores presentes en las notas y si hay notas sin color. */
+export interface ColorOptions {
+  /** Familias presentes en las notas con su contador, en el orden de COLOR_FAMILIES. */
+  families: FamilyCount[]
+  /** Notas sin color. */
+  uncolored: number
+}
+
+/** Familias presentes en las notas (con cuantas notas tiene cada una) y cuantas notas no tienen color. */
 export function colorsPresent(notes: readonly Note[]): ColorOptions {
-  const colors: string[] = []
-  let hasUncolored = false
+  const counts = new Map<ColorFamily, number>()
+  let uncolored = 0
   for (const note of notes) {
-    if (note.color === null) hasUncolored = true
-    else if (!colors.includes(note.color)) colors.push(note.color)
+    if (note.color === null) {
+      uncolored++
+      continue
+    }
+    const family = noteColorFamily(note.color)
+    if (family !== null) counts.set(family, (counts.get(family) ?? 0) + 1)
   }
-  return { colors, hasUncolored }
+  const families: FamilyCount[] = []
+  for (const family of COLOR_FAMILIES) {
+    const count = counts.get(family)
+    if (count !== undefined) families.push({ family, count })
+  }
+  return { families, uncolored }
 }
 
 /**
- * Opciones del filtro de color. Conserva visible el color elegido aunque ya no exista en ninguna nota (se edito o borro la
- * ultima): asi el usuario puede quitarlo. Lo mismo con "Sin color".
+ * Opciones del filtro de color. Conserva visible la familia elegida aunque ya no tenga notas (se edito o borro la ultima), con
+ * contador 0: asi el usuario puede quitarla. "Sin color" se muestra si hay notas sin color o esta elegido.
  */
-export function colorChoices(notes: readonly Note[], selected: NoteColorFilter): ColorOptions {
+export function colorChoices(notes: readonly Note[], selected: NoteColorFilter): ColorOptions & { showUncolored: boolean } {
   const found = colorsPresent(notes)
-  const colors = selected !== COLOR_ALL && selected !== COLOR_NONE && !found.colors.includes(selected)
-    ? [...found.colors, selected]
-    : found.colors
-  return { colors, hasUncolored: found.hasUncolored || selected === COLOR_NONE }
+  const families: FamilyCount[] = []
+  for (const family of COLOR_FAMILIES) {
+    const hit = found.families.find((f) => f.family === family)
+    if (hit !== undefined) families.push(hit)
+    else if (selected === family) families.push({ family, count: 0 })
+  }
+  return { families, uncolored: found.uncolored, showUncolored: found.uncolored > 0 || selected === COLOR_NONE }
 }
 
 /** Cuantos filtros restringen la lista (busqueda, color y un orden distinto al manual). */

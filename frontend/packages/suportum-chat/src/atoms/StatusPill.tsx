@@ -11,10 +11,12 @@ interface StatusPillProps {
   swatch?: string
   /** Con muestra, deja solo la muestra a la vista: el texto sigue disponible para lectores de pantalla y como title. */
   swatchOnly?: boolean
+  /** Contador que se muestra despues del texto (en una pildora con muestra). */
+  count?: number
 }
 
 // Pildora toggle (aria-pressed). Activa, se pinta con el color de su estado.
-export function StatusPill({ label, active, onClick, status, disabled = false, swatch, swatchOnly = false }: StatusPillProps) {
+export function StatusPill({ label, active, onClick, status, disabled = false, swatch, swatchOnly = false, count }: StatusPillProps) {
   const hideLabel = swatch !== undefined && swatchOnly
   return (
     <button
@@ -35,6 +37,7 @@ export function StatusPill({ label, active, onClick, status, disabled = false, s
         <span className="status-pill__swatch" aria-hidden="true" style={{ '--swatch': swatch } as CSSProperties} />
       )}
       {hideLabel ? <span className="sr-only">{label}</span> : label}
+      {count !== undefined && <span className="status-pill__count">{count}</span>}
     </button>
   )
 }

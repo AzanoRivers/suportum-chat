@@ -177,6 +177,89 @@ export function noteColorVars(color: string | null, theme: NoteTheme): Record<st
   return { '--note-color': hex, '--note-ink': noteInk(hex, theme), '--note-tint': `${NOTE_TINT_PERCENT}%` }
 }
 
+// ── Familias de color (f33) ────────────────────────────────────────
+
+/** Familias en el orden en que se muestran en la barra de filtros. */
+export const COLOR_FAMILIES = [
+  'red', 'orange', 'yellow', 'lime', 'green', 'teal', 'cyan', 'blue', 'purple', 'pink', 'brown', 'white', 'gray', 'black',
+] as const
+export type ColorFamily = (typeof COLOR_FAMILIES)[number]
+
+export function isColorFamily(value: unknown): value is ColorFamily {
+  return (COLOR_FAMILIES as readonly unknown[]).includes(value)
+}
+
+/** Muestra representativa de cada familia (valor fijo, llega al CSS como --swatch). */
+export const FAMILY_SWATCH: Readonly<Record<ColorFamily, string>> = {
+  red: '#ef4444',
+  orange: '#f97316',
+  yellow: '#facc15',
+  lime: '#84cc16',
+  green: '#22c55e',
+  teal: '#14b8a6',
+  cyan: '#06b6d4',
+  blue: '#3b82f6',
+  purple: '#a855f7',
+  pink: '#ec4899',
+  brown: '#92400e',
+  white: '#f5f5f5',
+  gray: '#6b7280',
+  black: '#111111',
+}
+
+export interface Oklch {
+  /** Luminosidad 0 a 1 */
+  l: number
+  /** Croma (0 a ~0.37) */
+  c: number
+  /** Tono en grados, 0 a 360 */
+  h: number
+}
+
+function srgbToLinear(channel: number): number {
+  const c = channel / 255
+  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
+}
+
+/** Hex valido a OKLCH (matriz estandar de OKLab, sin librerias), o null. */
+export function hexToOklch(hex: string): Oklch | null {
+  const rgb = hexToRgb(hex)
+  if (rgb === null) return null
+  const r = srgbToLinear(rgb.r)
+  const g = srgbToLinear(rgb.g)
+  const b = srgbToLinear(rgb.b)
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+  return { l: L, c: Math.sqrt(A * A + B * B), h: clampHue((Math.atan2(B, A) * 180) / Math.PI) }
+}
+
+/**
+ * Familia de un `#rrggbb` (mayusculas admitidas), o null si no es un hex valido. Neutros por luminosidad y croma, el resto por
+ * rangos de tono OKLCH, y marron como naranja, amarillo oscuro o rojo oscuro.
+ */
+export function noteColorFamily(hex: string): ColorFamily | null {
+  const lch = hexToOklch(hex)
+  if (lch === null) return null
+  const { l, c, h } = lch
+  if (l >= 0.97) return 'white'
+  if (l <= 0.18) return 'black'
+  if (c < 0.045) return 'gray'
+  if (h >= 5 && h < 38) return l < 0.42 ? 'brown' : 'red'
+  if (h >= 38 && h < 75) return h < 100 && l < 0.52 ? 'brown' : 'orange'
+  if (h >= 75 && h < 118) return h < 100 && l < 0.52 ? 'brown' : 'yellow'
+  if (h >= 118 && h < 142) return 'lime'
+  if (h >= 142 && h < 172) return 'green'
+  if (h >= 172 && h < 208) return 'teal'
+  if (h >= 208 && h < 240) return 'cyan'
+  if (h >= 240 && h < 282) return 'blue'
+  if (h >= 282 && h < 330) return 'purple'
+  return 'pink'
+}
+
 // ── Selector: circulo cromatico y luminosidad ──────────────────────
 
 /** Saturacion fija alta de la rueda. */

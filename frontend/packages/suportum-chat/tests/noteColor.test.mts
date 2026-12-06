@@ -3,6 +3,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import {
+  COLOR_FAMILIES,
+  FAMILY_SWATCH,
   INK_DARK,
   INK_LIGHT,
   LIGHTNESS_MAX,
@@ -19,6 +21,7 @@ import {
   isValidHex,
   lightnessToRatio,
   noteBackground,
+  noteColorFamily,
   noteColorVars,
   noteInk,
   normalizeHex,
@@ -207,4 +210,48 @@ test('los colores rapidos son hex validos y distintos', () => {
   assert.equal(QUICK_COLORS.length, 8)
   assert.equal(new Set(QUICK_COLORS.map((c) => c.hex)).size, 8)
   for (const c of QUICK_COLORS) assert.equal(isValidHex(c.hex), true, c.id)
+})
+
+// ── Familias de color (f33) ────────────────────────────────────────
+
+const FAMILY_TABLE: Record<string, string[]> = {
+  yellow: ['#facc15', '#ffff00', '#fff59d', '#fde047', '#eab308', '#ffeb3b'],
+  white: ['#fffde7', '#f5f5f5'],
+  orange: ['#f59e0b', '#f97316'],
+  red: ['#ef4444', '#b91c1c'],
+  lime: ['#84cc16'],
+  green: ['#22c55e', '#166534'],
+  teal: ['#14b8a6'],
+  cyan: ['#06b6d4'],
+  blue: ['#3b82f6', '#1e3a8a', '#6366f1'],
+  purple: ['#a855f7', '#d946ef'],
+  pink: ['#ec4899', '#fbcfe8'],
+  brown: ['#92400e', '#7f1d1d'],
+  gray: ['#6b7280', '#64748b'],
+  black: ['#111111'],
+}
+
+test('familia de color: tabla de verificacion', () => {
+  for (const [family, hexes] of Object.entries(FAMILY_TABLE)) {
+    for (const hex of hexes) assert.equal(noteColorFamily(hex), family, `${hex} debe ser ${family}`)
+  }
+})
+
+test('familia de color: mayusculas, hex invalido y resultado estable', () => {
+  assert.equal(noteColorFamily('#FACC15'), 'yellow')
+  assert.equal(noteColorFamily(' #FACC15 '), 'yellow')
+  assert.equal(noteColorFamily('facc15'), null)
+  assert.equal(noteColorFamily('#fff'), null)
+  assert.equal(noteColorFamily('#gggggg'), null)
+  assert.equal(noteColorFamily(''), null)
+  assert.equal(noteColorFamily('#000000'), 'black')
+  assert.equal(noteColorFamily('#ffffff'), 'white')
+  assert.equal(noteColorFamily('#808080'), 'gray')
+  assert.equal(noteColorFamily('#ef4444'), noteColorFamily('#ef4444'))
+})
+
+test('familias: 14 ids unicos, cada uno con muestra que cae en su propia familia', () => {
+  assert.equal(COLOR_FAMILIES.length, 14)
+  assert.equal(new Set(COLOR_FAMILIES).size, 14)
+  for (const family of COLOR_FAMILIES) assert.equal(noteColorFamily(FAMILY_SWATCH[family]), family)
 })

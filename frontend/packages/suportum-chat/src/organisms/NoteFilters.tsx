@@ -7,7 +7,7 @@ import { FilterRow } from '../molecules/FilterRow'
 import { PageSizeMenu } from '../molecules/PageSizeMenu'
 import { SearchMenu } from '../molecules/SearchMenu'
 import { SegmentedControl } from '../molecules/SegmentedControl'
-import { QUICK_COLORS } from '../lib/noteColor'
+import { FAMILY_SWATCH } from '../lib/noteColor'
 import {
   COLOR_ALL,
   COLOR_NONE,
@@ -52,11 +52,6 @@ export function NoteFilters({ notes, shown }: NoteFiltersProps) {
   const applied = appliedNoteFilterCount({ search, color, sort })
   const appliedLabel = t(applied === 1 ? 'notes.filters.activeOne' : 'notes.filters.active').replace('{n}', String(applied))
 
-  const colorName = (hex: string): string => {
-    const quick = QUICK_COLORS.find((c) => c.hex === hex)
-    return quick ? t(`notes.color.names.${quick.id}`) : hex.toUpperCase()
-  }
-
   const sortOptions: { value: NoteSort; label: string }[] = NOTE_SORTS.map((value) => ({
     value,
     label: t(`notes.sort.${value}`),
@@ -91,21 +86,26 @@ export function NoteFilters({ notes, shown }: NoteFiltersProps) {
       </FilterBar>
 
       <FilterPanel id={panelId} open={open} clearLabel={t('notes.filters.clearAll')} onClear={resetFilters}>
-        {choices.colors.length > 0 || color !== COLOR_ALL ? (
+        {choices.families.length > 0 || choices.showUncolored || color !== COLOR_ALL ? (
           <FilterRow label={t('notes.filters.color')}>
             <StatusPill label={t('notes.filters.all')} active={color === COLOR_ALL} onClick={() => setColor(COLOR_ALL)} />
-            {choices.colors.map((hex) => (
+            {choices.families.map(({ family, count }) => (
               <StatusPill
-                key={hex}
-                label={colorName(hex)}
-                swatch={hex}
-                swatchOnly
-                active={color === hex}
-                onClick={() => setColor(hex)}
+                key={family}
+                label={t(`notes.color.families.${family}`)}
+                swatch={FAMILY_SWATCH[family]}
+                count={count}
+                active={color === family}
+                onClick={() => setColor(family)}
               />
             ))}
-            {choices.hasUncolored && (
-              <StatusPill label={t('notes.color.none')} active={color === COLOR_NONE} onClick={() => setColor(COLOR_NONE)} />
+            {choices.showUncolored && (
+              <StatusPill
+                label={t('notes.color.none')}
+                count={choices.uncolored}
+                active={color === COLOR_NONE}
+                onClick={() => setColor(COLOR_NONE)}
+              />
             )}
           </FilterRow>
         ) : null}

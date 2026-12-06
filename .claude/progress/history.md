@@ -703,3 +703,8 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 - Fix CORS: `Idempotency-Key` permitido en el preflight (ajuste de saldo y pago de ordenes fallaban en navegador).
 - f32 filtros y paginacion de Notas: barra compartida con busqueda, color y orden (manual, recientes, antiguas, A-Z), paginacion 20/40/60, contador, arrastre solo con orden manual y sin filtros, reorden por pagina.
 - Verificacion: frontend 1003 tests, typecheck, build y audit-css limpios.
+
+### Sesion 2026-12-06: filtro de color de Notas por familias
+
+- f33: el filtro de color pasa de hex exacto a 14 familias por rangos de tono OKLCH (rojo a rosa, marron, blanco, gris, negro) con contador y solo las presentes; la familia se calcula en el cliente, sin cambios de backend. Tabla de 29 colores de referencia como pruebas.
+- Verificacion: frontend 1007 tests, typecheck, build y audit-css limpios.
