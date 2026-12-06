@@ -24,8 +24,8 @@ interface NotesListProps {
   onCreate: () => void
 }
 
-// Lista de notas en cuadricula de microtarjetas con boton "Nueva nota" fijo en la barra, filtros compartidos (busqueda, color,
-// orden) y paginacion en el cliente (f32). Reordenar: arrastre con Pointer Events (hook useNoteDrag) o con el teclado desde el
+// Lista de notas en cuadricula de microtarjetas con una sola barra (filtros, busqueda, contador y "Nueva nota" al final, f34),
+// filtros compartidos (busqueda, color, orden) y paginacion en el cliente (f32). Reordenar: arrastre con Pointer Events (hook useNoteDrag) o con el teclado desde el
 // asa (flechas), solo con la vista en orden manual y sin filtros, y dentro de la pagina visible (ver lib/notesApi.moveNoteInPage).
 // El reorden es optimista y, mientras viaja, crear queda en espera. Las notas se piden al abrir la app y solo viven en memoria.
 export function NotesList({ apiUrl, onOpen, onCreate }: NotesListProps) {
@@ -111,24 +111,29 @@ export function NotesList({ apiUrl, onOpen, onCreate }: NotesListProps) {
     [reorderFailed, t],
   )
 
+  const newButton = (
+    <button
+      type="button"
+      className="filter-bar__action note-new"
+      title={t('notes.new')}
+      aria-label={t('notes.new')}
+      disabled={!canCreate || ordering}
+      onClick={onCreate}
+    >
+      <Plus size={16} aria-hidden="true" />
+      <span className="note-new__text">{t('notes.new')}</span>
+    </button>
+  )
+
   return (
     <div className="notes-view" data-menu-bounds>
-      <div className="notes-bar">
-        <span className="notes-bar__count">
-          {hasLoaded ? t('notes.count').replace('{n}', String(notes.length)).replace('{max}', String(MAX_NOTES)) : ''}
-        </span>
-        <button
-          type="button"
-          className="notes-btn notes-btn--primary"
-          disabled={!canCreate || ordering}
-          onClick={onCreate}
-        >
-          <Plus size={16} aria-hidden="true" />
-          <span>{t('notes.new')}</span>
-        </button>
-      </div>
-
-      {hasLoaded && notes.length > 0 && <NoteFilters notes={notes} shown={total} />}
+      {hasLoaded && notes.length > 0 ? (
+        <NoteFilters notes={notes} shown={total} action={newButton} />
+      ) : (
+        <div className="filter-box note-bar">
+          <div className="filter-bar note-bar__solo">{newButton}</div>
+        </div>
+      )}
 
       <FeedbackBanner feedback={loadFeedback} effect="none" />
       <FeedbackBanner feedback={reorderFeedback} effect="none" />

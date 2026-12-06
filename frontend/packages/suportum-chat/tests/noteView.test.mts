@@ -10,6 +10,7 @@ import {
   colorChoices,
   colorsPresent,
   filterNotes,
+  noteCounter,
   type NoteColorFilter,
   normalizeColorFilter,
   reorderWithinPage,
@@ -246,4 +247,13 @@ test('store: limpiar filtros vuelve a mi orden sin tocar el tamano ni el panel; 
   assert.deepEqual([store().pageSize, store().filtersOpen], [60, true])
   store().reset()
   assert.deepEqual([store().pageSize, store().filtersOpen], [20, false])
+})
+
+test('noteCounter: sin busqueda ni color muestra el cupo, con alguno muestra filtradas sobre el total', () => {
+  assert.deepEqual(noteCounter({ search: '', color: COLOR_ALL }, 12, 12, 200), { mode: 'quota', n: 12, of: 200 })
+  assert.deepEqual(noteCounter({ search: '   ', color: COLOR_ALL }, 12, 12, 200), { mode: 'quota', n: 12, of: 200 })
+  assert.deepEqual(noteCounter({ search: 'abc', color: COLOR_ALL }, 3, 12, 200), { mode: 'filtered', n: 3, of: 12 })
+  assert.deepEqual(noteCounter({ search: '', color: COLOR_NONE }, 0, 12, 200), { mode: 'filtered', n: 0, of: 12 })
+  assert.deepEqual(noteCounter({ search: '', color: 'red' as NoteColorFilter }, 2, 12, 200), { mode: 'filtered', n: 2, of: 12 })
+  assert.deepEqual(noteCounter({ search: '', color: 'basura' as NoteColorFilter }, 12, 12, 200), { mode: 'quota', n: 12, of: 200 })
 })

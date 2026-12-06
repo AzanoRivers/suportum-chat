@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useMemo, useState, type ReactNode } from 'react'
 import { useI18n } from '../i18n'
 import { StatusPill } from '../atoms/StatusPill'
 import { FilterBar } from '../molecules/FilterBar'
@@ -14,9 +14,10 @@ import {
   NOTE_SORTS,
   appliedNoteFilterCount,
   colorChoices,
+  noteCounter,
   type NoteSort,
 } from '../lib/noteView'
-import type { Note } from '../lib/notes'
+import { MAX_NOTES, type Note } from '../lib/notes'
 import { fillTemplate } from '../lib/template'
 import { useNoteViewStore } from '../store/noteViewStore'
 
@@ -25,14 +26,17 @@ interface NoteFiltersProps {
   notes: readonly Note[]
   /** Notas que pasan los filtros (no solo la pagina visible). */
   shown: number
+  /** Accion final de la barra ("Nueva nota"), a la derecha en la misma fila. */
+  action?: ReactNode
 }
 
 const SEARCH_DEBOUNCE_MS = 300
 
-// Barra siempre visible (boton Filtros, busqueda por titulo y contenido y conteo "N de M notas" con el tamano de pagina) y
+// Barra siempre visible en UNA fila (boton Filtros, busqueda por titulo y contenido, contador unico con el tamano de pagina y la
+// accion final) y
 // panel plegable con color y orden. Usa los mismos componentes compartidos que Ordenes y Wallet (FilterBar, FilterPanel,
 // FilterRow, SearchMenu, PageSizeMenu) y el mismo patron de estado (store de vista en memoria).
-export function NoteFilters({ notes, shown }: NoteFiltersProps) {
+export function NoteFilters({ notes, shown, action }: NoteFiltersProps) {
   const { t } = useI18n()
   const panelId = useId()
   const search = useNoteViewStore((s) => s.search)
@@ -52,13 +56,19 @@ export function NoteFilters({ notes, shown }: NoteFiltersProps) {
   const applied = appliedNoteFilterCount({ search, color, sort })
   const appliedLabel = t(applied === 1 ? 'notes.filters.activeOne' : 'notes.filters.active').replace('{n}', String(applied))
 
+  const counter = noteCounter({ search, color }, shown, notes.length, MAX_NOTES)
+  const countVars: Record<string, string> = counter.mode === 'quota'
+    ? { n: String(counter.n), max: String(counter.of) }
+    : { n: String(counter.n), total: String(counter.of) }
+  const countKey = counter.mode === 'quota' ? 'notes.count' : 'notes.filters.count'
+
   const sortOptions: { value: NoteSort; label: string }[] = NOTE_SORTS.map((value) => ({
     value,
     label: t(`notes.sort.${value}`),
   }))
 
   return (
-    <div className="filter-box">
+    <div className="filter-box note-bar note-filters">
       <FilterBar
         open={open}
         onToggle={toggleFilters}
@@ -77,12 +87,14 @@ export function NoteFilters({ notes, shown }: NoteFiltersProps) {
           debounceMs={SEARCH_DEBOUNCE_MS}
         />
         <PageSizeMenu
-          countText={fillTemplate(t('notes.filters.count'), { n: String(shown), total: String(notes.length) })}
+          countText={fillTemplate(t(countKey), countVars)}
+          label={fillTemplate(t(`${countKey}Short`), countVars)}
           pageSize={pageSize}
           onPageSize={setPageSize}
           open={popover === 'size'}
           onOpenChange={(o) => setPopover(o ? 'size' : null)}
         />
+        {action}
       </FilterBar>
 
       <FilterPanel id={panelId} open={open} clearLabel={t('notes.filters.clearAll')} onClear={resetFilters}>

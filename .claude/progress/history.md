@@ -708,3 +708,5 @@ Specs: `backend/features/14` a `17` y `frontend/features/13` a `17`.
 
 - f33: el filtro de color pasa de hex exacto a 14 familias por rangos de tono OKLCH (rojo a rosa, marron, blanco, gris, negro) con contador y solo las presentes; la familia se calcula en el cliente, sin cambios de backend. Tabla de 29 colores de referencia como pruebas.
 - Verificacion: frontend 1007 tests, typecheck, build y audit-css limpios.
+
+- Barra unica de Notas: una sola fila con filtros, buscar, contador (cupo 12/200 o filtradas 3 de 12) y Nueva nota (solo icono en ancho estrecho), unos 65 px menos de alto; notas sin color usan el azul del chat.

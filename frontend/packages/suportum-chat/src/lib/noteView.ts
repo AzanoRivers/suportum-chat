@@ -131,6 +131,23 @@ export function appliedNoteFilterCount(view: { search: string; color: NoteColorF
   return count
 }
 
+export interface NoteCounter {
+  /** `quota`: sin busqueda ni color, cuantas notas hay del cupo ("12/200"). `filtered`: cuantas pasan los filtros ("3 de 12"). */
+  mode: 'quota' | 'filtered'
+  n: number
+  /** Denominador: el cupo (`quota`) o el total de notas (`filtered`). */
+  of: number
+}
+
+/**
+ * Contador unico de la barra. Sin busqueda ni color activos muestra el cupo (notas / maximo); con alguno activo muestra cuantas
+ * notas pasan los filtros sobre el total. El orden no restringe la lista, asi que no cuenta como filtro aqui.
+ */
+export function noteCounter(view: { search: string; color: NoteColorFilter }, shown: number, total: number, max: number): NoteCounter {
+  const filtering = searchWords(view.search).length > 0 || normalizeColorFilter(view.color) !== COLOR_ALL
+  return filtering ? { mode: 'filtered', n: shown, of: total } : { mode: 'quota', n: total, of: max }
+}
+
 /** Solo se puede reordenar con la vista en orden manual y sin busqueda ni color: si no, la posicion visible no es la real. */
 export function canReorderNotes(view: { search: string; color: NoteColorFilter; sort: NoteSort }): boolean {
   return view.sort === DEFAULT_NOTE_SORT
