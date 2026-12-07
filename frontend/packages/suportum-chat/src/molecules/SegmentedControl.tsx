@@ -1,8 +1,11 @@
 import { useRef, type KeyboardEvent } from 'react'
+import type { LucideIcon } from 'lucide-react'
 
 interface SegmentedOption<T extends string> {
   value: T
   label: string
+  /** Icono opcional antes del texto (decorativo: el nombre accesible es el texto). */
+  icon?: LucideIcon
 }
 
 interface SegmentedControlProps<T extends string> {
@@ -47,8 +50,9 @@ export function SegmentedControl<T extends string>({ options, value, onChange, l
             tabIndex={checked ? 0 : -1}
             onClick={() => onChange(option.value)}
             onKeyDown={(event) => onKeyDown(event, index)}
-            className={['segmented__option', checked ? 'segmented__option--active' : ''].filter(Boolean).join(' ')}
+            className={['segmented__option', option.icon ? 'segmented__option--icon' : '', checked ? 'segmented__option--active' : ''].filter(Boolean).join(' ')}
           >
+            {option.icon && <option.icon size={14} strokeWidth={2} aria-hidden="true" />}
             {option.label}
           </button>
         )

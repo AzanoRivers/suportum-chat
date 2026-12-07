@@ -1,6 +1,7 @@
 import type { KeyboardEvent, Ref } from 'react'
 import { BadgeCheck, Check } from 'lucide-react'
 import { useI18n } from '../i18n'
+import { useTheme } from '../providers/ThemeProvider'
 import { THEMES, isDefaultTheme, type ThemeId } from '../lib/themes'
 
 interface ThemeCardProps {
@@ -16,11 +17,13 @@ interface ThemeCardProps {
 
 // Tarjeta de un tema con su vista previa en vivo. Los colores salen del registro de temas (lib/themes.ts), no de la pantalla.
 // Es un radio: `role="radio"` con `aria-checked`, dentro de un `radiogroup` (ThemePicker). La activa lleva el check y el anillo de acento.
-// f43: la del tema por defecto (`isDefaultTheme`, que sale de `DEFAULT_THEME`) lleva ademas una insignia de verificado junto al nombre, distinta del check.
+// f43: la del tema por defecto lleva ademas una insignia de verificado junto al nombre, distinta del check. f46: es el tema por defecto EFECTIVO
+// (el del proyecto si lo hay, si no el de la prop o `DEFAULT_THEME`), que da el proveedor de temas (`defaultTheme`).
 export function ThemeCard({ themeId, isActive, onSelect, tabIndex = 0, onKeyDown, ref }: ThemeCardProps) {
   const { t } = useI18n()
   const colors = THEMES[themeId].preview
-  const isDefault = isDefaultTheme(themeId)
+  const { defaultTheme } = useTheme()
+  const isDefault = isDefaultTheme(themeId, defaultTheme)
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {

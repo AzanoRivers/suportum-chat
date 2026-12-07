@@ -152,3 +152,25 @@ async def test_maintenance_and_note_color_columns_are_added_to_an_existing_datab
         assert [tuple(r) for r in await cur.fetchall()] == [(0, None, 0)]
     async with conn.execute("SELECT id, color FROM notes") as cur:
         assert [tuple(r) for r in await cur.fetchall()] == [("n1", None)]
+
+
+async def test_user_preferences_column_is_added_to_an_existing_database(conn):
+    # b37: una base que ya tenia hasta la 020 recibe `users.preferences` y conserva sus filas; los usuarios quedan con '{}'
+    await _apply_until(conn, "020_wallet_operations.sql")
+    assert "preferences" not in await _columns(conn, "users")
+    await conn.execute("INSERT INTO projects (id, name, slug, api_key) VALUES ('p1', 'P', 'p', 'k')")
+    await conn.execute("INSERT INTO users (id, project_id, email, username, password, role) VALUES ('u1', 'p1', 'a@x.com', 'a', 'x', 'client')")
+    await conn.execute("INSERT INTO users (id, project_id, email, username, password, role) VALUES ('u2', 'p1', 'b@x.com', 'b', 'y', 'admin')")
+    await conn.commit()
+
+    await database.run_migrations()
+    await database.run_migrations()  # idempotente
+
+    assert "preferences" in await _columns(conn, "users")
+    async with conn.execute("SELECT id, email, username, role, preferences FROM users ORDER BY id") as cur:
+        assert [tuple(r) for r in await cur.fetchall()] == [
+            ("u1", "a@x.com", "a", "client", "{}"),
+            ("u2", "b@x.com", "b", "admin", "{}"),
+        ]
+    async with conn.execute("SELECT name, \"notnull\", dflt_value FROM pragma_table_info('users') WHERE name = 'preferences'") as cur:
+        assert [tuple(r) for r in await cur.fetchall()] == [("preferences", 1, "'{}'")]

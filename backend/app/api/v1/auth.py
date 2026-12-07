@@ -1,11 +1,12 @@
 import asyncio
+import json
 import logging
 from typing import Any, Dict, Optional, Union
 from uuid import uuid4
 from sqlite3 import IntegrityError
 
 import aiosqlite
-from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from fastapi import APIRouter, Body, Depends, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
 
 from app.config import settings
@@ -18,13 +19,14 @@ from app.core.auth import (
     verify_dummy_password,
     verify_password,
 )
-from app.core.guards import get_scoped_project_even_if_banned
-from app.core import captcha, maintenance, signup_guard
+from app.core.errors import error_response
+from app.core.guards import get_scoped_project, get_scoped_project_even_if_banned
+from app.core import captcha, maintenance, signup_guard, theme
 from app.core.client_ip import client_ip as resolve_client_ip
 from app.core.domain import enforce_project_domain, extract_request_domain
 from app.core.rate_limit import check_rate_limit, is_rate_limited, record_attempt
 from app.database import get_db
-from app.models.auth import LoginRequest, LoginResponse, MeResponse, RegisterRequest, SessionResponse
+from app.models.auth import LoginRequest, LoginResponse, MePreferences, MeResponse, PreferencesResponse, RegisterRequest, SessionResponse
 
 logger = logging.getLogger("suportum.auth")
 
@@ -353,7 +355,7 @@ async def me(
     project_id: str = scoped["project"]["id"]
 
     async with db.execute(
-        "SELECT username FROM users WHERE id = ? AND project_id = ?",
+        "SELECT username, preferences FROM users WHERE id = ? AND project_id = ?",
         (user_id, project_id),
     ) as cursor:
         user = await cursor.fetchone()
@@ -366,4 +368,58 @@ async def me(
         role=scoped["role"],
         project_id=project_id,
         username=user["username"],
+        # b37: preferencias de cuenta; un JSON corrupto o un tema invalido guardado sale como null
+        preferences=MePreferences(**theme.preferences_view(user["preferences"])),
     )
+
+
+PREFERENCES_MAX_PER_MINUTE = 30
+PREFERENCES_ALLOWED_KEYS = (theme.SETTINGS_KEY,)
+
+
+@router.patch("/me/preferences", response_model=PreferencesResponse)
+async def update_preferences(
+    body: Any = Body(default=None),
+    scoped: dict = Depends(get_scoped_project),
+    db: aiosqlite.Connection = Depends(get_db),
+):
+    """
+    Guarda las preferencias de cuenta del usuario de la sesion (cualquier rol, nunca otro `user_id`). Hoy solo `theme`: un id de
+    la lista cerrada de `core/theme.py` (el obsoleto se guarda como el actual), o `null`/vacio para quitarlo y volver al tema del
+    proyecto. Una clave ausente no cambia nada. Tema invalido: 422 THEME_INVALID. Cuerpo que no es objeto o con claves
+    desconocidas: 422 VALIDATION_ERROR. Limite por usuario: 30 por minuto (429 RATE_LIMITED con Retry-After). Sin evento de
+    seguridad ni de socket (es un gusto visual).
+    """
+    user_id: str = scoped["user_id"]
+    project_id: str = scoped["project"]["id"]
+
+    if not check_rate_limit(f"preferences:{project_id}:{user_id}", PREFERENCES_MAX_PER_MINUTE, 60):
+        return error_response("RATE_LIMITED", 429, {"Retry-After": "60"})
+
+    if not isinstance(body, dict) or any(key not in PREFERENCES_ALLOWED_KEYS for key in body):
+        return error_response("VALIDATION_ERROR", 422)
+
+    theme_ok = True
+    theme_id: Optional[str] = None
+    if theme.SETTINGS_KEY in body:
+        theme_ok, theme_id = theme.check_for_write(body[theme.SETTINGS_KEY])
+        if not theme_ok:
+            return error_response(theme.CODE_INVALID, 422)
+
+    async with db.execute(
+        "SELECT preferences FROM users WHERE id = ? AND project_id = ?",
+        (user_id, project_id),
+    ) as cursor:
+        row = await cursor.fetchone()
+    if row is None:
+        return error_response("USER_NOT_FOUND", 404)
+
+    current = theme.parse_preferences(row["preferences"])
+    if theme.SETTINGS_KEY in body:
+        current = theme.apply_to_settings(current, theme_id)
+        await db.execute(
+            "UPDATE users SET preferences = ? WHERE id = ? AND project_id = ?",
+            (json.dumps(current), user_id, project_id),
+        )
+        await db.commit()
+    return PreferencesResponse(preferences=MePreferences(**theme.preferences_view(current)))

@@ -201,7 +201,7 @@ test('el tema se lee y se escribe en suportum:theme con los ids nuevos', () => {
     const s = fakeStorage({ [STORAGE_KEYS.theme]: id })
     setStorageBackend(s)
     assert.equal(resolveInitialTheme(undefined), id)
-    assert.equal(resolveInitialTheme('crew-dragon'), 'crew-dragon', 'la prop manda')
+    assert.equal(resolveInitialTheme('crew-dragon'), id, 'la eleccion personal en cache manda sobre la prop (f46)')
     assert.equal(storeTheme(id as ThemeId), id)
     assert.equal(s.data.get(STORAGE_KEYS.theme), id)
   }
@@ -249,7 +249,7 @@ test('la cuadricula de temas es de 2 columnas y la tarjeta recorta el nombre lar
 test('f43: la insignia de tema por defecto sale de DEFAULT_THEME y solo la lleva esa tarjeta', () => {
   assert.deepEqual(THEME_IDS.filter((id) => isDefaultTheme(id)), [DEFAULT_THEME])
   const card = readFileSync(join(PKG_ROOT, 'src', 'molecules', 'ThemeCard.tsx'), 'utf8')
-  assert.ok(card.includes('isDefaultTheme(themeId)') && card.includes("BadgeCheck") && card.includes("t('settings.themes.default')"))
+  assert.ok(card.includes('isDefaultTheme(themeId, defaultTheme)') && card.includes("BadgeCheck") && card.includes("t('settings.themes.default')"))
   assert.equal(card.includes('crew-dragon'), false, 'la tarjeta no codifica el tema por defecto')
   assert.match(card, /\{isDefault && \(/)
   assert.match(card, /<BadgeCheck[^>]*aria-hidden="true"/)

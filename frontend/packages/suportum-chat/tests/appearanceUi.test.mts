@@ -82,7 +82,7 @@ test('textos de apariencia en Title Case, es y en, con las claves completas', ()
     assert.equal(pick(es, key), inEs, `es ${key}`)
   }
   const keys = [
-    'settings.appearance.hints.theme', 'settings.appearance.hints.language', 'settings.appearance.hints.themePersonal',
+    'settings.appearance.hints.language', 'settings.appearance.hints.themePersonal',
     'settings.appearance.hints.languagePersonal', 'settings.appearance.hints.position', 'settings.appearance.hints.buttonLabel',
     'settings.appearance.labelCounter', 'settings.appearance.labelPreview',
   ]

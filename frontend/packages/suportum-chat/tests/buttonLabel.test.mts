@@ -73,15 +73,15 @@ test('isBrandingReady: lista al resolver la marca o al agotar la espera de 1500 
 test('parseBranding lee button_label y tolera un backend viejo que no lo manda', () => {
   assert.deepEqual(
     parseBranding(API, { logo_url: '/uploads/l.webp', project_name: 'Acme', button_label: ' Ayuda ' }),
-    { logoUrl: `${API}/uploads/l.webp`, projectName: 'Acme', buttonLabel: 'Ayuda', position: null, homeTitle: null },
+    { logoUrl: `${API}/uploads/l.webp`, projectName: 'Acme', buttonLabel: 'Ayuda', position: null, homeTitle: null, theme: null },
   )
-  assert.deepEqual(parseBranding(API, { logo_url: null, project_name: null, button_label: null }), { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null })
-  assert.deepEqual(parseBranding(API, { logo_url: null, project_name: 'Acme' }), { logoUrl: null, projectName: 'Acme', buttonLabel: null, position: null, homeTitle: null })
+  assert.deepEqual(parseBranding(API, { logo_url: null, project_name: null, button_label: null }), { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null, theme: null })
+  assert.deepEqual(parseBranding(API, { logo_url: null, project_name: 'Acme' }), { logoUrl: null, projectName: 'Acme', buttonLabel: null, position: null, homeTitle: null, theme: null })
   assert.equal(parseBranding(API, { button_label: '   ' }).buttonLabel, null)
   assert.equal(parseBranding(API, { button_label: 7 }).buttonLabel, null)
   assert.equal(parseBranding(API, { button_label: 'x'.repeat(80) }).buttonLabel, 'x'.repeat(60))
-  assert.deepEqual(parseBranding(API, null), { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null })
-  assert.deepEqual(parseBranding(API, 'texto'), { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null })
+  assert.deepEqual(parseBranding(API, null), { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null, theme: null })
+  assert.deepEqual(parseBranding(API, 'texto'), { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null, theme: null })
 })
 
 test('loadBranding: pide /setup/branding una sola vez y cachea (tambien en paralelo)', async () => {
@@ -98,7 +98,7 @@ test('loadBranding: pide /setup/branding una sola vez y cachea (tambien en paral
 
 test('loadBranding: si la peticion falla el resultado es una marca vacia, sin lanzar', async () => {
   const rejected = await loadBranding(API, () => Promise.reject(new Error('red')))
-  assert.deepEqual(rejected, { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null })
+  assert.deepEqual(rejected, { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null, theme: null })
   resetBrandingCache()
   const badJson = await loadBranding(API, () => Promise.resolve({ json: () => Promise.reject(new Error('json')) }))
   assert.equal(badJson.buttonLabel, null)

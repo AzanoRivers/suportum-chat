@@ -6,6 +6,7 @@ import { parsePosition } from './buttonPosition.ts'
 import { parseHomeTitle, sameHomeTitle, type HomeTitle } from './homeTitle.ts'
 import { resolveLogoUrl } from './logoUrl.ts'
 import type { Position } from './projectResponse.ts'
+import { parseTheme, type ThemeId } from './themes.ts'
 
 export interface BrandingData {
   logoUrl: string | null
@@ -15,9 +16,11 @@ export interface BrandingData {
   position: Position | null
   /** Titulo del inicio por idioma elegido por el admin, o null si no hay (o el backend es viejo). */
   homeTitle: HomeTitle | null
+  /** Tema global del proyecto elegido por el admin (f46), o null si no hay (o el backend es viejo). */
+  theme: ThemeId | null
 }
 
-export const EMPTY_BRANDING: BrandingData = { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null }
+export const EMPTY_BRANDING: BrandingData = { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null, theme: null }
 
 type FetchFn = (input: string) => Promise<{ json(): Promise<unknown> }>
 
@@ -38,6 +41,7 @@ export function parseBranding(apiUrl: string, data: unknown): BrandingData {
     buttonLabel: parseButtonLabel(raw.button_label),
     position: parsePosition(raw.position),
     homeTitle: parseHomeTitle(raw.home_title),
+    theme: parseTheme(raw.theme),
   }
 }
 
@@ -109,6 +113,20 @@ export function setCachedHomeTitle(apiUrl: string, value: unknown): void {
   const next = parseHomeTitle(value)
   if (sameHomeTitle(next, current.homeTitle)) return
   _cache.set(apiUrl, { ...current, homeTitle: next })
+  notify()
+}
+
+/**
+ * Actualiza el tema global cacheado (Ajustes lo guardo bien, o lo leyo del proyecto) y avisa para que el widget cambie sin recargar
+ * en quien no tenga preferencia personal. Si la marca de ese `apiUrl` no esta cacheada no hace nada. Un valor invalido o vacio deja
+ * "sin tema del proyecto" (rige la prop o el defecto). El id obsoleto `dark-dragon` vale como `crew-dragon`.
+ */
+export function setCachedTheme(apiUrl: string, value: unknown): void {
+  const current = _cache.get(apiUrl)
+  if (!current) return
+  const next = parseTheme(value)
+  if (next === current.theme) return
+  _cache.set(apiUrl, { ...current, theme: next })
   notify()
 }
 

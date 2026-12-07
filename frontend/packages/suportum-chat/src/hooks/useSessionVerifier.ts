@@ -1,6 +1,8 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { loseSession } from '../store/sessionNoticeStore'
+import { useTheme } from '../providers/ThemeProvider'
+import { isPersonalThemeWriting, noteAccountTheme, parseAccountTheme } from '../lib/personalTheme'
 
 const RETRY_BASE_MS = 1000
 const RETRY_MAX_MS = 10000
@@ -10,10 +12,15 @@ const RETRY_MAX_MS = 10000
  * Sets isVerified on success, clears session on 401/403.
  * On network errors or other statuses (backend restarting, 5xx) it keeps the session
  * and retries with backoff until it answers, instead of staying on the loading screen.
+ * The same answer carries the account preferences (f46): the personal theme is applied from it (and copied to the local cache),
+ * or the cache is cleared when the account has none. A response without `preferences` (old backend) changes nothing.
  */
 export function useSessionVerifier(apiUrl: string): void {
   const token = useAuthStore((s) => s.token)
   const { setVerified, clearSession } = useAuthStore()
+  const { applyPersonalTheme } = useTheme()
+  const applyTheme = useRef(applyPersonalTheme)
+  applyTheme.current = applyPersonalTheme
 
   useEffect(() => {
     if (!token) return
@@ -38,7 +45,15 @@ export function useSessionVerifier(apiUrl: string): void {
         }
         if (res.ok) {
           const data = await res.json() as { username?: string }
-          if (!cancelled) setVerified(data.username)
+          if (!cancelled) {
+            setVerified(data.username)
+            // La cuenta manda: su tema personal (o su ausencia) pasa a la cache local. Con un guardado en curso no se pisa la eleccion.
+            const account = parseAccountTheme(data)
+            if (account && !isPersonalThemeWriting()) {
+              noteAccountTheme(account.theme)
+              applyTheme.current(account.theme)
+            }
+          }
           return
         }
       } catch {

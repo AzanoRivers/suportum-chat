@@ -2,6 +2,8 @@ import { useContext, useMemo, useState } from 'react'
 import { Bell, Palette } from 'lucide-react'
 import { useI18n, type Locale } from '../i18n'
 import { useTheme } from '../providers/ThemeProvider'
+import { usePersonalTheme } from '../hooks/usePersonalTheme'
+import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { usePersistence } from '../providers/PersistenceContext'
 import { SettingsFrame } from '../molecules/SettingsFrame'
 import { SettingsSection } from '../molecules/SettingsSection'
@@ -22,14 +24,21 @@ import type { Position } from '../lib/projectResponse'
 
 const LANGUAGES: Locale[] = ['en', 'es']
 
+function errorText(t: (key: string) => string, code: string): string {
+  const key = `errors.${code}`
+  const text = t(key)
+  return text === key ? t('errors.INTERNAL_ERROR') : text
+}
+
 function isPersonalRole(role: string | null): boolean {
   return role === 'client' || role === 'agent'
 }
 
-// Preferencias personales de este dispositivo (client y agent). Se aplican al instante, sin boton Guardar, y se guardan solo en
-// el almacenamiento propio del widget (suportum:*, apagable con persist={false}). Nada viaja al servidor. El admin no las ve.
+// Preferencias personales (client y agent). Se aplican al instante, sin boton Guardar. El tema se guarda en la CUENTA (f46: se ve igual en
+// todos los dispositivos; el almacenamiento propio del widget solo guarda su copia local, apagable con persist={false}). El idioma y la
+// esquina del boton siguen siendo de este dispositivo. El admin tiene su pantalla propia (ProjectScreens).
 
-/** Tema e idioma de este dispositivo. */
+/** Tema (de la cuenta), idioma y esquina del boton. */
 export function PersonalAppearanceScreen() {
   const role = useAuthStore((s) => s.role)
   if (!isPersonalRole(role)) return null
@@ -38,7 +47,12 @@ export function PersonalAppearanceScreen() {
 
 function PersonalAppearanceContent() {
   const { t, locale, setLocale } = useI18n()
-  const { theme, setTheme } = useTheme()
+  const { theme } = useTheme()
+  const themeAccount = usePersonalTheme()
+  const themeError = useMemo<Feedback | null>(
+    () => (themeAccount.error ? { type: 'error', message: errorText(t, themeAccount.error) } : null),
+    [themeAccount.error, t],
+  )
   const languageOptions = useMemo<ChoiceOption<Locale>[]>(
     () => LANGUAGES.map((lang) => ({ value: lang, label: t(`settings.languages.${lang}`) })),
     [t],
@@ -54,7 +68,13 @@ function PersonalAppearanceContent() {
     <SettingsFrame title={t('settings.screens.personalAppearance')}>
       <SettingsSection title={t('settings.personal.appearance.title')} description={t('settings.personal.appearance.description')} icon={Palette}>
         <SettingsField label={t('settings.theme')} hint={t('settings.appearance.hints.themePersonal')}>
-          <ThemePicker label={t('settings.theme')} value={theme} onChange={setTheme} />
+          <ThemePicker
+            label={t('settings.theme')}
+            value={theme}
+            onChange={themeAccount.choose}
+            reset={{ label: t('settings.themeUseProject'), disabled: themeAccount.personal === null, onClick: themeAccount.reset }}
+          />
+          <FeedbackBanner feedback={themeError} effect="none" />
         </SettingsField>
         <SettingsField label={t('settings.language')} hint={t('settings.appearance.hints.languagePersonal')}>
           <ChoiceGroup label={t('settings.language')} name="personal-language" options={languageOptions} value={locale} onChange={setLocale} />

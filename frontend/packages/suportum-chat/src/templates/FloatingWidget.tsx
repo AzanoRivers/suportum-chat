@@ -28,7 +28,7 @@ import { ShadowHost } from '../atoms/ShadowHost'
 import { TopLayerContext } from '../atoms/TopLayerContext'
 import { DefaultPositionContext } from '../atoms/DefaultPositionContext'
 import { useI18n, I18nProvider } from '../i18n'
-import { ThemeProvider } from '../providers/ThemeProvider'
+import { ThemeProvider, useTheme } from '../providers/ThemeProvider'
 import { PersistenceContext } from '../providers/PersistenceContext'
 import { disconnectSocket } from '../lib/socket'
 import { setBaseUrl } from '../lib/config'
@@ -209,12 +209,16 @@ function SuportumChatInner({
   const { position, defaultPosition, ready: positionReady, deferred: positionDeferred } = useButtonPosition(apiUrl, propPosition)
   // La llegada con glitch es solo para la primera aparicion tras esperar la marca: reabrir, minimizar o restaurar no la repiten.
   const arrivalPlayed = useRef(false)
-  const arrive = positionDeferred && !arrivalPlayed.current
-  useEffect(() => { if (positionReady) arrivalPlayed.current = true }, [positionReady])
+  // Sin salto de tema (f46): el boton tambien espera al tema (eleccion personal en cache, o la marca del proyecto) para no aparecer con
+  // `crew-dragon` y cambiar despues. Mismo criterio y misma espera maxima que la esquina; sin `apiUrl` no espera.
+  const { ready: themeReady } = useTheme()
+  const [themeDeferred] = useState(!themeReady)
+  const arrive = (positionDeferred || themeDeferred) && !arrivalPlayed.current
+  useEffect(() => { if (positionReady && themeReady) arrivalPlayed.current = true }, [positionReady, themeReady])
   const swipeHandlers = useSwipeDown(handleClose)
 
   if (!isOpen) {
-    return positionReady ? <ChatButton onClick={handleOpen} position={position} label={label} arrive={arrive} /> : null
+    return positionReady && themeReady ? <ChatButton onClick={handleOpen} position={position} label={label} arrive={arrive} /> : null
   }
 
   // Minimizado: barra compacta en desktop, botón flotante en mobile
@@ -366,7 +370,7 @@ export function SuportumChat({
       <div className="suportum-root">
         <PersistenceContext.Provider value={persist}>
           <I18nProvider initialLocale={forcedLocale}>
-            <ThemeProvider initialTheme={theme}>
+            <ThemeProvider initialTheme={theme} apiUrl={rest.apiUrl}>
               <SuportumChatInner position={position} {...rest} />
             </ThemeProvider>
           </I18nProvider>

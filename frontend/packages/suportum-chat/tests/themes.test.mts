@@ -89,12 +89,17 @@ test('toda etiqueta del registro existe en es y en, y Crew Dragon se llama igual
   assert.equal('dark-dragon' in es.settings.themes, false)
 })
 
-test('resolveInitialTheme: la prop manda (el id viejo vale) y sin prop valida se lee el storage', () => {
+test('resolveInitialTheme (f46): la cache personal manda sobre el proyecto y la prop; sin cache rigen proyecto, prop (el id viejo vale) y defecto', () => {
   setStorageBackend(fakeStorage({ [STORAGE_KEYS.theme]: 'light-clean' }))
-  assert.equal(resolveInitialTheme('crew-dragon'), 'crew-dragon')
-  assert.equal(resolveInitialTheme('dark-dragon'), 'crew-dragon')
+  assert.equal(resolveInitialTheme('crew-dragon'), 'light-clean')
+  assert.equal(resolveInitialTheme('dark-dragon', undefined, 'matrix'), 'light-clean')
   assert.equal(resolveInitialTheme(undefined), 'light-clean')
   assert.equal(resolveInitialTheme('raro'), 'light-clean')
+  setStorageBackend(fakeStorage())
+  assert.equal(resolveInitialTheme('dark-dragon'), 'crew-dragon')
+  assert.equal(resolveInitialTheme('light', undefined, 'matrix'), 'matrix')
+  assert.equal(resolveInitialTheme('light'), 'light')
+  assert.equal(resolveInitialTheme(undefined), 'crew-dragon')
 })
 
 test('resolveInitialTheme lee el id viejo guardado como el nuevo, tambien desde la clave heredada', () => {

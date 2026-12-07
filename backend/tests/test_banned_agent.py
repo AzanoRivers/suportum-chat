@@ -64,7 +64,8 @@ async def db():
         CREATE TABLE users (
             id TEXT PRIMARY KEY, project_id TEXT, username TEXT, email TEXT, role TEXT, is_active INTEGER DEFAULT 1,
             banned INTEGER NOT NULL DEFAULT 0, banned_until TEXT DEFAULT NULL,
-            banned_at TEXT DEFAULT NULL, banned_by TEXT DEFAULT NULL, updated_at TEXT, created_at TEXT
+            banned_at TEXT DEFAULT NULL, banned_by TEXT DEFAULT NULL, updated_at TEXT, created_at TEXT,
+            preferences TEXT NOT NULL DEFAULT '{}'
         );
         INSERT INTO projects (id, name, api_key, is_active, enforce_domain) VALUES ('p1', 'P', 'key123', 1, 0);
         INSERT INTO users (id, project_id, username, email, role) VALUES ('g1', 'p1', 'banned_agent', 'g1@x.com', 'agent');

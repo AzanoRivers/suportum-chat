@@ -46,11 +46,22 @@ class LoginResponse(BaseModel):
     project_id: str
 
 
+class MePreferences(BaseModel):
+    """Preferencias de cuenta (b37). Hoy solo el tema personal; None si no hay o el guardado no es valido."""
+    theme: Optional[str] = None
+
+
+class PreferencesResponse(BaseModel):
+    """Respuesta de PATCH /auth/me/preferences: las preferencias completas tras el cambio."""
+    preferences: MePreferences
+
+
 class MeResponse(BaseModel):
     user_id: str
     role: str
     project_id: str
     username: str
+    preferences: MePreferences = MePreferences()
 
 
 class SessionResponse(BaseModel):

@@ -139,9 +139,12 @@ export const THEME_IDS: readonly ThemeId[] = [
 
 export const DEFAULT_THEME: ThemeId = THEME_CREW_DRAGON
 
-/** Es el tema por defecto del chat: su tarjeta del selector lleva la insignia de verificado (f43). La decision sale de `DEFAULT_THEME`. */
-export function isDefaultTheme(id: ThemeId): boolean {
-  return id === DEFAULT_THEME
+/**
+ * Es el tema por defecto EFECTIVO para quien mira (f46): su tarjeta del selector lleva la insignia de verificado (f43). Sin segundo
+ * argumento es `DEFAULT_THEME`; con el tema por defecto efectivo (el del proyecto, o el de la prop, o `DEFAULT_THEME`) marca ese.
+ */
+export function isDefaultTheme(id: ThemeId, effectiveDefault: ThemeId = DEFAULT_THEME): boolean {
+  return id === effectiveDefault
 }
 
 /** Es un id actual del registro (no acepta el alias obsoleto: para eso esta `normalizeTheme`). */
@@ -167,4 +170,23 @@ export function parseTheme(value: unknown): ThemeId | null {
   const text = value.trim()
   if (isThemeId(text)) return text
   return Object.prototype.hasOwnProperty.call(LEGACY_THEME_ALIASES, text) ? LEGACY_THEME_ALIASES[text] : null
+}
+
+/** Capas del tema que se aplica (f46). Cada una puede venir vacia, invalida o de otro tipo: cuenta como "no hay". */
+export interface ThemeLayers {
+  /** Eleccion personal de la cuenta (o su cache local). */
+  personal?: unknown
+  /** Tema global del proyecto (`theme` de `GET /setup/branding`). */
+  project?: unknown
+  /** Prop `theme` del sitio. */
+  prop?: unknown
+}
+
+/**
+ * Tema que se aplica, de mayor a menor: 1) personal, 2) proyecto, 3) prop del sitio, 4) `DEFAULT_THEME`. El id obsoleto `dark-dragon`
+ * vale como `crew-dragon` en cualquier capa. Pura, nunca lanza.
+ */
+export function resolveTheme(layers: ThemeLayers | null = {}): ThemeId {
+  const l = layers ?? {}
+  return parseTheme(l.personal) ?? parseTheme(l.project) ?? parseTheme(l.prop) ?? DEFAULT_THEME
 }

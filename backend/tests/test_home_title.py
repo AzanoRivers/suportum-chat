@@ -173,13 +173,13 @@ async def test_branding_trims_and_cuts_a_long_stored_title(world):
 async def test_branding_unreadable_settings_give_null_title(world):
     await _set_settings(world, "no es json")
     data = await _branding(world)
-    assert data == {"logo_url": None, "project_name": "A", "button_label": None, "position": None, "home_title": None}
+    assert data == {"logo_url": None, "project_name": "A", "button_label": None, "position": None, "home_title": None, "theme": None}
 
 
 async def test_branding_without_project_returns_null_title(world):
     await world.exec("UPDATE projects SET is_active = 0")
     data = await _branding(world)
-    assert data == {"logo_url": None, "project_name": None, "button_label": None, "position": None, "home_title": None}
+    assert data == {"logo_url": None, "project_name": None, "button_label": None, "position": None, "home_title": None, "theme": None}
 
 
 # ---------------------------------------------------------------------------

@@ -1,5 +1,5 @@
-import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
-import { Building2, Coins, Palette, Plug } from 'lucide-react'
+import { useCallback, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { Building2, Coins, Palette, Plug, TriangleAlert } from 'lucide-react'
 import { useI18n, type Locale } from '../i18n'
 import { useTheme } from '../providers/ThemeProvider'
 import { Input } from '../atoms/Input'
@@ -15,14 +15,19 @@ import { SettingsFrame } from '../molecules/SettingsFrame'
 import { SettingsSection } from '../molecules/SettingsSection'
 import { SettingsField } from '../molecules/SettingsField'
 import { ChoiceGroup, type ChoiceOption } from '../molecules/ChoiceGroup'
+import { SegmentedControl } from '../molecules/SegmentedControl'
+import { ThemeGlobalDialog } from '../molecules/ThemeGlobalDialog'
 import { CurrencySelect } from '../molecules/CurrencySelect'
 import { DangerZone } from './DangerZone'
 import { IntegrationsPanel } from './IntegrationsPanel'
 import { ProjectKeySection } from './ProjectKeySection'
 import { RoleNamesForm } from './RoleNamesForm'
 import { useProjectSettings, type ProjectSettingsApi } from '../hooks/useProjectSettings'
+import { usePersonalTheme } from '../hooks/usePersonalTheme'
 import type { Position } from '../lib/projectResponse'
-import { normalizeTheme, type ThemeId } from '../lib/themes'
+import { THEMES, parseTheme, type ThemeId } from '../lib/themes'
+import { DEFAULT_THEME_SCOPE, THEME_SCOPES, initialGlobalDraft, shouldSendGlobalTheme, type ThemeScope } from '../lib/themeScope'
+import { activeElementOf } from '../lib/domScope'
 import { fillTemplate } from '../lib/template'
 import { BUTTON_LABEL_MAX } from '../lib/appearanceUi'
 import {
@@ -127,9 +132,19 @@ export function ProjectAppearanceScreen({ apiUrl }: { apiUrl: string }) {
 
 function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
   const { t, locale, setLocale } = useI18n()
-  const { setTheme: applyTheme } = useTheme()
+  const { theme: appliedTheme, defaultTheme } = useTheme()
   const { project, isSaving, updateSettings } = api
-  const [theme, setTheme] = useState<ThemeId>(normalizeTheme(project?.settings?.theme))
+  // f46: dos temas distintos. El PERSONAL (de la cuenta del admin) se guarda al instante, como en cliente y agente. El GLOBAL (de todo el
+  // proyecto) es un borrador del formulario que solo viaja al guardar, tras un aviso de alcance. El interruptor arranca en Personal.
+  const [scope, setScope] = useState<ThemeScope>(DEFAULT_THEME_SCOPE)
+  const personalTheme = usePersonalTheme()
+  const savedGlobal = parseTheme(project?.settings?.theme)
+  const [theme, setTheme] = useState<ThemeId>(() => initialGlobalDraft(project?.settings?.theme, defaultTheme))
+  const [themeTouched, setThemeTouched] = useState(false)
+  const sendGlobalTheme = shouldSendGlobalTheme(themeTouched, theme, savedGlobal)
+  // Aviso de alcance abierto (con el elemento que lo abrio, para devolverle el foco al cancelar).
+  const [scopeAsk, setScopeAsk] = useState<{ opener: HTMLElement | null } | null>(null)
+  const formRef = useRef<HTMLFormElement>(null)
   const [position, setPosition] = useState<Position>((project?.settings?.position ?? 'bottom-right') as Position)
   const [buttonLabel, setButtonLabel] = useState(project?.settings?.button_label ?? '')
   const [homeTitle, setHomeTitle] = useState<HomeTitleDraft>(() => draftFromHomeTitle(project?.settings?.home_title))
@@ -148,14 +163,55 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
     () => LANGUAGES.map((lang) => ({ value: lang, label: t(`settings.languages.${lang}`) })),
     [t],
   )
+  const scopeOptions = useMemo(
+    () => THEME_SCOPES.map((value) => ({
+      value,
+      label: t(`settings.themeScope.${value}`),
+      ...(value === 'global' ? { icon: TriangleAlert } : {}),
+    })),
+    [t],
+  )
   const feedback = useMemo<Feedback | null>(() => {
     if (error) return { type: 'error', message: error }
     if (done) return { type: 'success', message: t('settings.saved') }
     return null
   }, [error, done, t])
+  const personalThemeError = useMemo<Feedback | null>(
+    () => (personalTheme.error ? { type: 'error', message: errorText(t, personalTheme.error) } : null),
+    [personalTheme.error, t],
+  )
   const homeTitleIssues = validateHomeTitle(homeTitle)
+  const themeName = t(THEMES[defaultTheme].labelKey)
+  // Ayuda breve del selector: el tema global actual y si la eleccion personal del admin lo tapa.
+  const themeHint = scope === 'personal'
+    ? t('settings.themeScope.hintPersonal')
+    : [
+        fillTemplate(t('settings.themeScope.hintGlobal'), { theme: themeName }),
+        personalTheme.personal
+          ? fillTemplate(t('settings.themeScope.hintGlobalCovered'), { personal: t(THEMES[personalTheme.personal].labelKey) })
+          : t('settings.themeScope.hintGlobalVisible'),
+      ].join(' ')
 
-  const submit = async (e: FormEvent) => {
+  // Guarda de verdad. Si el tema global cambio viaja `settings.theme`; si no, no se envia (el proyecto conserva el que tenia).
+  const save = async () => {
+    const result = await updateSettings({
+      settings: {
+        ...(sendGlobalTheme ? { theme } : {}),
+        position, button_label: buttonLabel, language, home_title: buildHomeTitlePayload(homeTitle),
+      },
+    })
+    if (result.ok) {
+      setDone(true)
+      setThemeTouched(false)
+    } else {
+      if (result.code === 'HOME_TITLE_INVALID') {
+        setHomeTitleRejected({ en: homeTitle.en.trim() !== '', es: homeTitle.es.trim() !== '' })
+      }
+      setError(errorText(t, result.code))
+    }
+  }
+
+  const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     setError(null)
     setDone(false)
@@ -165,28 +221,52 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
       setError(t('errors.HOME_TITLE_INVALID'))
       return
     }
-    const result = await updateSettings({
-      settings: { theme, position, button_label: buttonLabel, language, home_title: buildHomeTitlePayload(homeTitle) },
-    })
-    if (result.ok) {
-      setDone(true)
-    } else {
-      if (result.code === 'HOME_TITLE_INVALID') {
-        setHomeTitleRejected({ en: homeTitle.en.trim() !== '', es: homeTitle.es.trim() !== '' })
-      }
-      setError(errorText(t, result.code))
+    // Cambiar el tema GLOBAL afecta a todos: antes de enviar nada (tampoco el resto del formulario) se pide confirmacion.
+    if (sendGlobalTheme) {
+      const submitter = (e.nativeEvent as SubmitEvent).submitter
+      const active = submitter ?? activeElementOf(formRef.current)
+      setScopeAsk({ opener: active instanceof HTMLElement ? active : null })
+      return
     }
+    void save()
   }
+  const closeScopeAsk = useCallback(() => setScopeAsk(null), [])
 
   return (
-    <form className="settings__form" onSubmit={(e) => { void submit(e) }}>
+    <form ref={formRef} className="settings__form" onSubmit={submit}>
       <SettingsSection title={t('settings.sections.appearance.title')} description={t('settings.sections.appearance.description')} icon={Palette}>
-        <SettingsField label={t('settings.theme')} hint={t('settings.appearance.hints.theme')}>
-          <ThemePicker
-            label={t('settings.theme')}
-            value={theme}
-            onChange={(id) => { setTheme(id); applyTheme(id); setDone(false) }}
-          />
+        <SettingsField label={t('settings.theme')} hint={themeHint}>
+          <div className="theme-scope">
+            <SegmentedControl<ThemeScope>
+              label={t('settings.themeScope.label')}
+              options={scopeOptions}
+              value={scope}
+              onChange={setScope}
+            />
+            {scope === 'global' && (
+              <p className="theme-scope__notice" role="note">
+                <TriangleAlert size={14} strokeWidth={2} aria-hidden="true" />
+                <span>{t('settings.themeScope.globalNotice')}</span>
+              </p>
+            )}
+            {scope === 'personal' ? (
+              <>
+                <ThemePicker
+                  label={t('settings.theme')}
+                  value={appliedTheme}
+                  onChange={personalTheme.choose}
+                  reset={{ label: t('settings.themeUseProject'), disabled: personalTheme.personal === null, onClick: personalTheme.reset }}
+                />
+                <FeedbackBanner feedback={personalThemeError} effect="none" />
+              </>
+            ) : (
+              <ThemePicker
+                label={t('settings.theme')}
+                value={theme}
+                onChange={(id) => { setTheme(id); setThemeTouched(true); setDone(false) }}
+              />
+            )}
+          </div>
         </SettingsField>
         <SettingsField label={t('settings.chatLanguage')} hint={t('settings.appearance.hints.language')}>
           <ChoiceGroup
@@ -233,6 +313,13 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
         </SettingsField>
       </SettingsSection>
       <SaveBar feedback={feedback} saving={isSaving} label={t('settings.save')} />
+      {scopeAsk && (
+        <ThemeGlobalDialog
+          onApply={() => { void save() }}
+          onClosed={closeScopeAsk}
+          returnFocusTo={scopeAsk.opener}
+        />
+      )}
     </form>
   )
 }

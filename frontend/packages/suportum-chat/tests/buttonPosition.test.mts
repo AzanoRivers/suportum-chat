@@ -261,7 +261,7 @@ test('textos es y en: titulo del defecto, boton de restablecer y ayudas, sin em 
 test('cableado: el boton usa la precedencia y no salta; la barra minimizada sigue la esquina', () => {
   const widget = src('templates/FloatingWidget.tsx')
   assert.ok(widget.includes('useButtonPosition(apiUrl, propPosition)'))
-  assert.ok(widget.includes('positionReady ? <ChatButton'))
+  assert.ok(widget.includes('positionReady && themeReady ? <ChatButton'))
   assert.equal(widget.includes("position = 'bottom-right'"), false, 'la prop ya no fija el defecto antes de resolver')
   assert.equal(widget.includes('bottom-6 right-6'), false)
   assert.ok(widget.includes('cornerClasses(position)'))
@@ -326,7 +326,7 @@ test('llegada con glitch: solo cuando el boton aparece despues de esperar, una v
   const hook = src('hooks/useButtonPosition.ts')
   assert.ok(hook.includes('useState(!ready)'), 'se fija en el primer render')
   const widget = src('templates/FloatingWidget.tsx')
-  assert.ok(widget.includes('const arrive = positionDeferred && !arrivalPlayed.current'))
+  assert.ok(widget.includes('const arrive = (positionDeferred || themeDeferred) && !arrivalPlayed.current'))
   assert.ok(widget.includes('arrive={arrive}'))
   assert.equal(widget.split('arrive={arrive}').length - 1, 1, 'el boton restaurado en movil no la repite')
   const button = src('templates/ChatButton.tsx')

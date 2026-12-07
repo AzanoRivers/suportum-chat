@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 
 from app.config import settings
 from app.core.client_ip import client_ip as resolve_client_ip
-from app.core import button_label, button_position, currency as currencies, home_title, maintenance, role_names as roles, wallet
+from app.core import button_label, button_position, currency as currencies, home_title, maintenance, role_names as roles, theme, wallet
 from app.core.domain import domain_allowed, domain_enforced, extract_request_domain
 from app.core.errors import error_response
 from app.core.guards import get_scoped_project, require_admin
@@ -598,6 +598,12 @@ async def update_project_me(
             if not title_ok:
                 return error_response(home_title.CODE_INVALID, 422)
             merged = home_title.apply_to_settings(merged, titles)
+        # b37: el tema por defecto del proyecto se valida contra la lista cerrada (id actual, nunca el obsoleto); vacio o null lo quita
+        if theme.SETTINGS_KEY in body.settings:
+            theme_ok, theme_id = theme.check_for_write(body.settings[theme.SETTINGS_KEY])
+            if not theme_ok:
+                return error_response(theme.CODE_INVALID, 422)
+            merged = theme.apply_to_settings(merged, theme_id)
         update_fields["settings"] = json.dumps(merged)
 
     names_changed = (

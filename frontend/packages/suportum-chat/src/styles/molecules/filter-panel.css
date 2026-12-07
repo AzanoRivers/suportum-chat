@@ -171,6 +171,9 @@
   -webkit-tap-highlight-color: transparent;
 }
 .segmented__option:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
+/* Opcion con icono (f46): icono y texto centrados en una fila */
+.segmented__option--icon { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.segmented__option--icon > svg { flex: none; }
 .segmented__option--active {
   background: var(--color-bg-surface);
   color: var(--color-text-primary);

@@ -77,7 +77,7 @@ def test_apply_to_settings_keeps_the_rest():
 # ---------------------------------------------------------------------------
 
 async def test_branding_without_position_returns_null(world):
-    assert await _branding(world) == {"logo_url": None, "project_name": "A", "button_label": None, "position": None, "home_title": None}
+    assert await _branding(world) == {"logo_url": None, "project_name": "A", "button_label": None, "position": None, "home_title": None, "theme": None}
 
 
 @pytest.mark.parametrize("value", VALID)
@@ -102,17 +102,17 @@ async def test_branding_is_public_and_keeps_existing_fields(world):
     await _set_settings(world, {"position": "top-left", "button_label": "Ayuda", "logo_url": "/uploads/x.webp"})
     resp = await world.ac.get(BRANDING)  # sin Authorization
     assert resp.status_code == 200
-    assert resp.json() == {"logo_url": "/uploads/x.webp", "project_name": "A", "button_label": "Ayuda", "position": "top-left", "home_title": None}
+    assert resp.json() == {"logo_url": "/uploads/x.webp", "project_name": "A", "button_label": "Ayuda", "position": "top-left", "home_title": None, "theme": None}
 
 
 async def test_branding_unreadable_settings_give_null_position(world):
     await _set_settings(world, "no es json")
-    assert await _branding(world) == {"logo_url": None, "project_name": "A", "button_label": None, "position": None, "home_title": None}
+    assert await _branding(world) == {"logo_url": None, "project_name": "A", "button_label": None, "position": None, "home_title": None, "theme": None}
 
 
 async def test_branding_without_project_returns_all_null(world):
     await world.exec("UPDATE projects SET is_active = 0")
-    assert await _branding(world) == {"logo_url": None, "project_name": None, "button_label": None, "position": None, "home_title": None}
+    assert await _branding(world) == {"logo_url": None, "project_name": None, "button_label": None, "position": None, "home_title": None, "theme": None}
 
 
 # ---------------------------------------------------------------------------
