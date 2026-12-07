@@ -7,6 +7,7 @@ import {
   type BrandingData,
 } from '../lib/brandingStore'
 import type { Position } from '../lib/projectResponse'
+import type { HomeTitle } from '../lib/homeTitle'
 
 interface ProjectBranding {
   logoUrl: string | null
@@ -15,6 +16,8 @@ interface ProjectBranding {
   buttonLabel: string | null
   /** Esquina por defecto del boton de chat guardada por el admin (`position`), o null si no hay. */
   position: Position | null
+  /** Titulo del inicio por idioma guardado por el admin (`home_title`), o null si no hay. */
+  homeTitle: HomeTitle | null
   isLoading: boolean
 }
 
@@ -53,5 +56,5 @@ export function useProjectBrandingPublic(apiUrl: string): ProjectBranding {
     }
   }, [apiUrl])
 
-  return { logoUrl: data.logoUrl, projectName: data.projectName, buttonLabel: data.buttonLabel, position: data.position, isLoading }
+  return { logoUrl: data.logoUrl, projectName: data.projectName, buttonLabel: data.buttonLabel, position: data.position, homeTitle: data.homeTitle, isLoading }
 }

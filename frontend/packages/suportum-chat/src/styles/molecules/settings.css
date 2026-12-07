@@ -303,3 +303,23 @@
 }
 .settings-chip-preview__chip > svg { flex: none; }
 .settings-chip-preview__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ── Titulo del inicio por idioma (f44) ─────────────────────────────────────────────────────────────
+   Movil: una entrada por idioma, apiladas. Desde 640px: lado a lado. El contador y el mensaje de error reutilizan los de
+   organisms/role-names.css. */
+.home-title__grid { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.home-title__cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.home-title__lang {
+  color: var(--color-text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.home-title__hint { display: flex; align-items: flex-start; gap: 6px; }
+.home-title__hint > svg { flex: none; margin-top: 1px; }
+.home-title__hint > span { min-width: 0; }
+
+@media (min-width: 640px) {
+  .home-title__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 10px; align-items: start; }
+}

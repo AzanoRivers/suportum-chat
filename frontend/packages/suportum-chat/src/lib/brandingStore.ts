@@ -3,6 +3,7 @@
 // cookies ni almacenamiento. Nunca lanza: si falla, el resultado es una marca vacia (el widget usa prop o defecto).
 import { parseButtonLabel } from './buttonLabel.ts'
 import { parsePosition } from './buttonPosition.ts'
+import { parseHomeTitle, sameHomeTitle, type HomeTitle } from './homeTitle.ts'
 import type { Position } from './projectResponse.ts'
 
 export interface BrandingData {
@@ -11,9 +12,11 @@ export interface BrandingData {
   buttonLabel: string | null
   /** Esquina por defecto del boton de chat elegida por el admin, o null si no hay (o el backend es viejo). */
   position: Position | null
+  /** Titulo del inicio por idioma elegido por el admin, o null si no hay (o el backend es viejo). */
+  homeTitle: HomeTitle | null
 }
 
-export const EMPTY_BRANDING: BrandingData = { logoUrl: null, projectName: null, buttonLabel: null, position: null }
+export const EMPTY_BRANDING: BrandingData = { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null }
 
 type FetchFn = (input: string) => Promise<{ json(): Promise<unknown> }>
 
@@ -25,7 +28,7 @@ function notify(): void {
   for (const listener of [..._listeners]) listener()
 }
 
-/** Convierte la respuesta del endpoint en datos de marca. Tolera campos ausentes (un backend viejo no manda `button_label` ni `position`). */
+/** Convierte la respuesta del endpoint en datos de marca. Tolera campos ausentes (un backend viejo no manda `button_label`, `position` ni `home_title`). */
 export function parseBranding(apiUrl: string, data: unknown): BrandingData {
   const raw = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
   return {
@@ -33,6 +36,7 @@ export function parseBranding(apiUrl: string, data: unknown): BrandingData {
     projectName: typeof raw.project_name === 'string' && raw.project_name ? raw.project_name : null,
     buttonLabel: parseButtonLabel(raw.button_label),
     position: parsePosition(raw.position),
+    homeTitle: parseHomeTitle(raw.home_title),
   }
 }
 
@@ -91,6 +95,19 @@ export function setCachedPosition(apiUrl: string, value: unknown): void {
   const next = parsePosition(value)
   if (next === current.position) return
   _cache.set(apiUrl, { ...current, position: next })
+  notify()
+}
+
+/**
+ * Actualiza el titulo del inicio cacheado (Ajustes lo guardó bien) y avisa para que la cabecera cambie sin recargar. Si la marca de
+ * ese `apiUrl` no esta cacheada no hace nada. Un valor invalido o vacio deja "sin titulo del proyecto" (texto por defecto).
+ */
+export function setCachedHomeTitle(apiUrl: string, value: unknown): void {
+  const current = _cache.get(apiUrl)
+  if (!current) return
+  const next = parseHomeTitle(value)
+  if (sameHomeTitle(next, current.homeTitle)) return
+  _cache.set(apiUrl, { ...current, homeTitle: next })
   notify()
 }
 

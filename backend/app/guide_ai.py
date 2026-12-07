@@ -81,8 +81,8 @@ _GUIDE_AI = {
                 "method": "GET",
                 "path": "/api/v1/setup/branding",
                 "auth": "public",
-                "description": "Project branding for the login screen and the floating chat button. button_label is the trimmed chat button text (max 60 characters), or null when none is set. position is the default corner of the floating button (bottom-right, bottom-left, top-right or top-left), or null when none is set.",
-                "response": {"logo_url": "string | null", "project_name": "string | null", "button_label": "string | null", "position": "bottom-right | bottom-left | top-right | top-left | null"},
+                "description": "Project branding for the login screen and the floating chat button. button_label is the trimmed chat button text (max 60 characters), or null when none is set. position is the default corner of the floating button (bottom-right, bottom-left, top-right or top-left), or null when none is set. home_title is the custom title of the widget home screen per language, {es, en} with each text trimmed (max 30 characters) or null where the default title is used, or null as a whole when no language has a custom title.",
+                "response": {"logo_url": "string | null", "project_name": "string | null", "button_label": "string | null", "position": "bottom-right | bottom-left | top-right | top-left | null", "home_title": "{ es: string | null, en: string | null } | null"},
             },
         ],
 
@@ -546,7 +546,7 @@ _GUIDE_AI = {
                 "method": "PATCH",
                 "path": "/api/v1/projects/me",
                 "auth": "Bearer (admin only)",
-                "body": {"name": "string (optional)", "settings": "object (deep-merged)", "enforce_domain": "boolean (optional, strict type, admin only): false turns domain validation off and leaves the api_key as the only protection"},
+                "body": {"name": "string (optional)", "settings": "object (deep-merged). settings.home_title is { es?: string | null, en?: string | null } and replaces the whole map: each text is trimmed, 1 to 30 plain characters (no control characters, line breaks, < or >), and null, empty, only spaces, null or {} removes that language or the whole key (422 HOME_TITLE_INVALID for any other shape, an unknown language key or an invalid text, nothing is saved)", "enforce_domain": "boolean (optional, strict type, admin only): false turns domain validation off and leaves the api_key as the only protection"},
             },
             {
                 "method": "POST",
@@ -829,6 +829,7 @@ _GUIDE_AI = {
         "ROLE_NAME_INVALID":          {"http": 422, "trigger": "A role display name (per language, es or en) is empty, longer than 24 characters, or has control characters, line breaks, < or >", "solution": "Send a name of 1 to 24 plain characters or null for the default of that language"},
         "BUTTON_LABEL_INVALID":       {"http": 422, "trigger": "settings.button_label in PATCH /projects/me is not a string, is longer than 60 characters, or has control characters, line breaks, < or >", "solution": "Send a text of 1 to 60 plain characters, or null or an empty string to remove it"},
         "POSITION_INVALID":           {"http": 422, "trigger": "settings.position in PATCH /projects/me is not a string or is not one of bottom-right, bottom-left, top-right, top-left", "solution": "Send one of the four positions in lowercase, or null or an empty string to remove it"},
+        "HOME_TITLE_INVALID":        {"http": 422, "trigger": "settings.home_title in PATCH /projects/me is not an object or null, has a language other than es or en, has a value that is not a string or null, or has a text longer than 30 characters or with control characters, line breaks, < or >", "solution": "Send { es?, en? } with texts of 1 to 30 plain characters, or null, an empty object or empty texts to remove it"},
         "EXPORT_TOO_LARGE":           {"http": 422, "trigger": "An Excel export would have more than 10000 rows. Nothing is generated", "solution": "Narrow the filters (dates, status, search) and export again"},
         "ROLE_NAME_DUPLICATE":        {"http": 422, "trigger": "Two of the three role display names are the same inside one language (es or en), ignoring case and accents. The same text in different languages is allowed", "solution": "Use a different name for each role in each language"},
         "INSUFFICIENT_BALANCE":       {"http": 409, "trigger": "Wallet send (the admin balance) or withdraw (the account balance) in that currency is lower than the amount", "solution": "Use a smaller amount or the currency the account holds"},

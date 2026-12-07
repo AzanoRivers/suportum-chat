@@ -322,7 +322,7 @@ Spec: `features/31-feature-role-names.md` and `features/34-feature-role-names-pe
 
 Spec: `features/32-feature-public-button-label.md`. The label of the floating chat button lives in `settings.button_label` (no migration, the rest of `settings` is kept) and the widget reads it before login.
 
-- `GET /api/v1/setup/branding` (public, same auth and rate limit as before) returns `{ logo_url, project_name, button_label, position }` (`position` is described in the b33 block below). `button_label` is the trimmed text (at most 60 characters, cut to 60 if the stored value is longer) or `null` when it is missing, empty, only spaces or not a string. With no project: `{ logo_url: null, project_name: null, button_label: null, position: null }`.
+- `GET /api/v1/setup/branding` (public, same auth and rate limit as before) returns `{ logo_url, project_name, button_label, position, home_title }` (`position` is described in the b33 block and `home_title` in the b36 block below). `button_label` is the trimmed text (at most 60 characters, cut to 60 if the stored value is longer) or `null` when it is missing, empty, only spaces or not a string. With no project: `{ logo_url: null, project_name: null, button_label: null, position: null, home_title: null }`.
 - `PATCH /projects/me` with `settings.button_label`: it must be a string, trimmed, 1 to 60 characters, with no control characters or line breaks and no `<` or `>` (`422 BUTTON_LABEL_INVALID`, also for a non string). `null`, an empty string or only spaces removes the key. Nothing is saved if it fails. No socket event is sent.
 - Security event `data_exported` (`{ user_id, resource, rows }`, one row per generated Excel file, never the filters or the content). See "Excel Export (b35)".
 - Security events `role_names_changed` (`{ user_id, roles, languages }`, the touched internal roles and the touched languages in the order `es`, `en`) and `role_names_reset` (`{ user_id, roles }`): never the texts.
@@ -332,6 +332,11 @@ Spec: `features/33-feature-public-button-position.md`. `settings.position` (corn
 
 - `GET /api/v1/setup/branding` adds `position`: one of `bottom-right`, `bottom-left`, `top-right`, `top-left` when `settings.position` is a string that matches one of them after trimming and lowercasing, otherwise `null` (missing, empty, not a string or any other value, so an invalid value already stored never breaks anything). With no project: `position: null`. The other fields do not change.
 - `PATCH /projects/me` with `settings.position`: it must be a string with one of the four values (trimmed and lowercased when saved), otherwise `422 POSITION_INVALID` with no `message` and nothing from the PATCH is saved. `null`, an empty string or only spaces removes the key (the project then has no default). A PATCH without the key does not touch it. Admin only, as before. No socket event.
+
+Spec: `features/36-feature-home-title.md`. `settings.home_title` is the custom title of the widget home screen, one per language (`es` and `en`, the `LANGS` of `role_names`). Inside each app the title is the app's own and cannot be changed. An empty language uses the default text of that language in the frontend. Per project, no migration.
+
+- `GET /api/v1/setup/branding` adds `home_title`: `{ es, en }` with each text trimmed and cut to 30 characters, `null` where a language has no text, or `null` as a whole when no language has text (also when the stored value is corrupt or not an object). With no project: `home_title: null`. The other fields do not change. It is public and not sensitive data (it shows in the widget header).
+- `PATCH /projects/me` with `settings.home_title` (replaces the whole map): an object `{ es?: string|null, en?: string|null }`. Each text is trimmed, 1 to 30 characters, with no control characters or line breaks and no `<` or `>`. `null`, an empty text or only spaces removes that language. `null`, `{}` or an object with every language empty removes the key. Any other shape (not an object or null, unknown language key, a value that is not a string or null, an invalid text or longer than 30) is `422 HOME_TITLE_INVALID` with no `message` and nothing from the PATCH is saved. A PATCH without the key does not touch it. Admin only, as before, always scoped by `project_id`. No socket event.
 
 ### Excel Export (b35)
 
@@ -447,6 +452,7 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 | `ROLE_NAME_DUPLICATE` | 422 | Two of the three role display names are the same, ignoring case and accents |
 | `BUTTON_LABEL_INVALID` | 422 | `settings.button_label` in `PATCH /projects/me` is not a string, is longer than 60 characters, or has control characters, line breaks, `<` or `>` |
 | `POSITION_INVALID` | 422 | `settings.position` in `PATCH /projects/me` is not a string or is not one of `bottom-right`, `bottom-left`, `top-right`, `top-left` |
+| `HOME_TITLE_INVALID` | 422 | `settings.home_title` in `PATCH /projects/me` is not an object or null, has a language other than `es` or `en`, has a value that is not a string or null, or has a text longer than 30 characters or with control characters, line breaks, `<` or `>` |
 | `EXPORT_TOO_LARGE` | 422 | An Excel export (`/orders/export`, `/wallet/entries/export`, `/wallet/accounts/export`) would have more than 10000 rows. Nothing is generated: narrow the filters |
 
 ### Business Logic Errors
@@ -798,7 +804,7 @@ Spec: `features/31-feature-role-names.md` y `features/34-feature-role-names-per-
 
 Spec: `features/32-feature-public-button-label.md`. La etiqueta del botón flotante del chat vive en `settings.button_label` (sin migración, el resto de `settings` se conserva) y el widget la lee antes de iniciar sesión.
 
-- `GET /api/v1/setup/branding` (público, misma auth y rate limit de antes) devuelve `{ logo_url, project_name, button_label, position }` (`position` se describe en el bloque de b33 más abajo). `button_label` es el texto recortado (máximo 60 caracteres, se corta a 60 si lo guardado es más largo) o `null` si falta, está vacío, son solo espacios o no es texto. Sin proyecto: `{ logo_url: null, project_name: null, button_label: null, position: null }`.
+- `GET /api/v1/setup/branding` (público, misma auth y rate limit de antes) devuelve `{ logo_url, project_name, button_label, position, home_title }` (`position` se describe en el bloque de b33 y `home_title` en el de b36 más abajo). `button_label` es el texto recortado (máximo 60 caracteres, se corta a 60 si lo guardado es más largo) o `null` si falta, está vacío, son solo espacios o no es texto. Sin proyecto: `{ logo_url: null, project_name: null, button_label: null, position: null, home_title: null }`.
 - `PATCH /projects/me` con `settings.button_label`: debe ser texto, recortado, de 1 a 60 caracteres, sin caracteres de control ni saltos de línea y sin `<` ni `>` (`422 BUTTON_LABEL_INVALID`, también si no es texto). `null`, una cadena vacía o solo espacios quita la clave. Si falla no se guarda nada. No se emite evento de socket.
 - Evento de seguridad `data_exported` (`{ user_id, resource, rows }`, una fila por archivo de Excel generado, nunca los filtros ni el contenido). Ver "Exportar a Excel (b35)".
 - Eventos de seguridad `role_names_changed` (`{ user_id, roles, languages }`, los roles internos tocados y los idiomas tocados en el orden `es`, `en`) y `role_names_reset` (`{ user_id, roles }`): nunca los textos.
@@ -808,6 +814,11 @@ Spec: `features/33-feature-public-button-position.md`. `settings.position` (esqu
 
 - `GET /api/v1/setup/branding` agrega `position`: uno de `bottom-right`, `bottom-left`, `top-right`, `top-left` si `settings.position` es un texto que coincide con alguno tras recortar y pasar a minúsculas, y `null` en otro caso (falta, está vacío, no es texto o es cualquier otro valor, así que un valor inválido ya guardado no rompe nada). Sin proyecto: `position: null`. Los demás campos no cambian.
 - `PATCH /projects/me` con `settings.position`: debe ser texto con uno de los cuatro valores (se guarda recortado y en minúsculas), si no `422 POSITION_INVALID` sin `message` y no se guarda nada del PATCH. `null`, una cadena vacía o solo espacios quita la clave (el proyecto queda sin valor por defecto). Un PATCH sin la clave no la toca. Solo admin, como antes. No se emite evento de socket.
+
+Spec: `features/36-feature-home-title.md`. `settings.home_title` es el título personalizado de la pantalla de inicio del widget, uno por idioma (`es` y `en`, los `LANGS` de `role_names`). Dentro de cada app el título es el de la app y no se puede cambiar. Un idioma vacío usa el texto por defecto de ese idioma en el frontend. Por proyecto, sin migración.
+
+- `GET /api/v1/setup/branding` agrega `home_title`: `{ es, en }` con cada texto recortado y cortado a 30 caracteres, `null` donde un idioma no tiene texto, o `null` completo si ningún idioma tiene texto (también si lo guardado está corrupto o no es un objeto). Sin proyecto: `home_title: null`. Los demás campos no cambian. Es público y no sensible (se ve en la cabecera del widget).
+- `PATCH /projects/me` con `settings.home_title` (reemplaza todo el mapa): un objeto `{ es?: string|null, en?: string|null }`. Cada texto se recorta, tiene de 1 a 30 caracteres, sin caracteres de control ni saltos de línea y sin `<` ni `>`. `null`, un texto vacío o solo espacios quita ese idioma. `null`, `{}` o un objeto con todos los idiomas vacíos quita la clave. Cualquier otra forma (no es objeto ni null, clave de idioma desconocida, un valor que no es texto ni null, un texto inválido o de más de 30) es `422 HOME_TITLE_INVALID` sin `message` y no se guarda nada del PATCH. Un PATCH sin la clave no la toca. Solo admin, como antes, siempre filtrado por `project_id`. No se emite evento de socket.
 
 ### Exportar a Excel (b35)
 
@@ -923,6 +934,7 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 | `ROLE_NAME_DUPLICATE` | 422 | Dos de los tres nombres de rol son iguales, sin importar mayúsculas ni acentos |
 | `BUTTON_LABEL_INVALID` | 422 | `settings.button_label` en `PATCH /projects/me` no es texto, tiene más de 60 caracteres, o lleva caracteres de control, saltos de línea, `<` o `>` |
 | `POSITION_INVALID` | 422 | `settings.position` en `PATCH /projects/me` no es texto o no es una de `bottom-right`, `bottom-left`, `top-right`, `top-left` |
+| `HOME_TITLE_INVALID` | 422 | `settings.home_title` en `PATCH /projects/me` no es objeto ni null, tiene un idioma distinto de `es` o `en`, tiene un valor que no es texto ni null, o tiene un texto de más de 30 caracteres o con caracteres de control, saltos de línea, `<` o `>` |
 | `EXPORT_TOO_LARGE` | 422 | Una exportación a Excel (`/orders/export`, `/wallet/entries/export`, `/wallet/accounts/export`) tendría más de 10000 filas. No se genera nada: hay que afinar los filtros |
 
 ### Errores de Lógica de Negocio

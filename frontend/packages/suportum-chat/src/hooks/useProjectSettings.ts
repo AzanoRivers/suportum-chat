@@ -6,7 +6,7 @@ import { readEnforceDomain, runOptimisticToggle, type ToggleResult } from '../li
 import { parseProjectResponse, type Project, type ProjectSettings } from '../lib/projectResponse'
 import { parseTheme } from '../lib/themes'
 import { useActiveKeyStore } from '../store/activeKeyStore'
-import { setCachedButtonLabel, setCachedPosition } from '../lib/brandingStore'
+import { setCachedButtonLabel, setCachedHomeTitle, setCachedPosition } from '../lib/brandingStore'
 
 export type { Project, ProjectSettings }
 
@@ -76,6 +76,10 @@ export function useProjectSettings(apiUrl: string) {
       // Posicion por defecto del boton: se mueve en vivo para quien no eligio la suya.
       if (data.settings && 'position' in data.settings) {
         setCachedPosition(apiUrl, parsed ? parsed.settings?.position : data.settings.position)
+      }
+      // Titulo del inicio: la cabecera cambia sin recargar (el servidor manda sobre lo enviado).
+      if (data.settings && 'home_title' in data.settings) {
+        setCachedHomeTitle(apiUrl, parsed ? parsed.settings?.home_title : data.settings.home_title)
       }
       return { ok: true }
     } catch (err) {

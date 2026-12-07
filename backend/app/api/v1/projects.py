@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 
 from app.config import settings
 from app.core.client_ip import client_ip as resolve_client_ip
-from app.core import button_label, button_position, currency as currencies, maintenance, role_names as roles, wallet
+from app.core import button_label, button_position, currency as currencies, home_title, maintenance, role_names as roles, wallet
 from app.core.domain import domain_allowed, domain_enforced, extract_request_domain
 from app.core.errors import error_response
 from app.core.guards import get_scoped_project, require_admin
@@ -592,6 +592,12 @@ async def update_project_me(
             if not position_ok:
                 return error_response(button_position.CODE_INVALID, 422)
             merged = button_position.apply_to_settings(merged, position)
+        # b36: el titulo del inicio por idioma (es y en) se valida y normaliza tambien por esta via; null, {} o idiomas vacios lo quitan
+        if home_title.SETTINGS_KEY in body.settings:
+            title_ok, titles = home_title.check_for_write(body.settings[home_title.SETTINGS_KEY])
+            if not title_ok:
+                return error_response(home_title.CODE_INVALID, 422)
+            merged = home_title.apply_to_settings(merged, titles)
         update_fields["settings"] = json.dumps(merged)
 
     names_changed = (

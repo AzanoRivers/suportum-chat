@@ -720,6 +720,7 @@ export const es = {
     positionDefault: 'Posición por Defecto del Botón de Chat',
     positionUseDefault: 'Usar la del proyecto',
     buttonLabel: 'Etiqueta del Botón de Chat',
+    homeTitle: 'Título del Inicio',
     save: 'Guardar configuración',
     saved: 'Configuración guardada',
     loadError: 'No se pudo cargar la configuración del proyecto.',
@@ -813,6 +814,12 @@ export const es = {
       },
       labelCounter: '{n}/{max}',
       labelPreview: 'Vista previa',
+      homeTitle: {
+        hint: 'Solo cambia el título de la pantalla de inicio. Dentro de cada app, el título es el nombre de esa app y no se puede modificar. Si lo dejas vacío se usa el título por defecto de cada idioma.',
+        cell: '{title}, {language}',
+        tooLong: 'Usa hasta {max} caracteres.',
+        invalidChars: 'No uses < ni >.',
+      },
     },
     sections: {
       identity: { title: 'Identidad', description: 'Nombre y logo de tu chat.' },
@@ -1287,6 +1294,7 @@ export const es = {
     VALIDATION_ERROR: 'Los datos enviados son inválidos.',
     ROLE_NAME_INVALID: 'Ese nombre no es válido. Usa de 1 a 24 caracteres, sin < ni >.',
     BUTTON_LABEL_INVALID: 'Esa etiqueta no es válida. Usa de 1 a 60 caracteres, sin < ni >.',
+    HOME_TITLE_INVALID: 'Ese título no es válido. Usa de 1 a 30 caracteres, sin < ni >.',
     ROLE_NAME_DUPLICATE: 'Cada rol necesita un nombre distinto en el mismo idioma.',
     LIMIT_REACHED: 'Alcanzaste el máximo de claves activas. Revoca una para crear otra.',
     MAINTENANCE: 'El chat está en mantenimiento. Inténtalo de nuevo más tarde.',

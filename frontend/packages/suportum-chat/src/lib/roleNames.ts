@@ -177,18 +177,22 @@ export function nameLength(name: string): number {
   return Array.from(name).length
 }
 
+/** Cuantos caracteres antes del limite el contador avisa que se acerca. */
+const WARN_MARGIN = 4
+
 /** A partir de cuantos caracteres el contador avisa que se acerca al limite. */
-export const ROLE_NAME_WARN_AT = ROLE_NAME_MAX - 4
+export const ROLE_NAME_WARN_AT = ROLE_NAME_MAX - WARN_MARGIN
 
 export type CounterTone = 'ok' | 'near' | 'over'
 
-/** Tono del contador de una celda: normal, cerca del limite o pasado. */
-export function counterTone(length: number): CounterTone {
-  if (length > ROLE_NAME_MAX) return 'over'
-  return length >= ROLE_NAME_WARN_AT ? 'near' : 'ok'
+/** Tono del contador de una celda: normal, cerca del limite o pasado. El limite es el de los nombres de rol salvo que se indique otro. */
+export function counterTone(length: number, max: number = ROLE_NAME_MAX): CounterTone {
+  if (length > max) return 'over'
+  return length >= max - WARN_MARGIN ? 'near' : 'ok'
 }
 
-function hasControlChar(text: string): boolean {
+/** True si el texto trae un caracter de control o un salto de linea (el backend los rechaza igual). */
+export function hasControlChar(text: string): boolean {
   for (const ch of text) {
     const code = ch.codePointAt(0) ?? 0
     // C0 y C1 (saltos de linea incluidos) y los separadores de linea y de parrafo de Unicode.

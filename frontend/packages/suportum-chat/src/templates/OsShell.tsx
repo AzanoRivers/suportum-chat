@@ -9,6 +9,7 @@ import { activeElementOf } from '../lib/domScope'
 import { disconnectSocket } from '../lib/socket'
 import { requestAuthAnimation } from '../lib/authAnimation'
 import { resolveBackAction } from '../lib/backNav'
+import { resolveHomeTitle } from '../lib/homeTitle'
 import { useProjectBrandingPublic } from '../hooks/useProjectBrandingPublic'
 import type { AppDef } from '../organisms/AppLauncher'
 
@@ -24,9 +25,9 @@ interface OsShellProps {
 const SLIDE_MS = 270
 
 export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
-  const { t } = useI18n()
+  const { t, locale } = useI18n()
   const { username, role, clearSession } = useAuthStore()
-  const { projectName } = useProjectBrandingPublic(apiUrl)
+  const { projectName, homeTitle } = useProjectBrandingPublic(apiUrl)
 
   const [activeApp, setActiveApp]         = useState<AppDef | null>(null)
   const [renderedApp, setRenderedApp]     = useState<AppDef | null>(null)
@@ -94,9 +95,11 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
     clearSession()
   }, [apiUrl, goHome, clearSession])
 
+  // Solo el inicio es personalizable (f44): dentro de una app el titulo es el de la app. Mientras la marca carga, o sin titulo para el
+  // idioma activo, queda el texto por defecto de siempre.
   const mainTitle = activeApp
     ? t(activeApp.labelKey as Parameters<typeof t>[0])
-    : t('widget.support')
+    : resolveHomeTitle(homeTitle, locale, t('widget.support'))
 
   return (
     <div ref={shellRef} className="os-shell">

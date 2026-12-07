@@ -8,6 +8,7 @@ import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { ThemePicker } from './ThemePicker'
 import { PositionPicker } from '../molecules/PositionPicker'
 import { ButtonLabelField } from '../molecules/ButtonLabelField'
+import { HomeTitleField } from '../molecules/HomeTitleField'
 import { SettingsDivider } from '../molecules/SettingsDivider'
 import { LogoUploader } from '../molecules/LogoUploader'
 import { SettingsFrame } from '../molecules/SettingsFrame'
@@ -24,6 +25,13 @@ import type { Position } from '../lib/projectResponse'
 import { normalizeTheme, type ThemeId } from '../lib/themes'
 import { fillTemplate } from '../lib/template'
 import { BUTTON_LABEL_MAX } from '../lib/appearanceUi'
+import {
+  buildHomeTitlePayload,
+  draftFromHomeTitle,
+  hasHomeTitleIssues,
+  validateHomeTitle,
+  type HomeTitleDraft,
+} from '../lib/homeTitle'
 import { useAuthStore } from '../store/authStore'
 import { useCurrencyStore } from '../store/currencyStore'
 import { useProjectCurrency } from '../hooks/useProjectCurrency'
@@ -31,6 +39,7 @@ import { formatMinor } from '../lib/money'
 
 const POSITIONS: Position[] = ['bottom-right', 'bottom-left', 'top-right', 'top-left']
 const LANGUAGES: Locale[] = ['en', 'es']
+const NO_SERVER_INVALID: Record<Locale, boolean> = { en: false, es: false }
 
 interface ProjectScreenProps {
   apiUrl: string
@@ -123,6 +132,9 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
   const [theme, setTheme] = useState<ThemeId>(normalizeTheme(project?.settings?.theme))
   const [position, setPosition] = useState<Position>((project?.settings?.position ?? 'bottom-right') as Position)
   const [buttonLabel, setButtonLabel] = useState(project?.settings?.button_label ?? '')
+  const [homeTitle, setHomeTitle] = useState<HomeTitleDraft>(() => draftFromHomeTitle(project?.settings?.home_title))
+  // Idiomas cuyo texto rechazo el servidor (HOME_TITLE_INVALID): se marcan hasta que ese texto cambie.
+  const [homeTitleRejected, setHomeTitleRejected] = useState<Record<Locale, boolean>>(NO_SERVER_INVALID)
   const saved = project?.settings?.language
   const [language, setLanguage] = useState<Locale>(saved === 'en' || saved === 'es' ? saved : locale)
   const [error, setError] = useState<string | null>(null)
@@ -141,14 +153,29 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
     if (done) return { type: 'success', message: t('settings.saved') }
     return null
   }, [error, done, t])
+  const homeTitleIssues = validateHomeTitle(homeTitle)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     setError(null)
     setDone(false)
-    const result = await updateSettings({ settings: { theme, position, button_label: buttonLabel, language } })
-    if (result.ok) setDone(true)
-    else setError(errorText(t, result.code))
+    setHomeTitleRejected(NO_SERVER_INVALID)
+    // El servidor valida igual: aqui solo se evita enviar lo que ya se ve invalido (cada entrada muestra su mensaje).
+    if (hasHomeTitleIssues(homeTitleIssues)) {
+      setError(t('errors.HOME_TITLE_INVALID'))
+      return
+    }
+    const result = await updateSettings({
+      settings: { theme, position, button_label: buttonLabel, language, home_title: buildHomeTitlePayload(homeTitle) },
+    })
+    if (result.ok) {
+      setDone(true)
+    } else {
+      if (result.code === 'HOME_TITLE_INVALID') {
+        setHomeTitleRejected({ en: homeTitle.en.trim() !== '', es: homeTitle.es.trim() !== '' })
+      }
+      setError(errorText(t, result.code))
+    }
   }
 
   return (
@@ -188,6 +215,19 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
             id="settings-button-label"
             value={buttonLabel}
             onChange={(next) => { setButtonLabel(next); setDone(false) }}
+            disabled={isSaving}
+          />
+        </SettingsField>
+        <SettingsField label={t('settings.homeTitle')}>
+          <HomeTitleField
+            values={homeTitle}
+            issues={homeTitleIssues}
+            serverInvalid={homeTitleRejected}
+            onChange={(locale, text) => {
+              setHomeTitle((current) => ({ ...current, [locale]: text }))
+              setHomeTitleRejected((current) => ({ ...current, [locale]: false }))
+              setDone(false)
+            }}
             disabled={isSaving}
           />
         </SettingsField>

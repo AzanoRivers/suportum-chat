@@ -69,13 +69,13 @@ def test_public_value_rules():
 # ---------------------------------------------------------------------------
 
 async def test_branding_without_label_returns_null(world):
-    assert await _branding(world) == {"logo_url": None, "project_name": "A", "button_label": None, "position": None}
+    assert await _branding(world) == {"logo_url": None, "project_name": "A", "button_label": None, "position": None, "home_title": None}
 
 
 async def test_branding_with_label(world):
     await _set_settings(world, {"button_label": "Habla con nosotros", "logo_url": "/uploads/x.webp"})
     data = await _branding(world)
-    assert data == {"logo_url": "/uploads/x.webp", "project_name": "A", "button_label": "Habla con nosotros", "position": None}
+    assert data == {"logo_url": "/uploads/x.webp", "project_name": "A", "button_label": "Habla con nosotros", "position": None, "home_title": None}
 
 
 async def test_branding_is_public(world):
@@ -109,12 +109,12 @@ async def test_branding_cuts_a_long_stored_label_to_60(world):
 
 async def test_branding_unreadable_settings_give_null_label(world):
     await _set_settings(world, "no es json")
-    assert await _branding(world) == {"logo_url": None, "project_name": "A", "button_label": None, "position": None}
+    assert await _branding(world) == {"logo_url": None, "project_name": "A", "button_label": None, "position": None, "home_title": None}
 
 
 async def test_branding_without_project_returns_all_null(world):
     await world.exec("UPDATE projects SET is_active = 0")
-    assert await _branding(world) == {"logo_url": None, "project_name": None, "button_label": None, "position": None}
+    assert await _branding(world) == {"logo_url": None, "project_name": None, "button_label": None, "position": None, "home_title": None}
 
 
 # ---------------------------------------------------------------------------

@@ -720,6 +720,7 @@ export const en = {
     positionDefault: 'Default Chat Button Position',
     positionUseDefault: 'Use the project default',
     buttonLabel: 'Chat Button Label',
+    homeTitle: 'Home Title',
     save: 'Save settings',
     saved: 'Settings saved',
     loadError: 'Could not load the project settings.',
@@ -813,6 +814,12 @@ export const en = {
       },
       labelCounter: '{n}/{max}',
       labelPreview: 'Preview',
+      homeTitle: {
+        hint: "This only changes the title of the home screen. Inside each app, the title is that app's name and cannot be changed. If you leave it empty, the default title of each language is used.",
+        cell: '{title}, {language}',
+        tooLong: 'Use up to {max} characters.',
+        invalidChars: 'Do not use < or >.',
+      },
     },
     sections: {
       identity: { title: 'Identity', description: 'Name and logo of your chat.' },
@@ -1287,6 +1294,7 @@ export const en = {
     VALIDATION_ERROR: 'The submitted data is invalid.',
     ROLE_NAME_INVALID: 'That name is not valid. Use 1 to 24 characters, without < or >.',
     BUTTON_LABEL_INVALID: 'That label is not valid. Use 1 to 60 characters, without < or >.',
+    HOME_TITLE_INVALID: 'That title is not valid. Use 1 to 30 characters, without < or >.',
     ROLE_NAME_DUPLICATE: 'Each role needs a different name in the same language.',
     LIMIT_REACHED: 'You reached the maximum number of active keys. Revoke one to create another.',
     MAINTENANCE: 'The chat is under maintenance. Please try again later.',
