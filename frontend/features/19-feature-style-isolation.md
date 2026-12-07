@@ -398,8 +398,9 @@ pagina arranca scrolleada a 400 px) en 14 momentos; la huella de estilos y geome
 despues (el widget no la altera); y `EventTarget.prototype.addEventListener/removeEventListener` instrumentados para listar los
 listeners sobre `window`, `document`, `body` y `html` que registra el widget (los que React registra al crear la raiz son de la pagina)
 y comprobar tras desmontar que no queda ninguno (cero fugas; un `signal` abortado cuenta como retirado) y que el host, el head y las
-hojas vuelven a su estado inicial. Se ignoran los `<link rel="modulepreload">` del head: los agrega el helper de Vite por el `import()`
-del propio verificador.
+hojas vuelven a su estado inicial. Se ignoran los `<link rel="modulepreload">` del head (defensa en profundidad): el build de la demo los
+desactiva con `build.modulePreload: false` porque, agregados tras la foto "antes", un `<link>` vacio podia mover un salto de linea del
+`<head>` que la pagina hostil renderiza como texto y cambiar la altura de `html` sin que el widget interviniera (variante `inter`).
 
 **Resultado**: el panel `#isolation-report` (en su propio shadow root con estilos inline `!important`, legible aun en la pagina hostil)
 con la tabla PASS/FAIL por check y las diferencias, y `window.__ISOLATION_RESULT__ = { page, scenario, theme, hostile,
@@ -485,7 +486,7 @@ la foto "antes"); las dos variantes de residuo fallan como se espera.
 | `html { zoom: 1.5 }` escalaba el widget entero (el panel de 600 px salia de la pantalla): el `zoom` de CSS es multiplicativo y `all: initial` en el host no lo cancela. | host hacia widget | `lib/hostZoom.ts` (con `tests/hostZoom.test.mts`): `ShadowHost` calcula el producto del `zoom` calculado de los ancestros y fija en el host `zoom: 1 / producto` con `!important`, al montar y en `resize` (el listener se retira al desmontar). El zoom efectivo del widget queda en 1. |
 | `direction: rtl` de la pagina llegaba al host y a lo que cuelga del shadow root fuera de `.suportum-root` (el `<style>`): `all` no toca `direction` ni `unicode-bidi`. | host hacia widget | `direction: ltr` y `unicode-bidi: normal` en los estilos protegidos del host (`ShadowHost.tsx`) y en la regla `:host` de `reset.css`. Sin efecto visible (el `<style>` no se renderiza), pero cierra la via de herencia. |
 | 21 custom properties que el CSS lee y que el codigo fija en linea (`--tc-bg`, `--app-color`, `--tip-x`, `--lb-x`, `--glitch-shift`, `--feedback-out-ms`...) no estaban declaradas en el CSS: si la pagina definia una con el mismo nombre en `:root`, el widget la leia (con respaldo, el respaldo no se usaba). | host hacia widget | Se declaran `initial` en `.suportum-root` (`styles/tokens.css`). `initial` las deja sin valor y corta la herencia; el estilo en linea del elemento, mas cercano, sigue ganando. El audit lo exige (9.10). La huella no lo detectaba porque el widget siempre las fija en linea donde las usa, pero era una puerta abierta. |
-| Artefactos del propio verificador (no del paquete): el `<style>` hostil se agregaba despues de la foto "antes"; los `<link rel=modulepreload>` de Vite; el foco movido por el propio test; la posicion de la raiz en el flujo; los cuadros de 0 x 0. | verificador | Carga ordenada por `import()` con `await` antes de la foto, filtro de `modulepreload`, el foco se devuelve a la pagina antes de medirla y la normalizacion de 9.3. |
+| Artefactos del propio verificador (no del paquete): el `<style>` hostil se agregaba despues de la foto "antes"; los `<link rel=modulepreload>` de Vite; el foco movido por el propio test; la posicion de la raiz en el flujo; los cuadros de 0 x 0. | verificador | Carga ordenada por `import()` con `await` antes de la foto, `build.modulePreload: false` en la demo (y filtro de `modulepreload`), el foco se devuelve a la pagina antes de medirla y la normalizacion de 9.3. |
 
 Cambios al paquete en esta fase: `src/atoms/ShadowHost.tsx`, `src/lib/hostZoom.ts` (nuevo), `src/styles/reset.css`,
 `src/styles/tokens.css`, `scripts/audit-css.mjs`.

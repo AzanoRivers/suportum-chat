@@ -12,6 +12,10 @@ import hostTailwind from './isolation/vite-plugin-host-tailwind.mjs'
 export default defineConfig({
   plugins: [suportumWidgetCss(), hostTailwind(), react()],
   build: {
+    // Sin <link rel="modulepreload">: el helper de Vite los agregaba al <head> de la pagina host DESPUES de la foto "antes" (por los
+    // import() del propio verificador). En una pagina hostil donde el <head> se renderiza como texto, un <link> vacio puede mover un
+    // salto de linea y cambiar la altura de la pagina sin que el widget intervenga. La pagina host no debe mutar tras la foto.
+    modulePreload: false,
     rollupOptions: {
       input: {
         main: fileURLToPath(new URL('./index.html', import.meta.url)),
