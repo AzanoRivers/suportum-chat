@@ -29,6 +29,12 @@
 - [ ] Solo Lucide React para iconos
 - [ ] `package.json` no contiene versiones escritas manualmente
 
+### Datos y configuracion (backend y frontend, R5)
+- [ ] Todo dato editable por el negocio o sensible (nombres, etiquetas, posicion, moneda, limites, claves, tokens, IDs reales, reglas de negocio) vive en la DB (`projects.settings` u otra tabla) o en la config del backend (`app/config.py`, `.env` con `.env.example` sin valores reales), nunca en el frontend
+- [ ] El frontend solo tiene defaults de presentacion (i18n, tokens de tema) y preferencias personales del dispositivo en `suportum:*`; lo que edita el admin se lee por API con permisos y filtro por `project_id`
+- [ ] La validacion que protege datos tambien esta en el backend (el front solo ayuda al usuario)
+- [ ] Sin secretos, claves, tokens, correos ni datos reales en codigo, i18n, README de ejemplo, fixtures ni `localStorage`
+
 ---
 
 ## F01: Foundation

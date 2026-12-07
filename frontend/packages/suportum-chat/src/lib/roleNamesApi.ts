@@ -34,7 +34,7 @@ export function fetchRoleNames(options: { force?: boolean } = {}): Promise<boole
   })
 }
 
-/** `PUT /projects/role-names` (solo admin). El cuerpo lleva solo lo que cambio; `null` vuelve al nombre por defecto. */
+/** `PUT /projects/role-names` (solo admin). El cuerpo `{ rol: { idioma: nombre } }` lleva solo lo que cambio; `null` vuelve al defecto. */
 export async function saveRoleNames(patch: RoleNamesPatch): Promise<RoleNamesResult> {
   try {
     const res = await apiClient.put<unknown>(ROLE_NAMES_PATH, patch)
@@ -51,7 +51,7 @@ export async function saveRoleNames(patch: RoleNamesPatch): Promise<RoleNamesRes
   }
 }
 
-/** `DELETE /projects/role-names` (solo admin, 204): los tres roles vuelven al nombre por defecto. */
+/** `DELETE /projects/role-names` (solo admin, 204): los tres roles vuelven al nombre por defecto en todos los idiomas. */
 export async function resetRoleNames(): Promise<RoleNamesResult> {
   try {
     await apiClient.delete<unknown>(ROLE_NAMES_PATH)

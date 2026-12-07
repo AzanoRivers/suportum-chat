@@ -135,10 +135,10 @@ async def test_patch_label_of_exactly_60_is_valid(world):
 
 
 async def test_patch_keeps_the_rest_of_settings(world):
-    await _set_settings(world, {"logo_url": "/uploads/x.webp", "role_names": {"client": "Jugador"}})
+    await _set_settings(world, {"logo_url": "/uploads/x.webp", "role_names": {"client": {"es": "Jugador"}}})
     assert (await _patch(world, {"button_label": "Ayuda"})).status_code == 200
     stored = await _stored(world)
-    assert stored == {"logo_url": "/uploads/x.webp", "role_names": {"client": "Jugador"}, "button_label": "Ayuda"}
+    assert stored == {"logo_url": "/uploads/x.webp", "role_names": {"client": {"es": "Jugador"}}, "button_label": "Ayuda"}
 
 
 @pytest.mark.parametrize(

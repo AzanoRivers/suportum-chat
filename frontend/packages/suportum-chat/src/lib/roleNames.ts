@@ -1,18 +1,37 @@
-// Nombres personalizados de los roles (f34, contrato b31). Los roles internos (`client`, `agent`, `admin`) no cambian: solo el
-// texto que ve la gente. Funciones puras, sin React ni red: lectura defensiva de la API, nombre y plural de un rol, relleno de
-// los marcadores de rol dentro de frases localizadas y la validacion del formulario (igual que el backend).
+// Nombres personalizados de los roles (f34 y f39, contratos b31 y b34). Los roles internos (`client`, `agent`, `admin`) no
+// cambian: solo el texto que ve la gente, y cada rol puede llamarse distinto en cada idioma. Funciones puras, sin React ni red:
+// lectura defensiva de la API, nombre del idioma activo, nombre y plural de un rol, relleno de los marcadores de rol dentro de
+// frases localizadas y la validacion del formulario (igual que el backend, por idioma).
 //
 // Unico lugar del paquete que resuelve las claves `users.roles.*` (singular) y `wallet.accounts.roles.*` (plural por
 // defecto): `tests/roleNames.test.mts` verifica que ningun otro archivo de `src` las use.
+
+import type { Locale } from '../i18n'
 
 export type RoleId = 'client' | 'agent' | 'admin'
 
 export const ROLE_IDS: readonly RoleId[] = ['client', 'agent', 'admin']
 
-/** Nombre personalizado de cada rol, o null si usa el nombre por defecto. */
-export type RoleNames = Readonly<Record<RoleId, string | null>>
+/** Idiomas en que se editan los nombres (los mismos que el backend). Sumar un idioma es agregarlo aqui y a `Locale`. */
+export const ROLE_LOCALES: readonly Locale[] = ['es', 'en']
 
-export const NO_ROLE_NAMES: RoleNames = { client: null, agent: null, admin: null }
+/** Nombre personalizado de cada rol en UN idioma, o null si usa el nombre por defecto de ese idioma. */
+export type LocalRoleNames = Readonly<Record<RoleId, string | null>>
+
+export const NO_LOCAL_ROLE_NAMES: LocalRoleNames = { client: null, agent: null, admin: null }
+
+/** Nombre personalizado de cada rol en cada idioma (rol, idioma, nombre o null). Cada idioma es independiente. */
+export type RoleNames = Readonly<Record<RoleId, Readonly<Record<Locale, string | null>>>>
+
+function byLocale<T>(make: (locale: Locale) => T): Record<Locale, T> {
+  return Object.fromEntries(ROLE_LOCALES.map((locale) => [locale, make(locale)])) as Record<Locale, T>
+}
+
+export const NO_ROLE_NAMES: RoleNames = {
+  client: byLocale(() => null),
+  agent: byLocale(() => null),
+  admin: byLocale(() => null),
+}
 
 /** Largo maximo de un nombre de rol, en caracteres. */
 export const ROLE_NAME_MAX = 24
@@ -34,25 +53,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value)
 }
 
+function readName(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const clean = value.trim()
+  return clean === '' ? null : clean
+}
+
+function readRole(value: unknown): Record<Locale, string | null> {
+  // Servidor viejo (b31): un texto suelto vale para todos los idiomas.
+  if (typeof value === 'string') return byLocale(() => readName(value))
+  if (!isRecord(value)) return byLocale(() => null)
+  return byLocale((locale) => readName(value[locale]))
+}
+
 /**
- * `GET /projects/role-names` (y la respuesta de PUT): `{ role_names: { client, agent, admin } }` con texto o null. Un rol
- * ausente, vacio o que no sea texto cuenta como sin personalizar. Sin el objeto `role_names` devuelve null (respuesta inutil).
+ * `GET /projects/role-names` (y la respuesta de PUT): `{ role_names: { client: { es, en }, agent, admin } }` con texto o null.
+ * Tolerante: un rol que llega como texto (servidor viejo) vale para los dos idiomas; un idioma ausente, vacio o que no sea
+ * texto cuenta como sin personalizar. Sin el objeto `role_names` devuelve null (respuesta inutil).
  */
 export function parseRoleNames(raw: unknown): RoleNames | null {
   if (!isRecord(raw) || !isRecord(raw.role_names)) return null
   const source = raw.role_names
-  const read = (id: RoleId): string | null => {
-    const value = source[id]
-    if (typeof value !== 'string') return null
-    const clean = value.trim()
-    return clean === '' ? null : clean
-  }
-  return { client: read('client'), agent: read('agent'), admin: read('admin') }
+  return { client: readRole(source.client), agent: readRole(source.agent), admin: readRole(source.admin) }
 }
 
 /** Mismos nombres? (para no volver a pintar sin motivo). */
 export function sameRoleNames(a: RoleNames, b: RoleNames): boolean {
-  return ROLE_IDS.every((id) => a[id] === b[id])
+  return ROLE_IDS.every((id) => ROLE_LOCALES.every((locale) => a[id][locale] === b[id][locale]))
+}
+
+/** Los nombres de UN idioma: lo que ven `roleName`, `fillRoleTokens` y los consumidores. Sin nombre propio queda null (defecto). */
+export function localizedNames(names: RoleNames, locale: Locale): LocalRoleNames {
+  return { client: names.client[locale] ?? null, agent: names.agent[locale] ?? null, admin: names.admin[locale] ?? null }
 }
 
 const VOWELS = new Set('aeiouyáéíóúüàèìòùâêîôûäëïöÿ')
@@ -75,12 +107,12 @@ export function pluralize(name: string): string {
 }
 
 /**
- * Nombre visible de un rol. Con nombre personalizado: ese (en plural, armado con `pluralize`). Sin personalizar: el texto por
+ * Nombre visible de un rol en el idioma de `names` y `t`. Con nombre personalizado: ese (en plural, armado con `pluralize`). Sin personalizar: el texto por
  * defecto localizado, `users.roles.*` en singular y `wallet.accounts.roles.*` en plural. Nunca devuelve vacio.
  */
 export function roleName(
   role: RoleId,
-  names: RoleNames,
+  names: LocalRoleNames,
   t: Translate,
   options: { plural?: boolean } = {},
 ): string {
@@ -110,7 +142,7 @@ export function hasRoleTokens(template: string): boolean {
  * personalizado se usa tal cual (con mayuscula inicial en la forma `{Role...}`); sin personalizar, el nombre por defecto
  * (en minuscula en la forma `{role...}`). Una sola pasada: un nombre que contenga "{...}" no se vuelve a sustituir.
  */
-export function fillRoleTokens(template: string, names: RoleNames, t: Translate): string {
+export function fillRoleTokens(template: string, names: LocalRoleNames, t: Translate): string {
   if (!template.includes('ole.')) return template
   return template.replace(ROLE_TOKEN, (_match: string, initial: string, role: string, plural: string) => {
     const id = role as RoleId
@@ -120,27 +152,40 @@ export function fillRoleTokens(template: string, names: RoleNames, t: Translate)
       const name = plural === 's' ? pluralize(custom) : custom
       return capital ? upperFirst(name) : name
     }
-    const base = roleName(id, NO_ROLE_NAMES, t, { plural: plural === 's' })
+    const base = roleName(id, NO_LOCAL_ROLE_NAMES, t, { plural: plural === 's' })
     return capital ? upperFirst(base) : base.toLocaleLowerCase()
   })
 }
 
 // ── Formulario de Ajustes ───────────────────────────────────────────
 
-/** Lo que hay escrito en los tres campos (vacio = sin personalizar). */
-export type RoleDraft = Record<RoleId, string>
+/** Lo que hay escrito en las celdas (rol, idioma). Vacio = sin personalizar. */
+export type RoleDraft = Record<RoleId, Record<Locale, string>>
 
 export type RoleNameIssue = 'tooLong' | 'invalidChars' | 'duplicate'
 
-export type RoleNameIssues = Record<RoleId, RoleNameIssue | null>
+/** Problema de cada celda (rol, idioma), o null. */
+export type RoleNameIssues = Record<RoleId, Record<Locale, RoleNameIssue | null>>
 
 export function draftFromNames(names: RoleNames): RoleDraft {
-  return { client: names.client ?? '', agent: names.agent ?? '', admin: names.admin ?? '' }
+  const cell = (id: RoleId) => byLocale((locale) => names[id][locale] ?? '')
+  return { client: cell('client'), agent: cell('agent'), admin: cell('admin') }
 }
 
 /** Largo en caracteres (un emoji cuenta como uno), igual que el backend. */
 export function nameLength(name: string): number {
   return Array.from(name).length
+}
+
+/** A partir de cuantos caracteres el contador avisa que se acerca al limite. */
+export const ROLE_NAME_WARN_AT = ROLE_NAME_MAX - 4
+
+export type CounterTone = 'ok' | 'near' | 'over'
+
+/** Tono del contador de una celda: normal, cerca del limite o pasado. */
+export function counterTone(length: number): CounterTone {
+  if (length > ROLE_NAME_MAX) return 'over'
+  return length >= ROLE_NAME_WARN_AT ? 'near' : 'ok'
 }
 
 function hasControlChar(text: string): boolean {
@@ -158,39 +203,52 @@ export function nameKey(name: string): string {
 }
 
 /**
- * Problema de cada campo, con las mismas reglas del backend: recortado, 1 a 24 caracteres (vacio = sin personalizar, valido),
- * sin caracteres de control ni `<` `>`, y sin repetidos entre los tres roles (sin importar mayusculas ni acentos).
- * Los repetidos se marcan en todos los campos que chocan.
+ * Problema de cada celda, con las mismas reglas del backend: recortado, 1 a 24 caracteres (vacio = sin personalizar, valido),
+ * sin caracteres de control ni `<` `>`, y sin repetidos entre los tres roles DENTRO de cada idioma (sin importar mayusculas ni
+ * acentos). El mismo texto en idiomas distintos es valido. Los repetidos se marcan en todas las celdas que chocan.
  */
 export function validateRoleNames(draft: RoleDraft): RoleNameIssues {
-  const issues: RoleNameIssues = { client: null, agent: null, admin: null }
-  const seen = new Map<string, RoleId[]>()
-  for (const id of ROLE_IDS) {
-    const clean = draft[id].trim()
-    if (clean === '') continue
-    if (nameLength(clean) > ROLE_NAME_MAX) issues[id] = 'tooLong'
-    else if (hasControlChar(clean) || clean.includes('<') || clean.includes('>')) issues[id] = 'invalidChars'
-    else seen.set(nameKey(clean), [...(seen.get(nameKey(clean)) ?? []), id])
+  const issues: RoleNameIssues = {
+    client: byLocale(() => null),
+    agent: byLocale(() => null),
+    admin: byLocale(() => null),
   }
-  for (const ids of seen.values()) {
-    if (ids.length > 1) for (const id of ids) issues[id] = 'duplicate'
+  for (const locale of ROLE_LOCALES) {
+    const seen = new Map<string, RoleId[]>()
+    for (const id of ROLE_IDS) {
+      const clean = draft[id][locale].trim()
+      if (clean === '') continue
+      if (nameLength(clean) > ROLE_NAME_MAX) issues[id][locale] = 'tooLong'
+      else if (hasControlChar(clean) || clean.includes('<') || clean.includes('>')) issues[id][locale] = 'invalidChars'
+      else seen.set(nameKey(clean), [...(seen.get(nameKey(clean)) ?? []), id])
+    }
+    for (const ids of seen.values()) {
+      if (ids.length > 1) for (const id of ids) issues[id][locale] = 'duplicate'
+    }
   }
   return issues
 }
 
 export function hasIssues(issues: RoleNameIssues): boolean {
-  return ROLE_IDS.some((id) => issues[id] !== null)
+  return ROLE_IDS.some((id) => ROLE_LOCALES.some((locale) => issues[id][locale] !== null))
 }
 
-/** Cuerpo del PUT: solo los roles que cambiaron (ausente no se toca). Vacio = null (volver al nombre por defecto). */
-export type RoleNamesPatch = Partial<Record<RoleId, string | null>>
+/**
+ * Cuerpo del PUT: solo lo que cambio, `{ rol: { idioma: nombre | null } }`. Un idioma `null` vuelve al nombre por defecto;
+ * un rol o idioma ausente no se toca.
+ */
+export type RoleNamesPatch = Partial<Record<RoleId, Partial<Record<Locale, string | null>>>>
 
 export function buildRoleNamesPatch(saved: RoleNames, draft: RoleDraft): RoleNamesPatch {
   const patch: RoleNamesPatch = {}
   for (const id of ROLE_IDS) {
-    const clean = draft[id].trim()
-    const next = clean === '' ? null : clean
-    if (next !== saved[id]) patch[id] = next
+    const changed: Partial<Record<Locale, string | null>> = {}
+    for (const locale of ROLE_LOCALES) {
+      const clean = draft[id][locale].trim()
+      const next = clean === '' ? null : clean
+      if (next !== saved[id][locale]) changed[locale] = next
+    }
+    if (Object.keys(changed).length > 0) patch[id] = changed
   }
   return patch
 }
@@ -200,23 +258,30 @@ export function hasRoleChanges(saved: RoleNames, draft: RoleDraft): boolean {
   return Object.keys(buildRoleNamesPatch(saved, draft)).length > 0
 }
 
-/** Guardar esta habilitado: hay cambios y ningun campo tiene problemas. */
+/** Guardar esta habilitado: hay cambios y ninguna celda tiene problemas. */
 export function canSaveRoleNames(saved: RoleNames, draft: RoleDraft): boolean {
   return hasRoleChanges(saved, draft) && !hasIssues(validateRoleNames(draft))
 }
 
-/** Hay algun nombre personalizado guardado? (habilita Restablecer). */
+/** Hay algun nombre personalizado guardado, en cualquier idioma? (habilita Restablecer). */
 export function hasCustomNames(names: RoleNames): boolean {
-  return ROLE_IDS.some((id) => names[id] !== null)
+  return ROLE_IDS.some((id) => ROLE_LOCALES.some((locale) => names[id][locale] !== null))
 }
 
-/** Texto que muestra la vista previa de un campo: lo escrito si es valido, y si no (vacio o con problemas) el nombre por defecto. */
-export function previewName(role: RoleId, draft: RoleDraft, issues: RoleNameIssues, t: Translate): string {
-  const clean = draft[role].trim()
-  const custom = clean !== '' && issues[role] === null ? clean : null
-  const names: Record<RoleId, string | null> = { ...NO_ROLE_NAMES }
-  names[role] = custom
-  return roleName(role, names, t)
+/**
+ * Texto que muestra la vista previa de una celda: lo escrito si es valido, y si no (vacio o con problemas) el nombre por
+ * defecto de ESE idioma. `t` es el traductor de `locale`.
+ */
+export function previewName(
+  role: RoleId,
+  locale: Locale,
+  draft: RoleDraft,
+  issues: RoleNameIssues,
+  t: Translate,
+): string {
+  const clean = draft[role][locale].trim()
+  const custom = clean !== '' && issues[role][locale] === null ? clean : null
+  return roleName(role, { ...NO_LOCAL_ROLE_NAMES, [role]: custom }, t)
 }
 
 /** Clave i18n del mensaje de un problema de validacion. */

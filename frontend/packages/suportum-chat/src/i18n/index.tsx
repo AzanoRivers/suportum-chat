@@ -4,7 +4,7 @@ import { es } from './es'
 import { LEGACY_KEYS, STORAGE_KEYS, readStorageMigrating, writeStorage } from '../lib/safeStorage'
 import { usePersistence } from '../providers/PersistenceContext'
 import { useRoleNamesStore } from '../store/roleNamesStore'
-import { fillRoleTokens } from '../lib/roleNames'
+import { fillRoleTokens, localizedNames } from '../lib/roleNames'
 
 export type Locale = 'en' | 'es'
 
@@ -32,6 +32,14 @@ function resolve(obj: Record<string, unknown>, path: string): string {
     }
   }
   return typeof result === 'string' ? result : path
+}
+
+/**
+ * Texto por defecto de una clave en un idioma concreto, sin importar el idioma activo (los marcadores de rol no se rellenan).
+ * La pantalla de Roles lo usa para mostrar el nombre por defecto de cada idioma. Una clave inexistente devuelve la clave.
+ */
+export function translateIn(locale: Locale, key: string): string {
+  return resolve(LOCALES[locale] as unknown as Record<string, unknown>, key)
 }
 
 interface I18nContextValue {
@@ -66,11 +74,12 @@ export function I18nProvider({ children, initialLocale }: I18nProviderProps) {
     writeStorage(STORAGE_KEYS.locale, next, persist)
   }
 
-  // Los nombres de rol personalizados del proyecto (f34): las frases con marcadores `{role.client}` salen con ellos. Al cambiar los
-  // nombres el proveedor se vuelve a pintar y todo consumidor de `t` con el.
+  // Los nombres de rol personalizados del proyecto (f34, por idioma en f39): las frases con marcadores `{role.client}` salen con
+  // los del idioma activo. Al cambiar los nombres o el idioma el proveedor se vuelve a pintar y todo consumidor de `t` con el.
   const roleNames = useRoleNamesStore((s) => s.names)
+  const local = localizedNames(roleNames, locale)
   const raw = (key: string): string => resolve(LOCALES[locale] as unknown as Record<string, unknown>, key)
-  const t = (key: string): string => fillRoleTokens(raw(key), roleNames, raw)
+  const t = (key: string): string => fillRoleTokens(raw(key), local, raw)
 
   return (
     <I18nContext.Provider value={{ locale, setLocale, t }}>

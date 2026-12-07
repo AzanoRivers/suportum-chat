@@ -290,6 +290,7 @@ node scripts/isolation-run.mjs --live --no-walk --pages hostile,clean   # only t
    - **Client**: general chat, tickets, orders, profile
    - **Agent**: general chat, direct messages, ticket queue, orders board, profile
    - **Admin**: all agent views plus user management and settings (including changing the project logo)
+   - Admins can rename the three roles in **Settings > Roles**, with a name for each language (Spanish and English). Each language is independent: a language with no custom name uses its own default name, even if the other language has one.
 7. Closing the widget disconnects the socket. Minimizing keeps the connection alive and shows a compact bar on desktop or the floating button on mobile.
 
 ---
@@ -594,6 +595,7 @@ node scripts/isolation-run.mjs --live --no-walk --pages hostile,clean   # solo l
    - **Client**: chat general, tickets, órdenes, perfil
    - **Agent**: chat general, mensajes directos, cola de tickets, tablero de órdenes, perfil
    - **Admin**: todas las vistas de agente más gestión de usuarios y configuración (incluyendo cambiar el logo del proyecto)
+   - Los admin pueden renombrar los tres roles en **Ajustes > Roles**, con un nombre para cada idioma (español e inglés). Cada idioma es independiente: un idioma sin nombre propio usa su nombre por defecto, aunque el otro idioma tenga uno.
 7. Cerrar el widget desconecta el socket. Minimizarlo mantiene la conexión activa y muestra una barra compacta en desktop o el botón flotante en mobile.
 
 ---

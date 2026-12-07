@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { RotateCcw, UserCog } from 'lucide-react'
-import { useI18n } from '../i18n'
-import { Input } from '../atoms/Input'
+import { translateIn, useI18n, type Locale } from '../i18n'
 import { Spinner } from '../atoms/Spinner'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { ConfirmDialog, type ConfirmOutcome } from '../molecules/ConfirmDialog'
 import { RoleBadge } from '../molecules/RoleBadge'
+import { RoleNameRow } from '../molecules/RoleNameRow'
 import { SettingsField } from '../molecules/SettingsField'
 import { SettingsSection } from '../molecules/SettingsSection'
 import { useRoleNamesStore } from '../store/roleNamesStore'
@@ -13,17 +13,14 @@ import { fetchRoleNames, resetRoleNames, saveRoleNames } from '../lib/roleNamesA
 import { activeElementOf } from '../lib/domScope'
 import { fillTemplate } from '../lib/template'
 import {
-  NO_ROLE_NAMES,
   ROLE_IDS,
+  ROLE_LOCALES,
   ROLE_NAME_MAX,
   buildRoleNamesPatch,
   canSaveRoleNames,
   draftFromNames,
   hasCustomNames,
-  issueKey,
-  nameLength,
   previewName,
-  roleName,
   validateRoleNames,
   type RoleDraft,
   type RoleId,
@@ -35,10 +32,11 @@ function errorText(t: (key: string) => string, code: string): string {
   return text === key ? t('errors.INTERNAL_ERROR') : text
 }
 
-// Microapp "Roles" de Ajustes (solo admin): tres campos con el nombre por defecto de placeholder, contador de 24 caracteres,
-// vista previa en vivo con las insignias de color, Guardar (solo con cambios y sin errores) y Restablecer con confirmacion.
-// La validacion del cliente repite la del backend (largo, `<` `>`, repetidos); el servidor responde ROLE_NAME_INVALID o
-// ROLE_NAME_DUPLICATE por si algo se escapa. Los nombres guardados viven en roleNamesStore: al guardar, todo el widget cambia.
+// Microapp "Roles" de Ajustes (solo admin): una matriz compacta, rol por fila e idioma por columna (RoleNameRow), con el nombre por
+// defecto de cada idioma de placeholder y un contador de 24 caracteres por celda; vista previa en vivo con una fila por idioma y
+// las insignias de color; Guardar (solo con cambios y sin errores) y Restablecer con confirmacion. La validacion del cliente repite
+// la del backend (largo, `<` `>`, repetidos DENTRO de cada idioma); el servidor responde ROLE_NAME_INVALID o ROLE_NAME_DUPLICATE
+// por si algo se escapa. Los nombres guardados viven en roleNamesStore: al guardar, todo el widget cambia.
 export function RoleNamesForm() {
   const { t } = useI18n()
   const names = useRoleNamesStore((s) => s.names)
@@ -91,8 +89,8 @@ export function RoleNamesForm() {
     return <div className="settings__loading"><Spinner size="md" label={t('common.loading')} /></div>
   }
 
-  const change = (id: RoleId, text: string) => {
-    setDraft({ ...value, [id]: text })
+  const change = (id: RoleId, locale: Locale, text: string) => {
+    setDraft({ ...value, [id]: { ...value[id], [locale]: text } })
     setDone(null)
     setError(null)
   }
@@ -125,40 +123,46 @@ export function RoleNamesForm() {
   return (
     <form ref={rootRef} className="settings__form" onSubmit={(e) => { void submit(e) }} noValidate>
       <SettingsSection title={t('settings.roles.title')} description={t('settings.roles.description')} icon={UserCog}>
-        {ROLE_IDS.map((id) => {
-          const issue = issues[id]
-          const inputId = `settings-role-${id}`
-          const length = nameLength(value[id].trim())
-          const defaultName = roleName(id, NO_ROLE_NAMES, t)
-          return (
-            <SettingsField key={id} label={defaultName} htmlFor={inputId}>
-              <Input
-                id={inputId}
-                value={value[id]}
-                placeholder={defaultName}
-                onChange={(e) => change(id, e.target.value)}
-                disabled={saving}
-                autoComplete="off"
-                autoCapitalize="off"
-                spellCheck={false}
-                aria-describedby={`${inputId}-count`}
-                error={issue ? fillTemplate(t(issueKey(issue)), { max }) : undefined}
-              />
-              <p
-                id={`${inputId}-count`}
-                className={['role-names__counter', length > ROLE_NAME_MAX ? 'role-names__counter--over' : ''].filter(Boolean).join(' ')}
-              >
-                {fillTemplate(t('settings.roles.counter'), { n: String(length), max })}
-              </p>
-            </SettingsField>
-          )
-        })}
+        <div className="role-names__matrix">
+          <div className="role-names__head" aria-hidden="true">
+            <span />
+            {ROLE_LOCALES.map((locale) => (
+              <span key={locale} className="role-names__col">{t(`settings.roles.languages.${locale}`)}</span>
+            ))}
+          </div>
+          {ROLE_IDS.map((id) => (
+            <RoleNameRow
+              key={id}
+              role={id}
+              values={value[id]}
+              issues={issues[id]}
+              disabled={saving}
+              onChange={(locale, text) => change(id, locale, text)}
+            />
+          ))}
+        </div>
         <p className="settings-field__hint">{fillTemplate(t('settings.roles.hint'), { max })}</p>
         <SettingsField label={t('settings.roles.preview')}>
-          <div className="role-names__preview" role="group" aria-label={t('settings.roles.preview')}>
-            {ROLE_IDS.map((id) => (
-              <RoleBadge key={id} role={id} label={previewName(id, value, issues, t)} />
-            ))}
+          <div className="role-names__previews" role="group" aria-label={t('settings.roles.preview')}>
+            {ROLE_LOCALES.map((locale) => {
+              const language = t(`settings.roles.languages.${locale}`)
+              const tIn = (key: string) => translateIn(locale, key)
+              return (
+                <div
+                  key={locale}
+                  className="role-names__preview-row"
+                  role="group"
+                  aria-label={fillTemplate(t('settings.roles.previewFor'), { language })}
+                >
+                  <span className="role-names__lang">{language}</span>
+                  <div className="role-names__preview">
+                    {ROLE_IDS.map((id) => (
+                      <RoleBadge key={id} role={id} label={previewName(id, locale, value, issues, tIn)} />
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
           </div>
         </SettingsField>
       </SettingsSection>

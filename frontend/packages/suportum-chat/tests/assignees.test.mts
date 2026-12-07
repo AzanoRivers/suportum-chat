@@ -7,7 +7,7 @@ import {
 import { en } from '../src/i18n/en.ts'
 import { es } from '../src/i18n/es.ts'
 import { tokenizeCommandInput } from '../src/lib/commandTokens.ts'
-import { NO_ROLE_NAMES, fillRoleTokens } from '../src/lib/roleNames.ts'
+import { NO_LOCAL_ROLE_NAMES, fillRoleTokens } from '../src/lib/roleNames.ts'
 
 const mk = (id: string, username: string, role: Assignee['role'] = 'agent'): Assignee => ({ id, username, role })
 const LIST = [mk('1', 'root', 'admin'), mk('2', 'Ana'), mk('3', 'banana'), mk('4', 'anabel'), mk('5', 'zoe')]
@@ -81,7 +81,7 @@ const lookup = (dict: Record<string, unknown>) => {
       (acc, part) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[part] : undefined), dict)
     return typeof value === 'string' ? value : `MISSING:${key}`
   }
-  return (key: string): string => fillRoleTokens(raw(key), NO_ROLE_NAMES, raw)
+  return (key: string): string => fillRoleTokens(raw(key), NO_LOCAL_ROLE_NAMES, raw)
 }
 const CODES = [
   'NOT_A_SUPPORT_CHAT', 'TICKET_NOT_FOUND', 'INVALID_ARGS', 'USER_NOT_FOUND', 'AMBIGUOUS_USER', 'NOT_STAFF',

@@ -7,7 +7,7 @@ PUT    /projects/maintenance        -> activa o apaga el mantenimiento (admin, b
 GET    /projects/currency           -> { default, supported } (cualquier rol, b28)
 PUT    /projects/currency           -> cambia la moneda por defecto (admin, b28)
 GET    /projects/role-names         -> nombres mostrados de los roles (cualquier rol, b31)
-PUT    /projects/role-names         -> cambia los nombres de los roles (admin, b31)
+PUT    /projects/role-names         -> cambia los nombres de los roles por idioma es y en (admin, b31, b34)
 DELETE /projects/role-names         -> restablece los nombres de los roles (admin, b31)
 GET    /projects/me            -> datos del proyecto (admin)
 PATCH  /projects/me            -> actualiza name y/o settings (admin)
@@ -24,7 +24,7 @@ import secrets
 from typing import Any, Dict, Optional, Union
 
 import aiosqlite
-from fastapi import APIRouter, Depends, File, HTTPException, Request, Response, UploadFile
+from fastapi import APIRouter, Body, Depends, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 
@@ -366,14 +366,6 @@ async def set_currency(
 # b31: nombres personalizados de los roles
 # ---------------------------------------------------------------------------
 
-class RoleNamesBody(BaseModel):
-    """Cada campo ausente no se toca; `null` explicito vuelve al nombre por defecto; texto fija el nombre."""
-    model_config = ConfigDict(extra="forbid")
-    client: Optional[StrictStr] = None
-    agent: Optional[StrictStr] = None
-    admin: Optional[StrictStr] = None
-
-
 async def _load_settings(db: aiosqlite.Connection, project_id: str) -> Optional[Dict[str, Any]]:
     """Settings del proyecto activo (siempre filtrado por project_id), o None si no existe."""
     async with db.execute("SELECT settings FROM projects WHERE id = ? AND is_active = 1", (project_id,)) as cursor:
@@ -400,7 +392,11 @@ async def get_role_names(
     scoped: dict = Depends(get_scoped_project),
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict:
-    """Nombres mostrados de los roles (cualquier rol autenticado). `null` en un rol: se usa el nombre por defecto del frontend."""
+    """
+    Nombres mostrados de los roles por idioma (cualquier rol autenticado): siempre los 3 roles y los idiomas de `roles.LANGS`.
+    `null` en un idioma: se usa el nombre por defecto del frontend. Un valor guardado con el formato viejo (un texto por rol)
+    cuenta para todos los idiomas.
+    """
     current = await _load_settings(db, scoped["project"]["id"])
     if current is None:
         return error_response("NOT_FOUND", 404)
@@ -409,44 +405,37 @@ async def get_role_names(
 
 @router.put("/role-names")
 async def set_role_names(
-    body: RoleNamesBody,
     request: Request,
+    body: Any = Body(...),
     scoped: dict = require_admin,
     db: aiosqlite.Connection = Depends(get_db),
 ):
     """
-    Cambia los nombres mostrados de los roles (solo admin), guardados en `settings.role_names` (el resto de `settings` se
-    conserva). Ausente no se toca, `null` vuelve al defecto. Cada nombre se recorta y debe tener 1 a 24 caracteres sin control,
-    `<` ni `>` (422 ROLE_NAME_INVALID); los tres nombres resultantes no pueden repetirse sin importar mayusculas ni acentos
-    (422 ROLE_NAME_DUPLICATE). Sin cambios reales no se guarda, ni se audita, ni se avisa por socket. Tras un cambio se emite
-    `roles:updated` al namespace del proyecto. El evento de seguridad lleva los roles tocados, nunca los textos.
+    Cambia los nombres mostrados de los roles por idioma (solo admin), guardados en `settings.role_names` como
+    `{rol: {idioma: texto}}` (el resto de `settings` se conserva). Cuerpo estricto `{client?, agent?, admin?}`, cada rol un objeto
+    `{es?, en?}` o `null`. Rol ausente no se toca, rol `null` borra sus idiomas, idioma ausente no se toca, idioma `null` borra
+    ese idioma. Cada nombre se recorta y debe tener 1 a 24 caracteres sin control, `<` ni `>` (422 ROLE_NAME_INVALID); dentro
+    de un mismo idioma los nombres de los tres roles no pueden repetirse sin importar mayusculas ni acentos (422
+    ROLE_NAME_DUPLICATE), el mismo texto en idiomas distintos es valido. Sin cambios reales no se guarda, ni se audita, ni se avisa
+    por socket. Tras un cambio se emite `roles:updated` al namespace del proyecto. El evento de seguridad lleva los roles y los
+    idiomas tocados, nunca los textos.
     """
     project_id: str = scoped["project"]["id"]
 
-    sent: Dict[str, Optional[str]] = {}
-    for role in roles.ROLES:
-        if role not in body.model_fields_set:
-            continue
-        value = getattr(body, role)
-        if value is None:
-            sent[role] = None
-            continue
-        cleaned = roles.clean_name(value)
-        if cleaned is None:
-            return error_response(roles.CODE_INVALID, 422)
-        sent[role] = cleaned
+    changes, error_code = roles.parse_changes(body)
+    if changes is None:
+        return error_response(error_code or roles.CODE_VALIDATION, 422 if error_code == roles.CODE_INVALID else 400)
 
     current = await _load_settings(db, project_id)
     if current is None:
         return error_response("NOT_FOUND", 404)
     previous = roles.from_settings(current)
-    result = dict(previous)
-    result.update(sent)
+    result = roles.apply_changes(previous, changes)
     if roles.has_duplicates(result):
         return error_response(roles.CODE_DUPLICATE, 422)
 
-    touched = [role for role in roles.ROLES if role in sent and result[role] != previous[role]]
-    if not touched:
+    touched_roles, touched_langs = roles.touched(previous, result)
+    if not touched_roles:
         return roles.view(previous)
 
     await _store_settings(db, project_id, roles.apply_to_settings(current, result))
@@ -455,11 +444,17 @@ async def set_role_names(
         db,
         KIND_ROLE_NAMES_CHANGED,
         "info",
-        {"user_id": scoped["user_id"], "roles": touched},
+        {"user_id": scoped["user_id"], "roles": touched_roles, "languages": touched_langs},
         project_id=project_id,
         ip=resolve_client_ip(request),
     )
-    logger.info("role_names_changed project=%s user=%s roles=%s", project_id, scoped["user_id"], ",".join(touched))
+    logger.info(
+        "role_names_changed project=%s user=%s roles=%s languages=%s",
+        project_id,
+        scoped["user_id"],
+        ",".join(touched_roles),
+        ",".join(touched_langs),
+    )
 
     namespace = await _namespace_of(db, project_id)
     if namespace is not None:
@@ -482,13 +477,13 @@ async def reset_role_names(
     if current is None:
         return error_response("NOT_FOUND", 404)
     previous = roles.from_settings(current)
-    had_names = any(previous.values()) or roles.SETTINGS_KEY in current
+    had_names = roles.has_any(previous) or roles.SETTINGS_KEY in current
     if not had_names:
         return Response(status_code=204)
 
     await _store_settings(db, project_id, roles.apply_to_settings(current, roles.empty_names()))
 
-    cleared = [role for role in roles.ROLES if previous[role]]
+    cleared = [role for role in roles.ROLES if any(previous[role].values())]
     await record_event(
         db,
         KIND_ROLE_NAMES_RESET,
@@ -512,21 +507,16 @@ async def reset_role_names(
 def _checked_role_names(raw: Any) -> Union[roles.RoleNames, JSONResponse]:
     """
     Valida un `role_names` llegado por `PATCH /projects/me` con las mismas reglas que PUT /projects/role-names: un objeto con
-    solo client, agent y admin (texto valido o null); `null` lo restablece. Devuelve los nombres normalizados o la respuesta de error.
+    solo client, agent y admin, cada uno `{es?, en?}` (texto valido o null) o null; un texto suelto como valor de rol es
+    VALIDATION_ERROR. Aqui el objeto REEMPLAZA todo lo guardado (lo ausente queda sin nombre); `null` lo restablece. Devuelve
+    los nombres normalizados o la respuesta de error.
     """
-    names = roles.empty_names()
     if raw is None:
-        return names
-    if not isinstance(raw, dict) or any(key not in roles.ROLES for key in raw):
-        return error_response("VALIDATION_ERROR", 400)
-    for role in roles.ROLES:
-        value = raw.get(role)
-        if value is None:
-            continue
-        cleaned = roles.clean_name(value)
-        if cleaned is None:
-            return error_response(roles.CODE_INVALID, 422)
-        names[role] = cleaned
+        return roles.empty_names()
+    changes, error_code = roles.parse_changes(raw)
+    if changes is None:
+        return error_response(error_code or roles.CODE_VALIDATION, 422 if error_code == roles.CODE_INVALID else 400)
+    names = roles.apply_changes(roles.empty_names(), changes)
     if roles.has_duplicates(names):
         return error_response(roles.CODE_DUPLICATE, 422)
     return names

@@ -79,6 +79,23 @@ Ejemplo válido (única excepción):
 de en `globals.css`. La solución es SIEMPRE declarar la propiedad en CSS con su prefijo `-webkit-`
 correspondiente y aplicar la clase al elemento.
 
+### R5. Datos y configuracion viven en el backend, no en el front
+Todo dato que el negocio pueda cambiar o que no deba ser publico (nombres de rol, etiquetas, posicion, moneda, limites, claves,
+URLs internas, listas de permisos, reglas de negocio, datos de ejemplo reales) debe estar en la DB (`projects.settings` u otra
+tabla) o, si es de despliegue, en un archivo de config del backend (`app/config.py`, `.env` con `.env.example` sin valores
+reales). Verificar en cada feature:
+- El front solo guarda valores por defecto de presentacion (textos i18n, `STORAGE_KEYS`, tokens de tema) y preferencias
+  personales del dispositivo en `suportum:*`. Nunca secretos, claves, tokens, IDs reales, correos ni datos de otro usuario o
+  proyecto en codigo, i18n, README de ejemplo, fixtures o `localStorage`.
+- Un valor que el admin edita se lee del backend (endpoint con permisos y filtro por `project_id`), no se hardcodea en el front.
+- Las reglas de validacion que protegen datos se repiten en el backend (el front solo ayuda al usuario).
+- Los defaults del backend no se duplican a mano en el front si pueden llegar por la API.
+```powershell
+Select-String -Path "frontend\packages\**\src\**\*.ts","frontend\packages\**\src\**\*.tsx" -Pattern "api_key|apiKey\s*[:=]\s*['\"]|secret|password\s*[:=]\s*['\"]|Bearer " -Recurse
+# Revisar cada hit a mano: debe ser un nombre de parametro o tipo, nunca un valor real
+```
+Un dato sensible o editable en el front = REJECTED.
+
 ---
 
 ## Proceso de Revisión

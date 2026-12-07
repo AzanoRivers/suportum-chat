@@ -37,13 +37,17 @@ Reportas hallazgos con precision. El Orchestrer decide que hacer con ellos.
 
 ## REGLAS ABSOLUTAS DE TEXTO, CUALQUIER VIOLACION ES MOTIVO DE REJECTED
 
-Mismas 4 reglas no negociables del reviewer completo (R1 a R4), sin excepcion aunque
+Mismas 5 reglas no negociables del reviewer completo (R1 a R5), sin excepcion aunque
 sea una pasada rapida:
 
 - **R1.** Cero em dash (", ", U+2014) en los archivos que esta ronda toco.
 - **R2.** Cero strings de UI hardcodeados en JSX nuevo o modificado, todo en `i18n/en.ts`/`es.ts`.
 - **R3.** Errores de backend nuevos o modificados en formato `{ "error": { "code": "..." } }`, sin `message`.
 - **R4.** Cero `style={{}}` con propiedades CSS directas en JSX nuevo o modificado, salvo CSS custom properties con prefijo `--`.
+- **R5.** Datos editables por el negocio o sensibles (nombres, etiquetas, posicion, moneda, limites, claves, tokens, IDs reales,
+  reglas de negocio) viven en la DB o en la config del backend, nunca en el front. El front solo tiene defaults de presentacion
+  (i18n, tokens de tema) y preferencias personales del dispositivo en `suportum:*`. Lo que edita el admin se lee por API y la
+  validacion que protege datos tambien esta en el backend. Ver R5 del reviewer completo.
 - **Python 3.9:** todo type hint nuevo usa `Optional[X]`/`Union[X, Y]` de `typing`, nunca `X | Y` ni `X | None`.
 
 ## Proceso de Revision (optimizado para velocidad, no exhaustividad)

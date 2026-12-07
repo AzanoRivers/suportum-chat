@@ -26,3 +26,60 @@
 .role-names__preview .badge { max-width: 100%; overflow-wrap: anywhere; }
 
 .role-names__reset { width: 100%; }
+
+/* ── Matriz de nombres (f39): rol por fila, idioma por columna ───────────────────────────────────────────────────────────
+   Movil: cada rol es una tarjeta con la insignia arriba y los campos apilados, cada uno con su etiqueta de idioma visible.
+   Desde 640px: encabezados de columna una sola vez y la fila en tres columnas (insignia | es | en). */
+.role-names__matrix { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.role-names__head { display: none; }
+.role-names__row {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-sm);
+  background: var(--color-bg-elevated);
+}
+.role-names__role { display: flex; align-items: center; min-width: 0; min-height: 28px; }
+.role-names__role .badge { max-width: 100%; overflow-wrap: anywhere; }
+.role-names__cell { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.role-names__cell-label,
+.role-names__col,
+.role-names__lang {
+  color: var(--color-text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.role-names__input { min-height: 44px; }
+.role-names__meta { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; min-width: 0; }
+.role-names__meta .role-names__counter { flex: none; margin-left: auto; font-variant-numeric: tabular-nums; }
+.role-names__counter--near { color: var(--color-text-caution); font-weight: 600; }
+.role-names__error {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+  color: var(--color-status-cancelled);
+  font-size: 0.75rem;
+  line-height: 1.3;
+}
+
+.role-names__previews { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.role-names__preview-row { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+
+@media (min-width: 640px) {
+  .role-names__head,
+  .role-names__row {
+    display: grid;
+    grid-template-columns: minmax(88px, 0.7fr) repeat(2, minmax(0, 1.5fr));
+    column-gap: 10px;
+    align-items: start;
+  }
+  .role-names__head { padding: 0 13px; }
+  .role-names__role { min-height: 44px; }
+  .role-names__cell-label { display: none; }
+}
