@@ -18,6 +18,7 @@
 @import './molecules/step-indicator.css';
 @import './molecules/theme-card.css';
 @import './molecules/position-picker.css';
+@import './molecules/button-style-card.css';
 @import './molecules/project-logo.css';
 @import './molecules/command-args.css';
 @import './molecules/message-input.css';
@@ -62,6 +63,7 @@
 @import './templates/widget-shell.css';
 @import './templates/os-shell.css';
 @import './templates/floating-widget.css';
+@import './templates/chat-button-styles.css';
 @import './themes/crew-dragon.css';
 @import './themes/light-clean.css';
 @import './themes/dark.css';

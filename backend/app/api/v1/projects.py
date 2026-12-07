@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 
 from app.config import settings
 from app.core.client_ip import client_ip as resolve_client_ip
-from app.core import button_label, button_position, currency as currencies, home_title, maintenance, role_names as roles, theme, wallet
+from app.core import button_label, button_position, button_style, currency as currencies, home_title, maintenance, role_names as roles, theme, wallet
 from app.core.domain import domain_allowed, domain_enforced, extract_request_domain
 from app.core.errors import error_response
 from app.core.guards import get_scoped_project, require_admin
@@ -604,6 +604,12 @@ async def update_project_me(
             if not theme_ok:
                 return error_response(theme.CODE_INVALID, 422)
             merged = theme.apply_to_settings(merged, theme_id)
+        # b38: el estilo por defecto del boton flotante se valida contra la lista cerrada (9 ids); vacio o null lo quita
+        if button_style.SETTINGS_KEY in body.settings:
+            style_ok, style_id = button_style.check_for_write(body.settings[button_style.SETTINGS_KEY])
+            if not style_ok:
+                return error_response(button_style.CODE_INVALID, 422)
+            merged = button_style.apply_to_settings(merged, style_id)
         update_fields["settings"] = json.dumps(merged)
 
     names_changed = (

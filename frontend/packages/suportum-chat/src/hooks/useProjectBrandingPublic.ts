@@ -9,6 +9,7 @@ import {
 import type { Position } from '../lib/projectResponse'
 import type { HomeTitle } from '../lib/homeTitle'
 import type { ThemeId } from '../lib/themes'
+import type { ButtonStyle } from '../lib/buttonStyles'
 
 interface ProjectBranding {
   logoUrl: string | null
@@ -21,6 +22,8 @@ interface ProjectBranding {
   homeTitle: HomeTitle | null
   /** Tema global del proyecto guardado por el admin (`theme`), o null si no hay. */
   theme: ThemeId | null
+  /** Estilo por defecto del boton de chat guardado por el admin (`button_style`), o null si no hay. */
+  buttonStyle: ButtonStyle | null
   isLoading: boolean
 }
 
@@ -59,5 +62,5 @@ export function useProjectBrandingPublic(apiUrl: string): ProjectBranding {
     }
   }, [apiUrl])
 
-  return { logoUrl: data.logoUrl, projectName: data.projectName, buttonLabel: data.buttonLabel, position: data.position, homeTitle: data.homeTitle, theme: data.theme, isLoading }
+  return { logoUrl: data.logoUrl, projectName: data.projectName, buttonLabel: data.buttonLabel, position: data.position, homeTitle: data.homeTitle, theme: data.theme, buttonStyle: data.buttonStyle, isLoading }
 }

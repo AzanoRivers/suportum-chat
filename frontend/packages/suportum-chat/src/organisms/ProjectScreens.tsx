@@ -6,6 +6,7 @@ import { Input } from '../atoms/Input'
 import { Spinner } from '../atoms/Spinner'
 import { FeedbackBanner, type Feedback } from '../atoms/FeedbackBanner'
 import { ThemePicker } from './ThemePicker'
+import { ButtonStylePicker } from './ButtonStylePicker'
 import { PositionPicker } from '../molecules/PositionPicker'
 import { ButtonLabelField } from '../molecules/ButtonLabelField'
 import { HomeTitleField } from '../molecules/HomeTitleField'
@@ -26,6 +27,7 @@ import { useProjectSettings, type ProjectSettingsApi } from '../hooks/useProject
 import { usePersonalTheme } from '../hooks/usePersonalTheme'
 import type { Position } from '../lib/projectResponse'
 import { THEMES, parseTheme, type ThemeId } from '../lib/themes'
+import { normalizeButtonStyle, type ButtonStyle } from '../lib/buttonStyles'
 import { DEFAULT_THEME_SCOPE, THEME_SCOPES, initialGlobalDraft, shouldSendGlobalTheme, type ThemeScope } from '../lib/themeScope'
 import { activeElementOf } from '../lib/domScope'
 import { fillTemplate } from '../lib/template'
@@ -146,6 +148,8 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
   const [scopeAsk, setScopeAsk] = useState<{ opener: HTMLElement | null } | null>(null)
   const formRef = useRef<HTMLFormElement>(null)
   const [position, setPosition] = useState<Position>((project?.settings?.position ?? 'bottom-right') as Position)
+  // Estilo por defecto del boton (f47): siempre hay uno elegido en el selector (`beacon` si el proyecto no guardo ninguno) y viaja tal cual.
+  const [buttonStyle, setButtonStyle] = useState<ButtonStyle>(() => normalizeButtonStyle(project?.settings?.button_style))
   const [buttonLabel, setButtonLabel] = useState(project?.settings?.button_label ?? '')
   const [homeTitle, setHomeTitle] = useState<HomeTitleDraft>(() => draftFromHomeTitle(project?.settings?.home_title))
   // Idiomas cuyo texto rechazo el servidor (HOME_TITLE_INVALID): se marcan hasta que ese texto cambie.
@@ -197,7 +201,7 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
     const result = await updateSettings({
       settings: {
         ...(sendGlobalTheme ? { theme } : {}),
-        position, button_label: buttonLabel, language, home_title: buildHomeTitlePayload(homeTitle),
+        position, button_style: buttonStyle, button_label: buttonLabel, language, home_title: buildHomeTitlePayload(homeTitle),
       },
     })
     if (result.ok) {
@@ -284,6 +288,13 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
             options={positionOptions}
             value={position}
             onChange={(next) => { setPosition(next); setDone(false) }}
+          />
+        </SettingsField>
+        <SettingsField label={t('settings.buttonStyleDefault')} hint={t('settings.appearance.hints.buttonStyle')}>
+          <ButtonStylePicker
+            label={t('settings.buttonStyleDefault')}
+            value={buttonStyle}
+            onChange={(next) => { setButtonStyle(next); setDone(false) }}
           />
         </SettingsField>
         <SettingsField

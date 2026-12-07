@@ -13,6 +13,7 @@ export const STORAGE_KEYS = {
   pageSize: 'suportum:pageSize',
   sound: 'suportum:sound',
   position: 'suportum:position',
+  buttonStyle: 'suportum:button-style',
 } as const
 
 /** Claves de versiones anteriores (sin los dos puntos). Se migran una vez y se borran. */

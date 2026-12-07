@@ -322,7 +322,7 @@ Spec: `features/31-feature-role-names.md` and `features/34-feature-role-names-pe
 
 Spec: `features/32-feature-public-button-label.md`. The label of the floating chat button lives in `settings.button_label` (no migration, the rest of `settings` is kept) and the widget reads it before login.
 
-- `GET /api/v1/setup/branding` (public, same auth and rate limit as before) returns `{ logo_url, project_name, button_label, position, home_title, theme }` (`position` is described in the b33 block, `home_title` in the b36 block and `theme` in the b37 block below). `button_label` is the trimmed text (at most 60 characters, cut to 60 if the stored value is longer) or `null` when it is missing, empty, only spaces or not a string. With no project: `{ logo_url: null, project_name: null, button_label: null, position: null, home_title: null, theme: null }`.
+- `GET /api/v1/setup/branding` (public, same auth and rate limit as before) returns `{ logo_url, project_name, button_label, position, home_title, theme, button_style }` (`position` is described in the b33 block, `home_title` in the b36 block, `theme` in the b37 block and `button_style` in the b38 block below). `button_label` is the trimmed text (at most 60 characters, cut to 60 if the stored value is longer) or `null` when it is missing, empty, only spaces or not a string. With no project: `{ logo_url: null, project_name: null, button_label: null, position: null, home_title: null, theme: null, button_style: null }`.
 - `PATCH /projects/me` with `settings.button_label`: it must be a string, trimmed, 1 to 60 characters, with no control characters or line breaks and no `<` or `>` (`422 BUTTON_LABEL_INVALID`, also for a non string). `null`, an empty string or only spaces removes the key. Nothing is saved if it fails. No socket event is sent.
 - Security event `data_exported` (`{ user_id, resource, rows }`, one row per generated Excel file, never the filters or the content). See "Excel Export (b35)".
 - Security events `role_names_changed` (`{ user_id, roles, languages }`, the touched internal roles and the touched languages in the order `es`, `en`) and `role_names_reset` (`{ user_id, roles }`): never the texts.
@@ -347,6 +347,13 @@ Spec: `features/37-feature-theme-default-and-preference.md`. Two levels of visua
 - Migration `021_user_preferences.sql`: `users.preferences TEXT NOT NULL DEFAULT '{}'` (JSON of account preferences, today only `theme`). Same `skip-if` style as the previous ones; existing users keep `{}` and no data is lost.
 - `GET /api/v1/auth/me` returns `preferences: { theme }` (the personal theme id, or `null` when there is none, the JSON is corrupt or the stored theme is invalid). Login, refresh and session do not return the user with that model, so they are unchanged.
 - `PATCH /api/v1/auth/me/preferences` (any authenticated role, always the session user, filtered by `id` and `project_id`): body `{ "theme": id | null }`. A missing key changes nothing; `null`, empty or only spaces removes it (the project default applies again). Response `200 { "preferences": { "theme": id | null } }`. Errors: `422 THEME_INVALID` (unknown theme or not a string or null), `422 VALIDATION_ERROR` (body that is not an object, or unknown keys), `429 RATE_LIMITED` with `Retry-After` (30 per minute per user), `401` without a session. No security event and no socket event (a visual preference, not sensitive data).
+
+### Button style default (b38)
+
+Spec: `features/38-feature-button-style.md`. The closed chat button can have 9 styles. The admin picks the project default and each user can pick their own on their device (frontend only). One closed list in `app/core/button_style.py` (`VALID_STYLES`: `beacon`, `dot`, `outline`, `pill`, `neon`, `glass`, `hex`, `radar`, `bubble`). `beacon` is the current style and the default when none is saved: the backend never writes it by itself. Per project (`project_id`), no migration: it lives in `settings.button_style`.
+
+- `PATCH /projects/me` with `settings.button_style` (project default style, admin only): one of the list (trimmed and lowercased when saved). `null`, an empty text or only spaces removes the key. Any other value (not a string, not in the list) is `422 BUTTON_STYLE_INVALID` with no `message` and nothing from the PATCH is saved. A PATCH without the key does not touch it. No socket event.
+- `GET /api/v1/setup/branding` adds `button_style`: the normalized id, or `null` when it is missing or invalid (the frontend then applies `beacon`). Public and not sensitive. With no project: `button_style: null`. The other fields do not change.
 
 ### Excel Export (b35)
 
@@ -464,6 +471,7 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 | `POSITION_INVALID` | 422 | `settings.position` in `PATCH /projects/me` is not a string or is not one of `bottom-right`, `bottom-left`, `top-right`, `top-left` |
 | `HOME_TITLE_INVALID` | 422 | `settings.home_title` in `PATCH /projects/me` is not an object or null, has a language other than `es` or `en`, has a value that is not a string or null, or has a text longer than 30 characters or with control characters, line breaks, `<` or `>` |
 | `THEME_INVALID` | 422 | `settings.theme` in `PATCH /projects/me`, or `theme` in `PATCH /auth/me/preferences`, is not a string or is not one of the closed list of theme ids (`crew-dragon`, `light-clean`, `dark`, `cyber-soft`, `dusk`, `matrix`, `cyber-human`, `stranger-things`, `light`, `le-art`) |
+| `BUTTON_STYLE_INVALID` | 422 | `settings.button_style` in `PATCH /projects/me` is not a string or is not one of the closed list of button style ids (`beacon`, `dot`, `outline`, `pill`, `neon`, `glass`, `hex`, `radar`, `bubble`) |
 | `EXPORT_TOO_LARGE` | 422 | An Excel export (`/orders/export`, `/wallet/entries/export`, `/wallet/accounts/export`) would have more than 10000 rows. Nothing is generated: narrow the filters |
 
 ### Business Logic Errors
@@ -815,7 +823,7 @@ Spec: `features/31-feature-role-names.md` y `features/34-feature-role-names-per-
 
 Spec: `features/32-feature-public-button-label.md`. La etiqueta del botón flotante del chat vive en `settings.button_label` (sin migración, el resto de `settings` se conserva) y el widget la lee antes de iniciar sesión.
 
-- `GET /api/v1/setup/branding` (público, misma auth y rate limit de antes) devuelve `{ logo_url, project_name, button_label, position, home_title, theme }` (`position` se describe en el bloque de b33, `home_title` en el de b36 y `theme` en el de b37 más abajo). `button_label` es el texto recortado (máximo 60 caracteres, se corta a 60 si lo guardado es más largo) o `null` si falta, está vacío, son solo espacios o no es texto. Sin proyecto: `{ logo_url: null, project_name: null, button_label: null, position: null, home_title: null, theme: null }`.
+- `GET /api/v1/setup/branding` (público, misma auth y rate limit de antes) devuelve `{ logo_url, project_name, button_label, position, home_title, theme, button_style }` (`position` se describe en el bloque de b33, `home_title` en el de b36, `theme` en el de b37 y `button_style` en el de b38 más abajo). `button_label` es el texto recortado (máximo 60 caracteres, se corta a 60 si lo guardado es más largo) o `null` si falta, está vacío, son solo espacios o no es texto. Sin proyecto: `{ logo_url: null, project_name: null, button_label: null, position: null, home_title: null, theme: null, button_style: null }`.
 - `PATCH /projects/me` con `settings.button_label`: debe ser texto, recortado, de 1 a 60 caracteres, sin caracteres de control ni saltos de línea y sin `<` ni `>` (`422 BUTTON_LABEL_INVALID`, también si no es texto). `null`, una cadena vacía o solo espacios quita la clave. Si falla no se guarda nada. No se emite evento de socket.
 - Evento de seguridad `data_exported` (`{ user_id, resource, rows }`, una fila por archivo de Excel generado, nunca los filtros ni el contenido). Ver "Exportar a Excel (b35)".
 - Eventos de seguridad `role_names_changed` (`{ user_id, roles, languages }`, los roles internos tocados y los idiomas tocados en el orden `es`, `en`) y `role_names_reset` (`{ user_id, roles }`): nunca los textos.
@@ -840,6 +848,13 @@ Spec: `features/37-feature-theme-default-and-preference.md`. Dos niveles de tema
 - Migración `021_user_preferences.sql`: `users.preferences TEXT NOT NULL DEFAULT '{}'` (JSON de preferencias de cuenta, hoy solo `theme`). Mismo estilo `skip-if` que las anteriores; los usuarios existentes quedan con `{}` y no se pierden datos.
 - `GET /api/v1/auth/me` devuelve `preferences: { theme }` (el id del tema personal, o `null` si no hay, el JSON está corrupto o el tema guardado es inválido). Login, refresh y session no devuelven el usuario con ese modelo, así que no cambian.
 - `PATCH /api/v1/auth/me/preferences` (cualquier rol autenticado, siempre el usuario de la sesión, filtrado por `id` y `project_id`): cuerpo `{ "theme": id | null }`. Una clave ausente no cambia nada; `null`, vacío o solo espacios la quita (vuelve a regir el del proyecto). Respuesta `200 { "preferences": { "theme": id | null } }`. Errores: `422 THEME_INVALID` (tema desconocido o que no es texto ni null), `422 VALIDATION_ERROR` (cuerpo que no es objeto, o claves desconocidas), `429 RATE_LIMITED` con `Retry-After` (30 por minuto por usuario), `401` sin sesión. Sin evento de seguridad ni de socket (es un gusto visual, no un dato sensible).
+
+### Estilo del botón por defecto (b38)
+
+Spec: `features/38-feature-button-style.md`. El botón cerrado del chat puede tener 9 estilos. El admin elige el estilo por defecto del proyecto y cada usuario puede elegir el suyo en su dispositivo (solo frontend). Una lista cerrada en `app/core/button_style.py` (`VALID_STYLES`: `beacon`, `dot`, `outline`, `pill`, `neon`, `glass`, `hex`, `radar`, `bubble`). `beacon` es el estilo actual y el valor por defecto cuando no hay ninguno guardado: el backend nunca lo escribe por su cuenta. Por proyecto (`project_id`), sin migración: vive en `settings.button_style`.
+
+- `PATCH /projects/me` con `settings.button_style` (estilo por defecto del proyecto, solo admin): uno de la lista (se guarda recortado y en minúsculas). `null`, un texto vacío o solo espacios quita la clave. Cualquier otro valor (no es texto, no está en la lista) es `422 BUTTON_STYLE_INVALID` sin `message` y no se guarda nada del PATCH. Un PATCH sin la clave no la toca. No se emite evento de socket.
+- `GET /api/v1/setup/branding` agrega `button_style`: el id normalizado, o `null` si falta o es inválido (entonces el frontend aplica `beacon`). Público y no sensible. Sin proyecto: `button_style: null`. Los demás campos no cambian.
 
 ### Exportar a Excel (b35)
 
@@ -957,6 +972,7 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 | `POSITION_INVALID` | 422 | `settings.position` en `PATCH /projects/me` no es texto o no es una de `bottom-right`, `bottom-left`, `top-right`, `top-left` |
 | `HOME_TITLE_INVALID` | 422 | `settings.home_title` en `PATCH /projects/me` no es objeto ni null, tiene un idioma distinto de `es` o `en`, tiene un valor que no es texto ni null, o tiene un texto de más de 30 caracteres o con caracteres de control, saltos de línea, `<` o `>` |
 | `THEME_INVALID` | 422 | `settings.theme` en `PATCH /projects/me`, o `theme` en `PATCH /auth/me/preferences`, no es texto o no es uno de la lista cerrada de ids de tema (`crew-dragon`, `light-clean`, `dark`, `cyber-soft`, `dusk`, `matrix`, `cyber-human`, `stranger-things`, `light`, `le-art`) |
+| `BUTTON_STYLE_INVALID` | 422 | `settings.button_style` en `PATCH /projects/me` no es texto o no es uno de la lista cerrada de ids de estilo de botón (`beacon`, `dot`, `outline`, `pill`, `neon`, `glass`, `hex`, `radar`, `bubble`) |
 | `EXPORT_TOO_LARGE` | 422 | Una exportación a Excel (`/orders/export`, `/wallet/entries/export`, `/wallet/accounts/export`) tendría más de 10000 filas. No se genera nada: hay que afinar los filtros |
 
 ### Errores de Lógica de Negocio

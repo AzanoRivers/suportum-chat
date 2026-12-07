@@ -120,6 +120,10 @@
 
   /* Heredado de Crew Dragon */
   --color-grid: #FF5A7A;
+
+  /* Efectos de los estilos del boton de chat (f47): brillo (neon, resplandor) en tema oscuro, sombra suave en tema claro. */
+  --fx-glow: 0;
+  --fx-shade: 1;
 }
 
 .theme-light-clean {

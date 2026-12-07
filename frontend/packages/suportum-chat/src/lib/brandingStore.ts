@@ -3,6 +3,7 @@
 // cookies ni almacenamiento. Nunca lanza: si falla, el resultado es una marca vacia (el widget usa prop o defecto).
 import { parseButtonLabel } from './buttonLabel.ts'
 import { parsePosition } from './buttonPosition.ts'
+import { parseButtonStyle, type ButtonStyle } from './buttonStyles.ts'
 import { parseHomeTitle, sameHomeTitle, type HomeTitle } from './homeTitle.ts'
 import { resolveLogoUrl } from './logoUrl.ts'
 import type { Position } from './projectResponse.ts'
@@ -18,9 +19,11 @@ export interface BrandingData {
   homeTitle: HomeTitle | null
   /** Tema global del proyecto elegido por el admin (f46), o null si no hay (o el backend es viejo). */
   theme: ThemeId | null
+  /** Estilo por defecto del boton de chat elegido por el admin (f47), o null si no hay (o el backend es viejo). */
+  buttonStyle: ButtonStyle | null
 }
 
-export const EMPTY_BRANDING: BrandingData = { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null, theme: null }
+export const EMPTY_BRANDING: BrandingData = { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null, theme: null, buttonStyle: null }
 
 type FetchFn = (input: string) => Promise<{ json(): Promise<unknown> }>
 
@@ -32,7 +35,7 @@ function notify(): void {
   for (const listener of [..._listeners]) listener()
 }
 
-/** Convierte la respuesta del endpoint en datos de marca. Tolera campos ausentes (un backend viejo no manda `button_label`, `position` ni `home_title`). */
+/** Convierte la respuesta del endpoint en datos de marca. Tolera campos ausentes (un backend viejo no manda `button_label`, `position`, `home_title`, `theme` ni `button_style`). */
 export function parseBranding(apiUrl: string, data: unknown): BrandingData {
   const raw = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
   return {
@@ -42,6 +45,7 @@ export function parseBranding(apiUrl: string, data: unknown): BrandingData {
     position: parsePosition(raw.position),
     homeTitle: parseHomeTitle(raw.home_title),
     theme: parseTheme(raw.theme),
+    buttonStyle: parseButtonStyle(raw.button_style),
   }
 }
 
@@ -100,6 +104,20 @@ export function setCachedPosition(apiUrl: string, value: unknown): void {
   const next = parsePosition(value)
   if (next === current.position) return
   _cache.set(apiUrl, { ...current, position: next })
+  notify()
+}
+
+/**
+ * Actualiza el estilo por defecto del boton cacheado (Ajustes lo guardo bien) y avisa para que el boton cambie sin recargar en quien no
+ * tenga eleccion personal. Si la marca de ese `apiUrl` no esta cacheada no hace nada. Un valor invalido o vacio deja "sin estilo del
+ * proyecto" (rige `beacon`).
+ */
+export function setCachedButtonStyle(apiUrl: string, value: unknown): void {
+  const current = _cache.get(apiUrl)
+  if (!current) return
+  const next = parseButtonStyle(value)
+  if (next === current.buttonStyle) return
+  _cache.set(apiUrl, { ...current, buttonStyle: next })
   notify()
 }
 

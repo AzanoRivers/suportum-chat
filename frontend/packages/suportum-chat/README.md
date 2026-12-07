@@ -231,6 +231,7 @@ By default (`persist={true}`) the widget remembers its preferences in the page's
 | `suportum:locale` | `en` or `es`, written when the user changes the language |
 | `suportum:pageSize` | list page size per device |
 | `suportum:position` | corner of the chat button chosen by the user on this device, written only when the user changes it (removed by "Use the project default") |
+| `suportum:button-style` | style of the chat button (`beacon`, `dot`, `outline`, `pill`, `neon`, `glass`, `hex`, `radar` or `bubble`) chosen by the user on this device, written only when the user changes it (removed by "Use the project default") |
 
 Keys from earlier versions (`suportum-theme`, `suportum-locale`) are migrated once to the new names and removed. With `persist={false}` the widget never reads or writes the page's storage. It never stores tokens: the access token lives in memory and the refresh token in an httpOnly cookie set by the backend. Two widgets on one page with different `persist` values: theme and language follow each widget's own `persist`, the shared page size preference follows the last one mounted.
 
@@ -546,6 +547,7 @@ Por defecto (`persist={true}`) el widget recuerda sus preferencias en el `localS
 | `suportum:locale` | `en` o `es`, se escribe cuando el usuario cambia el idioma |
 | `suportum:pageSize` | tamano de pagina de las listas por dispositivo |
 | `suportum:position` | esquina del boton de chat elegida por el usuario en este dispositivo, se escribe solo cuando el usuario la cambia (la borra "Usar la del proyecto") |
+| `suportum:button-style` | estilo del boton de chat (`beacon`, `dot`, `outline`, `pill`, `neon`, `glass`, `hex`, `radar` o `bubble`) elegido por el usuario en este dispositivo, se escribe solo cuando el usuario lo cambia (lo borra "Usar el del proyecto") |
 
 Las claves de versiones anteriores (`suportum-theme`, `suportum-locale`) se migran una vez a los nombres nuevos y se borran. Con `persist={false}` el widget nunca lee ni escribe el storage de la pagina. Nunca guarda tokens: el access token vive en memoria y el refresh en una cookie httpOnly que pone el backend. Dos widgets en una misma pagina con distinto `persist`: el tema y el idioma siguen el `persist` de cada widget, la preferencia compartida de tamano de pagina sigue al ultimo montado.
 

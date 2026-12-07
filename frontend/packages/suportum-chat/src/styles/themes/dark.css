@@ -127,6 +127,10 @@
 
   /* Linea del piso en perspectiva del home: segundo color de Cartum. */
   --color-grid: #22d3ee;
+
+  /* Efectos de los estilos del boton de chat (f47): brillo (neon, resplandor) en tema oscuro, sombra suave en tema claro. */
+  --fx-glow: 1;
+  --fx-shade: 0;
 }
 
 .theme-dark {

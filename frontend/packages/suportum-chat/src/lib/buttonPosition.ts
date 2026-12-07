@@ -43,6 +43,15 @@ export function cornerClasses(position: Position): string {
   return CORNER_CLASSES[position]
 }
 
+/**
+ * Solo las clases de eje de la esquina (`corner-bottom corner-right`), sin anclaje ni margen. Las usa la vista previa del selector de
+ * estilos (f47) para que la cola de la burbuja apunte a la esquina elegida sin posicionarse como el boton real.
+ */
+export function cornerAxes(position: Position): string {
+  const [vertical, horizontal] = position.split('-')
+  return `corner-${vertical} corner-${horizontal}`
+}
+
 // Ventana abierta (f40): en movil ocupa toda la pantalla (`fixed inset-0`), asi que el anclaje va solo con variantes `lg:`. Las clases
 // `corner-*` dan el origen de las animaciones de entrada, cierre, minimizar y restaurar; `window-safe` sube el margen a la zona segura
 // (solo en escritorio, ver floating-widget.css). Clases literales para que el escaner de Tailwind las vea.

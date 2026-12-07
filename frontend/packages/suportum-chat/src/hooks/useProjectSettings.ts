@@ -4,7 +4,7 @@ import { runRotate, type RotateResult } from '../lib/projectKey'
 import { readEnforceDomain, runOptimisticToggle, type ToggleResult } from '../lib/domainGuard'
 import { parseProjectResponse, type Project, type ProjectSettings } from '../lib/projectResponse'
 import { useActiveKeyStore } from '../store/activeKeyStore'
-import { setCachedButtonLabel, setCachedHomeTitle, setCachedLogoUrl, setCachedPosition, setCachedTheme } from '../lib/brandingStore'
+import { setCachedButtonLabel, setCachedButtonStyle, setCachedHomeTitle, setCachedLogoUrl, setCachedPosition, setCachedTheme } from '../lib/brandingStore'
 
 export type { Project, ProjectSettings }
 
@@ -38,6 +38,8 @@ export function useProjectSettings(apiUrl: string) {
         setProject(parsed)
         // Tema global del proyecto (f46): solo la cache de marca. No se toca la eleccion personal de nadie, ni la del propio admin.
         setCachedTheme(apiUrl, parsed.settings?.theme)
+        // Estilo del boton (f47): igual que el tema, solo la cache de marca (la eleccion personal vive en el dispositivo).
+        setCachedButtonStyle(apiUrl, parsed.settings?.button_style)
       })
       .catch(() => {
         if (!cancelled) setLoadFailed(true)
@@ -73,6 +75,10 @@ export function useProjectSettings(apiUrl: string) {
       // Posicion por defecto del boton: se mueve en vivo para quien no eligio la suya.
       if (data.settings && 'position' in data.settings) {
         setCachedPosition(apiUrl, parsed ? parsed.settings?.position : data.settings.position)
+      }
+      // Estilo por defecto del boton: cambia en vivo para quien no eligio el suyo (el servidor manda sobre lo enviado).
+      if (data.settings && 'button_style' in data.settings) {
+        setCachedButtonStyle(apiUrl, parsed ? parsed.settings?.button_style : data.settings.button_style)
       }
       // Titulo del inicio: la cabecera cambia sin recargar (el servidor manda sobre lo enviado).
       if (data.settings && 'home_title' in data.settings) {

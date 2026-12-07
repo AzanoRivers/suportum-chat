@@ -12,8 +12,12 @@ import { SettingsSwitch } from '../molecules/SettingsSwitch'
 import { ChoiceGroup, type ChoiceOption } from '../molecules/ChoiceGroup'
 import { PositionPicker } from '../molecules/PositionPicker'
 import { ThemePicker } from './ThemePicker'
+import { ButtonStylePicker } from './ButtonStylePicker'
 import { DefaultPositionContext } from '../atoms/DefaultPositionContext'
+import { ChatButtonContext } from '../atoms/ChatButtonContext'
 import { usePersonalPosition } from '../hooks/usePersonalPosition'
+import { usePersonalButtonStyle } from '../hooks/usePersonalButtonStyle'
+import { buttonStyleLabelKey } from '../lib/buttonStyles'
 import { POSITION_GRID } from '../lib/appearanceUi'
 import { fillTemplate } from '../lib/template'
 import { isChatSoundEnabled, setChatSoundEnabled } from '../lib/chatAlert'
@@ -36,9 +40,9 @@ function isPersonalRole(role: string | null): boolean {
 
 // Preferencias personales (client y agent). Se aplican al instante, sin boton Guardar. El tema se guarda en la CUENTA (f46: se ve igual en
 // todos los dispositivos; el almacenamiento propio del widget solo guarda su copia local, apagable con persist={false}). El idioma y la
-// esquina del boton siguen siendo de este dispositivo. El admin tiene su pantalla propia (ProjectScreens).
+// esquina y el estilo del boton siguen siendo de este dispositivo. El admin tiene su pantalla propia (ProjectScreens).
 
-/** Tema (de la cuenta), idioma y esquina del boton. */
+/** Tema (de la cuenta), idioma, esquina y estilo del boton. */
 export function PersonalAppearanceScreen() {
   const role = useAuthStore((s) => s.role)
   if (!isPersonalRole(role)) return null
@@ -64,6 +68,9 @@ function PersonalAppearanceContent() {
   // La esquina del boton se aplica al instante (sin Guardar) y se guarda solo en este dispositivo. Sin eleccion propia rige la del proyecto.
   const defaultPosition = useContext(DefaultPositionContext)
   const { personal, choose, reset } = usePersonalPosition()
+  // El estilo del boton igual (f47): al instante, solo en este dispositivo. Sin eleccion propia rige el del proyecto (o `beacon`).
+  const { defaultStyle } = useContext(ChatButtonContext)
+  const personalStyle = usePersonalButtonStyle()
   return (
     <SettingsFrame title={t('settings.screens.personalAppearance')}>
       <SettingsSection title={t('settings.personal.appearance.title')} description={t('settings.personal.appearance.description')} icon={Palette}>
@@ -89,6 +96,17 @@ function PersonalAppearanceContent() {
             value={personal ?? defaultPosition}
             onChange={choose}
             reset={{ label: t('settings.positionUseDefault'), disabled: personal === null, onClick: reset }}
+          />
+        </SettingsField>
+        <SettingsField
+          label={t('settings.buttonStyle')}
+          hint={fillTemplate(t('settings.appearance.hints.buttonStylePersonal'), { style: t(buttonStyleLabelKey(defaultStyle)) })}
+        >
+          <ButtonStylePicker
+            label={t('settings.buttonStyle')}
+            value={personalStyle.personal ?? defaultStyle}
+            onChange={personalStyle.choose}
+            reset={{ label: t('settings.buttonStyleUseDefault'), disabled: personalStyle.personal === null, onClick: personalStyle.reset }}
           />
         </SettingsField>
       </SettingsSection>

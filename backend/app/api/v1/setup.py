@@ -11,7 +11,7 @@ import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.config import settings
-from app.core import button_label, button_position, home_title, theme
+from app.core import button_label, button_position, button_style, home_title, theme
 from app.core.auth import hash_password
 from app.core.client_ip import client_ip as resolve_client_ip
 from app.core.domain import extract_request_domain
@@ -54,7 +54,7 @@ async def get_public_branding(
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict:
     """
-    Endpoint publico: retorna el logo_url, el nombre y la etiqueta del boton de chat (`button_label`, b32) y su posicion por defecto (`position`, b33) y el titulo del inicio por idioma (`home_title`, b36) y el tema por defecto (`theme`, b37) del
+    Endpoint publico: retorna el logo_url, el nombre y la etiqueta del boton de chat (`button_label`, b32) y su posicion por defecto (`position`, b33) y el titulo del inicio por idioma (`home_title`, b36) y el tema por defecto (`theme`, b37) y el estilo por defecto del boton (`button_style`, b38) del
     proyecto (unico proyecto instalado). Se usa en LoginView/RegisterView y en el boton flotante antes de autenticarse.
     Si no hay proyecto o no hay valor, el campo correspondiente es null.
     """
@@ -63,7 +63,7 @@ async def get_public_branding(
     ) as cur:
         row = await cur.fetchone()
     if row is None:
-        return {"logo_url": None, "project_name": None, "button_label": None, "position": None, "home_title": None, "theme": None}
+        return {"logo_url": None, "project_name": None, "button_label": None, "position": None, "home_title": None, "theme": None, "button_style": None}
     settings_raw = row["settings"]
     try:
         parsed = json.loads(settings_raw or "{}")
@@ -78,6 +78,7 @@ async def get_public_branding(
         "position": button_position.public_value(parsed),
         "home_title": home_title.public_value(parsed),
         "theme": theme.public_value(parsed),
+        "button_style": button_style.public_value(parsed),
     }
 
 

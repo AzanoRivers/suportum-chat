@@ -1,4 +1,4 @@
-import { useContext, useEffect, useLayoutEffect, useState, useRef } from 'react'
+import { useContext, useEffect, useLayoutEffect, useMemo, useState, useRef } from 'react'
 import { Maximize2, X } from 'lucide-react'
 import { useAuthStore } from '../store/authStore'
 import { useWidgetStore } from '../store/widgetStore'
@@ -9,6 +9,7 @@ import { useMessageAlert } from '../hooks/useMessageAlert'
 import { useOrderIntakeAlert } from '../hooks/useOrderIntakeAlert'
 import { useButtonLabel } from '../hooks/useButtonLabel'
 import { useButtonPosition } from '../hooks/useButtonPosition'
+import { useButtonStyle } from '../hooks/useButtonStyle'
 import { useDirectSync } from '../hooks/useDirectSync'
 import { useRoleNamesSync } from '../hooks/useRoleNamesSync'
 import { useBanState } from '../hooks/useBanState'
@@ -27,6 +28,7 @@ import { MinimizeContext } from '../atoms/MinimizeContext'
 import { ShadowHost } from '../atoms/ShadowHost'
 import { TopLayerContext } from '../atoms/TopLayerContext'
 import { DefaultPositionContext } from '../atoms/DefaultPositionContext'
+import { ChatButtonContext, type ChatButtonInfo } from '../atoms/ChatButtonContext'
 import { useI18n, I18nProvider } from '../i18n'
 import { ThemeProvider, useTheme } from '../providers/ThemeProvider'
 import { PersistenceContext } from '../providers/PersistenceContext'
@@ -207,18 +209,22 @@ function SuportumChatInner({
   const { label, ready: labelReady } = useButtonLabel(apiUrl, buttonLabel, t('widget.defaultButtonLabel'))
   // Sin saltos de esquina: el boton espera a que la marca diga la posicion del proyecto (salvo que el usuario ya tenga la suya).
   const { position, defaultPosition, ready: positionReady, deferred: positionDeferred } = useButtonPosition(apiUrl, propPosition)
+  // Estilo del boton (f47): misma espera y misma precedencia que la esquina. Un fallo de red cae a `beacon` (el boton de siempre).
+  const { style: buttonStyle, defaultStyle, ready: styleReady, deferred: styleDeferred } = useButtonStyle(apiUrl)
+  // Lo que el selector de estilos necesita del boton real (vistas previas, insignia del por defecto y cola de la burbuja).
+  const chatButtonInfo = useMemo<ChatButtonInfo>(() => ({ defaultStyle, label, position }), [defaultStyle, label, position])
   // La llegada con glitch es solo para la primera aparicion tras esperar la marca: reabrir, minimizar o restaurar no la repiten.
   const arrivalPlayed = useRef(false)
   // Sin salto de tema (f46): el boton tambien espera al tema (eleccion personal en cache, o la marca del proyecto) para no aparecer con
   // `crew-dragon` y cambiar despues. Mismo criterio y misma espera maxima que la esquina; sin `apiUrl` no espera.
   const { ready: themeReady } = useTheme()
   const [themeDeferred] = useState(!themeReady)
-  const arrive = (positionDeferred || themeDeferred) && !arrivalPlayed.current
-  useEffect(() => { if (positionReady && themeReady) arrivalPlayed.current = true }, [positionReady, themeReady])
+  const arrive = (positionDeferred || styleDeferred || themeDeferred) && !arrivalPlayed.current
+  useEffect(() => { if (positionReady && styleReady && themeReady) arrivalPlayed.current = true }, [positionReady, styleReady, themeReady])
   const swipeHandlers = useSwipeDown(handleClose)
 
   if (!isOpen) {
-    return positionReady && themeReady ? <ChatButton onClick={handleOpen} position={position} label={label} arrive={arrive} /> : null
+    return positionReady && styleReady && themeReady ? <ChatButton onClick={handleOpen} position={position} label={label} arrive={arrive} buttonStyle={buttonStyle} /> : null
   }
 
   // Minimizado: barra compacta en desktop, botón flotante en mobile
@@ -305,7 +311,7 @@ function SuportumChatInner({
         </div>
         {/* Mobile: botón flotante para restaurar */}
         <div className="lg:hidden">
-          <ChatButton onClick={handleRestore} position={position} label={label} />
+          <ChatButton onClick={handleRestore} position={position} label={label} buttonStyle={buttonStyle} />
         </div>
       </>
     )
@@ -328,6 +334,7 @@ function SuportumChatInner({
   return (
     <MinimizeContext.Provider value={handleMinimize}>
       <DefaultPositionContext.Provider value={defaultPosition}>
+      <ChatButtonContext.Provider value={chatButtonInfo}>
       <div
         {...swipeHandlers}
         className={[
@@ -344,6 +351,7 @@ function SuportumChatInner({
       >
         <WidgetShell apiUrl={apiUrl} apiKey={apiKey} onClose={handleClose} onSetupComplete={onSetupComplete} onProjectReset={onProjectReset} />
       </div>
+      </ChatButtonContext.Provider>
       </DefaultPositionContext.Provider>
     </MinimizeContext.Provider>
   )

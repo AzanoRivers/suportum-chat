@@ -6,6 +6,7 @@
 export type { ThemeId, ThemeInput } from './themes'
 import type { ThemeInput } from './themes'
 import type { HomeTitle } from './homeTitle'
+import type { ButtonStyle } from './buttonStyles'
 export type Position = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'
 
 export interface ProjectSettings {
@@ -13,6 +14,8 @@ export interface ProjectSettings {
   theme?: ThemeInput
   position?: Position
   button_label?: string
+  /** Estilo por defecto del boton de chat (f47). Ausente = `beacon`. */
+  button_style?: ButtonStyle
   /** Titulo del inicio por idioma (`null` en un idioma = texto por defecto). */
   home_title?: HomeTitle | null
   language?: string

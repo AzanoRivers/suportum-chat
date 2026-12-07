@@ -56,4 +56,8 @@
   --tip-x: initial;
   --tip-y: initial;
   --tx-step: initial;
+
+  /* Reproduccion de las animaciones infinitas de los estilos del boton de chat (f47). Las vistas previas del selector la pausan
+     (`paused`) salvo en la tarjeta activa o con el puntero encima: nueve animaciones infinitas a la vez gastarian bateria. */
+  --cbs-play: running;
 }

@@ -307,7 +307,7 @@ test('ThemeProvider aplica las capas, lee la marca del proyecto y solo escribe l
   assert.ok(provider.includes('BRANDING_WAIT_MS') && provider.includes('isThemeReady('))
   const widget = src('templates/FloatingWidget.tsx')
   assert.ok(widget.includes('<ThemeProvider initialTheme={theme} apiUrl={rest.apiUrl}>'))
-  assert.ok(widget.includes('positionReady && themeReady ? <ChatButton'), 'el boton espera al tema: sin parpadeo de crew-dragon')
+  assert.ok(widget.includes('positionReady && styleReady && themeReady ? <ChatButton'), 'el boton espera al tema: sin parpadeo de crew-dragon')
 })
 
 test('useProjectSettings ya no escribe el tema en el storage: solo actualiza la cache de marca', () => {

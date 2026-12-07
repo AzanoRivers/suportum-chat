@@ -1,0 +1,82 @@
+/* f47: selector de estilos del boton de chat. Tarjeta como radio (modelo de theme-card.css) con la vista previa EN VIVO del estilo:
+   el mismo CSS del boton real (templates/chat-button-styles.css y floating-widget.css), a escala y con los colores del tema activo. */
+
+/* Rejilla: 2 columnas en movil y 3 en escritorio (la ventana del chat mide 430 px desde 1024 px de ancho). */
+.button-style-picker { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; min-width: 0; }
+.button-style-picker > .button-style-grid { width: 100%; }
+.button-style-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (min-width: 1024px) {
+  .button-style-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+/* Accion de restablecer: el mismo enlace discreto de los demas selectores (area tactil de 44 px, apagado si no hay nada que restablecer). */
+.button-style-picker__reset {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--color-accent);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.button-style-picker__reset:disabled { color: var(--color-text-muted); cursor: default; opacity: 0.6; }
+.button-style-picker__reset:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+@media (hover: hover) {
+  .button-style-picker__reset:not(:disabled):hover { text-decoration: underline; }
+}
+
+.cbs-card {
+  /* Nueve animaciones infinitas a la vez gastarian bateria: pausadas salvo en la tarjeta activa y con el puntero encima. */
+  --cbs-play: paused;
+  min-width: 0;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+.cbs-card--active { --cbs-play: running; border-color: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 28%, transparent); }
+.cbs-card--inactive { border-color: var(--color-border-default); }
+.cbs-card:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+@media (hover: hover) {
+  .cbs-card:hover { --cbs-play: running; }
+  .cbs-card--inactive:hover { border-color: var(--color-border-strong); }
+}
+
+/* Escenario de la vista previa: fondo de pagina del tema, alto fijo (el estilo mas alto, hex, mide 56 px a escala 0.8). Lo que
+   se sale (halos, pulsos) se recorta. */
+.cbs-card__stage {
+  display: grid;
+  place-items: center;
+  height: 84px;
+  padding: 6px;
+  overflow: hidden;
+  background: var(--color-bg-base);
+}
+/* Beacon: sus animaciones tambien siguen la pausa de la tarjeta. */
+.cbs-card .beacon,
+.cbs-card .chat-btn-ring { animation-play-state: var(--cbs-play); }
+
+.cbs-card__label { background: var(--color-bg-elevated); }
+.cbs-card__title { display: flex; flex: 1 1 auto; align-items: center; gap: 4px; min-width: 0; }
+.cbs-card__name {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cbs-card__default { display: inline-flex; flex: none; align-items: center; color: var(--color-accent); }
+.cbs-card__check { flex: none; color: var(--color-accent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .cbs-card .beacon,
+  .cbs-card .chat-btn-ring { animation: none; }
+  .cbs-card .beacon { opacity: 0; }
+}

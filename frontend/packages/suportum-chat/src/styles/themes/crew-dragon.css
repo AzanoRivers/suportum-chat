@@ -129,6 +129,10 @@
 
   /* Linea rosa del piso en perspectiva del home. */
   --color-grid: #FF5A7A;
+
+  /* Efectos de los estilos del boton de chat (f47): brillo (neon, resplandor) en tema oscuro, sombra suave en tema claro. */
+  --fx-glow: 1;
+  --fx-shade: 0;
 }
 
 /* Propiedades del propio div del tema. `color` se declara aqui porque `.suportum-root { all: initial }` resuelve su color con los
