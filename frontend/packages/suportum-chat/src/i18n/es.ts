@@ -886,6 +886,7 @@ export const es = {
       'stranger-things': 'Stranger Things',
       light: 'Claro',
       'le-art': "Le'Art",
+      default: 'Tema por defecto del chat',
     },
     languages: {
       en: 'Inglés',

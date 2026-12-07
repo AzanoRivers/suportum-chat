@@ -1,10 +1,12 @@
 /* ══════════════════════════════════════════════════════════════════
    Tema Cyber Soft (f42, portado de CartumCMS). Azul noche suave con acento lavanda y segundo color celeste.
 
-   Mismo conjunto de tokens que crew-dragon.css (tests/themeTokens.test.mts). Los 11 colores de Cartum entran sin cambios:
+   Mismo conjunto de tokens que crew-dragon.css (tests/themeTokens.test.mts). Los colores de Cartum entran sin cambios salvo los fondos, el borde y el muted (f43):
    bg, surface y surface-2 son los fondos; border el borde; primary es el acento de Suportum; text y muted el texto; danger,
    success y warning los estados cancelado, completado y pendiente. El accent de Cartum alimenta chispas, comandos, piso y
    el estado activo. Los demas estados y los de pago toman la paleta del esquema oscuro de Suportum.
+   f43: los fondos se aclaran por comodidad conservando el matiz de Cartum (misma H de HSL, saturacion parecida), y el borde y el
+   muted se recalculan para los umbrales de contraste. Border subtle y strong, velos, gradientes y --rgb-base siguen a los fondos.
    Un var() se resuelve donde se declara: los derivados van en este mismo bloque.
    ══════════════════════════════════════════════════════════════════ */
 
@@ -14,37 +16,37 @@
   --sb-thumb-hover: rgba(129, 140, 248, 0.48);
   --sb-track: transparent;
 
-  /* Paleta de Cartum: bg, surface, surface-2 */
-  --color-bg-base: #0d1117;
-  --color-bg-surface: #161b27;
-  --color-bg-elevated: #1c2333;
-  --color-bg-overlay: rgba(13, 17, 23, 0.94);
-  --color-bg-glass: rgba(22, 27, 39, 0.88);
+  /* Fondos: matiz de Cartum, mas claros (f43) */
+  --color-bg-base: #212936;
+  --color-bg-surface: #2b3346;
+  --color-bg-elevated: #323c53;
+  --color-bg-overlay: rgba(33, 41, 54, 0.94);
+  --color-bg-glass: rgba(43, 51, 70, 0.88);
   /* Velo translucido de los overlays de pantalla completa (dialogos, mantenimiento, aviso de sesion) */
-  --color-scrim: rgba(13, 17, 23, 0.55);
-  --color-overlay: rgba(13, 17, 23, 0.75);
-  --color-overlay-heavy: rgba(13, 17, 23, 0.94);
+  --color-scrim: rgba(33, 41, 54, 0.55);
+  --color-overlay: rgba(33, 41, 54, 0.75);
+  --color-overlay-heavy: rgba(33, 41, 54, 0.94);
 
   /* Fondos de superficie: panel de vidrio (ventana flotante) y fondo de las pantallas (home, login, registro, setup) */
   --bg-panel-glass: linear-gradient(
     158deg,
-    rgba(10, 13, 17, 0.98) 0%,
-    rgba(18, 22, 31, 0.96) 48%,
-    rgba(22, 27, 39, 0.93) 100%
+    rgba(29, 36, 47, 0.98) 0%,
+    rgba(38, 46, 62, 0.96) 48%,
+    rgba(43, 51, 70, 0.93) 100%
   );
   --bg-widget:
     radial-gradient(ellipse 110% 55% at 25% 0%, rgba(var(--rgb-accent), 0.055) 0%, transparent 65%),
-    radial-gradient(ellipse 70% 45% at 85% 100%, rgba(28, 35, 51, 0.45) 0%, transparent 60%),
-    linear-gradient(168deg, #0a0d11 0%, #0d1117 30%, #121721 62%, #161b27 100%);
+    radial-gradient(ellipse 70% 45% at 85% 100%, rgba(50, 60, 83, 0.45) 0%, transparent 60%),
+    linear-gradient(168deg, #1d242f 0%, #212936 30%, #262e3e 62%, #2b3346 100%);
 
-  --color-border-subtle: #171d2a;
-  --color-border-default: #21293d;
-  --color-border-strong: #5c6474;
+  --color-border-subtle: #333e56;
+  --color-border-default: #455375;
+  --color-border-strong: #737f98;
 
   --color-text-primary: #c9d1d9;
   --color-text-secondary: rgba(201, 209, 217, 0.72);
-  --color-text-muted: #8b99ae;
-  --color-text-label: #8b99ae;
+  --color-text-muted: #9ca8ba;
+  --color-text-label: #9ca8ba;
 
   /* El acento de Suportum es el primary de Cartum. El accent de Cartum pasa a chispas, comandos, piso y estado activo. */
   --color-accent: #818cf8;
@@ -100,7 +102,7 @@
   /* Sombras proyectadas. */
   --rgb-shadow: 0, 0, 0;
   /* Sombras y fondos del color de la base (visor de imagenes, botones de acento). */
-  --rgb-base: 13, 17, 23;
+  --rgb-base: 33, 41, 54;
 
   /* Colores de los argumentos de los comandos "/" (ver lib/commandTokens.ts). El comando va en el segundo color de Cartum. */
   --arg-command: #38bdf8;

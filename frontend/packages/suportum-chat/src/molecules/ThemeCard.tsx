@@ -1,7 +1,7 @@
 import type { KeyboardEvent, Ref } from 'react'
-import { Check } from 'lucide-react'
+import { BadgeCheck, Check } from 'lucide-react'
 import { useI18n } from '../i18n'
-import { THEMES, type ThemeId } from '../lib/themes'
+import { THEMES, isDefaultTheme, type ThemeId } from '../lib/themes'
 
 interface ThemeCardProps {
   themeId: ThemeId
@@ -16,9 +16,11 @@ interface ThemeCardProps {
 
 // Tarjeta de un tema con su vista previa en vivo. Los colores salen del registro de temas (lib/themes.ts), no de la pantalla.
 // Es un radio: `role="radio"` con `aria-checked`, dentro de un `radiogroup` (ThemePicker). La activa lleva el check y el anillo de acento.
+// f43: la del tema por defecto (`isDefaultTheme`, que sale de `DEFAULT_THEME`) lleva ademas una insignia de verificado junto al nombre, distinta del check.
 export function ThemeCard({ themeId, isActive, onSelect, tabIndex = 0, onKeyDown, ref }: ThemeCardProps) {
   const { t } = useI18n()
   const colors = THEMES[themeId].preview
+  const isDefault = isDefaultTheme(themeId)
 
   const handleKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Enter' || e.key === ' ') {
@@ -48,7 +50,15 @@ export function ThemeCard({ themeId, isActive, onSelect, tabIndex = 0, onKeyDown
         </div>
       </div>
       <div className="theme-card__label px-2 py-1.5 flex items-center justify-between gap-1">
-        <span className="theme-card__name">{t(THEMES[themeId].labelKey)}</span>
+        <span className="theme-card__title">
+          <span className="theme-card__name">{t(THEMES[themeId].labelKey)}</span>
+          {isDefault && (
+            <span className="theme-card__default" title={t('settings.themes.default')}>
+              <BadgeCheck size={14} strokeWidth={2.5} aria-hidden="true" />
+              <span className="sr-only">{t('settings.themes.default')}</span>
+            </span>
+          )}
+        </span>
         {isActive && <Check size={14} strokeWidth={3} className="theme-card__check" aria-hidden="true" />}
       </div>
     </div>

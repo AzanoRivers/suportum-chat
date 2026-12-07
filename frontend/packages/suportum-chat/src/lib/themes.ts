@@ -69,15 +69,15 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDefinition>> = {
     id: 'dark',
     labelKey: 'settings.themes.dark',
     colorScheme: 'dark',
-    preview: { bg: '#0a0a0f', surface: '#111118', accent: '#6366f1', text: '#e2e8f0' },
-    noteSurface: '#111118',
+    preview: { bg: '#21212c', surface: '#2c2c3a', accent: '#6366f1', text: '#e2e8f0' },
+    noteSurface: '#2c2c3a',
   },
   'cyber-soft': {
     id: 'cyber-soft',
     labelKey: 'settings.themes.cyber-soft',
     colorScheme: 'dark',
-    preview: { bg: '#0d1117', surface: '#161b27', accent: '#818cf8', text: '#c9d1d9' },
-    noteSurface: '#161b27',
+    preview: { bg: '#212936', surface: '#2b3346', accent: '#818cf8', text: '#c9d1d9' },
+    noteSurface: '#2b3346',
   },
   'dusk': {
     id: 'dusk',
@@ -90,22 +90,22 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDefinition>> = {
     id: 'matrix',
     labelKey: 'settings.themes.matrix',
     colorScheme: 'dark',
-    preview: { bg: '#000a00', surface: '#060f06', accent: '#00c41e', text: '#e0fce0' },
-    noteSurface: '#060f06',
+    preview: { bg: '#1a321a', surface: '#244224', accent: '#00c41e', text: '#e0fce0' },
+    noteSurface: '#244224',
   },
   'cyber-human': {
     id: 'cyber-human',
     labelKey: 'settings.themes.cyber-human',
     colorScheme: 'dark',
-    preview: { bg: '#150b28', surface: '#1f1040', accent: '#e040fb', text: '#f0e6ff' },
-    noteSurface: '#1f1040',
+    preview: { bg: '#251740', surface: '#2e1c54', accent: '#e040fb', text: '#f0e6ff' },
+    noteSurface: '#2e1c54',
   },
   'stranger-things': {
     id: 'stranger-things',
     labelKey: 'settings.themes.stranger-things',
     colorScheme: 'dark',
-    preview: { bg: '#0c0919', surface: '#14102a', accent: '#e84820', text: '#f0ead8' },
-    noteSurface: '#14102a',
+    preview: { bg: '#211b3c', surface: '#29234d', accent: '#e84820', text: '#f0ead8' },
+    noteSurface: '#29234d',
   },
   'light': {
     id: 'light',
@@ -138,6 +138,11 @@ export const THEME_IDS: readonly ThemeId[] = [
 ]
 
 export const DEFAULT_THEME: ThemeId = THEME_CREW_DRAGON
+
+/** Es el tema por defecto del chat: su tarjeta del selector lleva la insignia de verificado (f43). La decision sale de `DEFAULT_THEME`. */
+export function isDefaultTheme(id: ThemeId): boolean {
+  return id === DEFAULT_THEME
+}
 
 /** Es un id actual del registro (no acepta el alias obsoleto: para eso esta `normalizeTheme`). */
 export function isThemeId(value: unknown): value is ThemeId {

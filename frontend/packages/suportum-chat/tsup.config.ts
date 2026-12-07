@@ -14,8 +14,8 @@ export default defineConfig({
   external: ['react', 'react-dom'],
   clean: true,
   esbuildPlugins: [widgetCssPlugin()],
-  // El sonido de aviso viaja dentro del paquete, sin pedir archivos extra al sitio que lo integra.
-  loader: { '.wav': 'dataurl' },
+  // Los sonidos (aviso de mensaje y Stranger Things de f43) viajan dentro del paquete, sin pedir archivos extra al sitio que lo integra.
+  loader: { '.wav': 'dataurl', '.mp3': 'dataurl' },
   minify: true,
   sourcemap: false,
   treeshake: true,

@@ -1,10 +1,12 @@
 /* ══════════════════════════════════════════════════════════════════
    Tema Dark (f42, portado de CartumCMS). Oscuro neutro con acento indigo y segundo color cian.
 
-   Mismo conjunto de tokens que crew-dragon.css (tests/themeTokens.test.mts). Los 11 colores de Cartum entran sin cambios:
+   Mismo conjunto de tokens que crew-dragon.css (tests/themeTokens.test.mts). Los colores de Cartum entran sin cambios salvo los fondos, el borde y el muted (f43):
    bg, surface y surface-2 son los fondos; border el borde; primary es el acento de Suportum; text y muted el texto; danger,
    success y warning los estados cancelado, completado y pendiente. El accent de Cartum alimenta chispas, comandos, piso y
    el estado activo. Los demas estados y los de pago toman la paleta del esquema oscuro de Suportum.
+   f43: los fondos se aclaran por comodidad conservando el matiz de Cartum (misma H de HSL, saturacion parecida), y el borde y el
+   muted se recalculan para los umbrales de contraste. Border subtle y strong, velos, gradientes y --rgb-base siguen a los fondos.
    Un var() se resuelve donde se declara: los derivados van en este mismo bloque.
    ══════════════════════════════════════════════════════════════════ */
 
@@ -14,32 +16,32 @@
   --sb-thumb-hover: rgba(99, 102, 241, 0.48);
   --sb-track: transparent;
 
-  /* Paleta de Cartum: bg, surface, surface-2 */
-  --color-bg-base: #0a0a0f;
-  --color-bg-surface: #111118;
-  --color-bg-elevated: #1a1a24;
-  --color-bg-overlay: rgba(10, 10, 15, 0.94);
-  --color-bg-glass: rgba(17, 17, 24, 0.88);
+  /* Fondos: matiz de Cartum, mas claros (f43) */
+  --color-bg-base: #21212c;
+  --color-bg-surface: #2c2c3a;
+  --color-bg-elevated: #353545;
+  --color-bg-overlay: rgba(33, 33, 44, 0.94);
+  --color-bg-glass: rgba(44, 44, 58, 0.88);
   /* Velo translucido de los overlays de pantalla completa (dialogos, mantenimiento, aviso de sesion) */
-  --color-scrim: rgba(10, 10, 15, 0.55);
-  --color-overlay: rgba(10, 10, 15, 0.75);
-  --color-overlay-heavy: rgba(10, 10, 15, 0.94);
+  --color-scrim: rgba(33, 33, 44, 0.55);
+  --color-overlay: rgba(33, 33, 44, 0.75);
+  --color-overlay-heavy: rgba(33, 33, 44, 0.94);
 
   /* Fondos de superficie: panel de vidrio (ventana flotante) y fondo de las pantallas (home, login, registro, setup) */
   --bg-panel-glass: linear-gradient(
     158deg,
-    rgba(8, 8, 11, 0.98) 0%,
-    rgba(14, 14, 20, 0.96) 48%,
-    rgba(17, 17, 24, 0.93) 100%
+    rgba(29, 29, 38, 0.98) 0%,
+    rgba(39, 39, 51, 0.96) 48%,
+    rgba(44, 44, 58, 0.93) 100%
   );
   --bg-widget:
     radial-gradient(ellipse 110% 55% at 25% 0%, rgba(var(--rgb-accent), 0.055) 0%, transparent 65%),
-    radial-gradient(ellipse 70% 45% at 85% 100%, rgba(26, 26, 36, 0.45) 0%, transparent 60%),
-    linear-gradient(168deg, #08080b 0%, #0a0a0f 30%, #0e0e14 62%, #111118 100%);
+    radial-gradient(ellipse 70% 45% at 85% 100%, rgba(53, 53, 69, 0.45) 0%, transparent 60%),
+    linear-gradient(168deg, #1d1d26 0%, #21212c 30%, #272733 62%, #2c2c3a 100%);
 
-  --color-border-subtle: #1a1a24;
-  --color-border-default: #2a2a38;
-  --color-border-strong: #6a6d78;
+  --color-border-subtle: #373748;
+  --color-border-default: #4d4d63;
+  --color-border-strong: #818394;
 
   --color-text-primary: #e2e8f0;
   --color-text-secondary: rgba(226, 232, 240, 0.72);
@@ -81,7 +83,7 @@
   --color-text-tooltip: var(--color-text-secondary);
 
   /* Texto sobre superficies de color solido: el de mayor contraste (blanco o casi negro) */
-  --color-text-on-accent: #000814;
+  --color-text-on-accent: #000000;
   --color-text-on-accent-solid: var(--color-text-on-accent);
   --color-text-on-danger: #000814;
   --color-text-on-notify: #1a1200;
@@ -100,7 +102,7 @@
   /* Sombras proyectadas. */
   --rgb-shadow: 0, 0, 0;
   /* Sombras y fondos del color de la base (visor de imagenes, botones de acento). */
-  --rgb-base: 10, 10, 15;
+  --rgb-base: 33, 33, 44;
 
   /* Colores de los argumentos de los comandos "/" (ver lib/commandTokens.ts). El comando va en el segundo color de Cartum. */
   --arg-command: #22d3ee;

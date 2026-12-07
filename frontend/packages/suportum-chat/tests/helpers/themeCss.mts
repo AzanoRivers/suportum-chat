@@ -49,3 +49,36 @@ export function deltaE(a: string, b: string): number {
   const q = toLab(b)
   return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2])
 }
+
+/** HSL de un hex de 6 digitos: matiz en grados, saturacion y luminosidad en porcentaje (0 a 100). */
+export function toHsl(hex: string): { h: number; s: number; l: number } {
+  const n = parseInt(hex.slice(1), 16)
+  const r = ((n >> 16) & 255) / 255
+  const g = ((n >> 8) & 255) / 255
+  const b = (n & 255) / 255
+  const max = Math.max(r, g, b)
+  const min = Math.min(r, g, b)
+  const l = (max + min) / 2
+  if (max === min) return { h: 0, s: 0, l: l * 100 }
+  const d = max - min
+  const s = l > 0.5 ? d / (2 - max - min) : d / (max + min)
+  let h = max === r ? (g - b) / d + (g < b ? 6 : 0) : max === g ? (b - r) / d + 2 : (r - g) / d + 4
+  h *= 60
+  return { h, s: s * 100, l: l * 100 }
+}
+
+/** Distancia angular entre dos matices, en grados (0 a 180). */
+export function hueDistance(a: number, b: number): number {
+  const d = Math.abs(a - b) % 360
+  return d > 180 ? 360 - d : d
+}
+
+/** Hex del `rgba(r, g, b, a)` de un token compuesto sobre un fondo opaco. Null si el valor no es un rgba simple. */
+export function compositeOver(rgba: string | null, backdrop: string): string | null {
+  const m = rgba === null ? null : /^rgba\(\s*(\d+),\s*(\d+),\s*(\d+),\s*([0-9.]+)\s*\)$/.exec(rgba)
+  if (!m) return null
+  const a = Number(m[4])
+  const bd = parseInt(backdrop.slice(1), 16)
+  const mixed = [Number(m[1]), Number(m[2]), Number(m[3])].map((v, i) => Math.round(v * a + (((bd >> (16 - 8 * i)) & 255) * (1 - a))))
+  return `#${mixed.map((v) => v.toString(16).padStart(2, '0')).join('')}`
+}

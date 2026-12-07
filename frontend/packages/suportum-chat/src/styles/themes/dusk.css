@@ -1,10 +1,11 @@
 /* ══════════════════════════════════════════════════════════════════
    Tema Dusk (f42, portado de CartumCMS). Azul crepuscular con acento lavanda y segundo color celeste.
 
-   Mismo conjunto de tokens que crew-dragon.css (tests/themeTokens.test.mts). Los 11 colores de Cartum entran sin cambios:
+   Mismo conjunto de tokens que crew-dragon.css (tests/themeTokens.test.mts). Los colores de Cartum entran sin cambios salvo el muted (f43):
    bg, surface y surface-2 son los fondos; border el borde; primary es el acento de Suportum; text y muted el texto; danger,
    success y warning los estados cancelado, completado y pendiente. El accent de Cartum alimenta chispas, comandos, piso y
    el estado activo. Los demas estados y los de pago toman la paleta del esquema oscuro de Suportum.
+   f43: el muted se aclara en su mismo matiz para llegar a 4.5 sobre surface y elevated. Los fondos de Dusk no cambian.
    Un var() se resuelve donde se declara: los derivados van en este mismo bloque.
    ══════════════════════════════════════════════════════════════════ */
 
@@ -14,7 +15,7 @@
   --sb-thumb-hover: rgba(129, 140, 248, 0.48);
   --sb-track: transparent;
 
-  /* Paleta de Cartum: bg, surface, surface-2 */
+  /* Paleta de Cartum: bg, surface, surface-2 (sin cambios en f43) */
   --color-bg-base: #1f2d42;
   --color-bg-surface: #273652;
   --color-bg-elevated: #2f4060;
@@ -43,8 +44,8 @@
 
   --color-text-primary: #dce8f5;
   --color-text-secondary: rgba(220, 232, 245, 0.72);
-  --color-text-muted: #6d8fa8;
-  --color-text-label: #6d8fa8;
+  --color-text-muted: #97afc1;
+  --color-text-label: #97afc1;
 
   /* El acento de Suportum es el primary de Cartum. El accent de Cartum pasa a chispas, comandos, piso y estado activo. */
   --color-accent: #818cf8;

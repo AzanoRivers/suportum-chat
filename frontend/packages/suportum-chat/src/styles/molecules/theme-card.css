@@ -26,6 +26,9 @@
   white-space: nowrap;
 }
 .theme-card__check { flex: none; color: var(--color-accent); }
+/* f43: nombre e insignia de tema por defecto en una fila que se recorta por el nombre, nunca por la insignia ni el check. */
+.theme-card__title { display: flex; flex: 1 1 auto; align-items: center; gap: 4px; min-width: 0; }
+.theme-card__default { display: inline-flex; flex: none; align-items: center; color: var(--color-accent); }
 @media (hover: hover) {
   .theme-card--inactive:hover { border-color: var(--color-border-strong); }
 }
