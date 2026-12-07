@@ -5,6 +5,15 @@
 .corner-safe.corner-right { right: max(24px, env(safe-area-inset-right, 0px)); }
 .corner-safe.corner-left { left: max(24px, env(safe-area-inset-left, 0px)); }
 
+/* Ventana abierta (f40): en escritorio (lg) Tailwind pone 24 px del borde con `lg:bottom-6` etc. y esto lo sube a la zona segura si es
+   mayor. En movil la ventana es `fixed inset-0`, por eso nada de esto aplica fuera de la media query. */
+@media (min-width: 1024px) {
+  .window-safe.corner-bottom { bottom: max(24px, env(safe-area-inset-bottom, 0px)); }
+  .window-safe.corner-top { top: max(24px, env(safe-area-inset-top, 0px)); }
+  .window-safe.corner-right { right: max(24px, env(safe-area-inset-right, 0px)); }
+  .window-safe.corner-left { left: max(24px, env(safe-area-inset-left, 0px)); }
+}
+
 /* Barra minimizada */
 .mini-bar { display: flex; align-items: center; gap: 10px; padding: 0 1rem; height: 56px; width: 100%; }
 .mini-bar__icon-wrap {

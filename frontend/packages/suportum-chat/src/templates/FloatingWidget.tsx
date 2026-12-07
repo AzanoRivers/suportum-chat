@@ -34,7 +34,7 @@ import { disconnectSocket } from '../lib/socket'
 import { setBaseUrl } from '../lib/config'
 import { setPersistence } from '../lib/safeStorage'
 import { WIDGET_CSS } from '../lib/widgetCss'
-import { cornerClasses, isLeftCorner } from '../lib/buttonPosition'
+import { cornerClasses, isLeftCorner, windowCornerClasses } from '../lib/buttonPosition'
 import { useActiveKeyStore } from '../store/activeKeyStore'
 import { resolveApiKey } from '../lib/socketKey'
 import { hydrateChatSound, hydratePageSizes } from '../store/hydratePrefs'
@@ -328,7 +328,8 @@ function SuportumChatInner({
         {...swipeHandlers}
         className={[
           'fixed inset-0 z-(--suportum-z-root) flex flex-col',
-          'lg:inset-auto lg:bottom-6 lg:right-6 lg:w-[430px]',
+          'lg:inset-auto lg:w-[430px]',
+          windowCornerClasses(position),
           'lg:rounded-lg',
           'border border-(--color-border-default)',
           'shadow-[0_24px_64px_rgba(var(--rgb-base),0.85)]',

@@ -43,6 +43,21 @@ export function cornerClasses(position: Position): string {
   return CORNER_CLASSES[position]
 }
 
+// Ventana abierta (f40): en movil ocupa toda la pantalla (`fixed inset-0`), asi que el anclaje va solo con variantes `lg:`. Las clases
+// `corner-*` dan el origen de las animaciones de entrada, cierre, minimizar y restaurar; `window-safe` sube el margen a la zona segura
+// (solo en escritorio, ver floating-widget.css). Clases literales para que el escaner de Tailwind las vea.
+const WINDOW_CORNER_CLASSES: Record<Position, string> = {
+  'bottom-right': 'lg:bottom-6 lg:right-6 window-safe corner-bottom corner-right',
+  'bottom-left': 'lg:bottom-6 lg:left-6 window-safe corner-bottom corner-left',
+  'top-right': 'lg:top-6 lg:right-6 window-safe corner-top corner-right',
+  'top-left': 'lg:top-6 lg:left-6 window-safe corner-top corner-left',
+}
+
+/** Clases de anclaje de la ventana abierta en escritorio: misma esquina y mismo margen que el boton y la barra minimizada. */
+export function windowCornerClasses(position: Position): string {
+  return WINDOW_CORNER_CLASSES[position]
+}
+
 /** La esquina esta en el lado izquierdo (la barra minimizada se cierra y anima desde ese lado). */
 export function isLeftCorner(position: Position): boolean {
   return position.endsWith('left')

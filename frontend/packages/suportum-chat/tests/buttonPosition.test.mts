@@ -11,6 +11,7 @@ import {
   isPositionReady,
   parsePosition,
   resolvePosition,
+  windowCornerClasses,
 } from '../src/lib/buttonPosition.ts'
 import {
   clearPersonalPosition,
@@ -331,4 +332,69 @@ test('llegada con glitch: solo cuando el boton aparece despues de esperar, una v
   const button = src('templates/ChatButton.tsx')
   assert.ok(button.includes('useState(arrive)'), 'se lee solo al montar')
   assert.ok(button.includes("' chat-btn-wrap--arrive'"))
+})
+
+test('f40 windowCornerClasses: 4 esquinas con variantes lg, bottom-right como siempre', () => {
+  assert.equal(windowCornerClasses('bottom-right'), 'lg:bottom-6 lg:right-6 window-safe corner-bottom corner-right')
+  assert.equal(windowCornerClasses('bottom-left'), 'lg:bottom-6 lg:left-6 window-safe corner-bottom corner-left')
+  assert.equal(windowCornerClasses('top-right'), 'lg:top-6 lg:right-6 window-safe corner-top corner-right')
+  assert.equal(windowCornerClasses('top-left'), 'lg:top-6 lg:left-6 window-safe corner-top corner-left')
+  for (const c of CORNERS) {
+    const classes = windowCornerClasses(c).split(' ')
+    // El anclaje solo en escritorio: ninguna utilidad de borde sin prefijo lg (en movil la ventana es inset-0).
+    assert.equal(classes.some((k) => /^(top|bottom|left|right)-\d/.test(k)), false, c)
+    // Mismas esquinas y mismo margen que el boton y la barra minimizada.
+    const [v, h] = c.split('-')
+    assert.ok(classes.includes(`lg:${v}-6`) && classes.includes(`lg:${h}-6`) && classes.includes(`corner-${v}`) && classes.includes(`corner-${h}`), c)
+    assert.ok(cornerClasses(c).includes(`${v}-6`) && cornerClasses(c).includes(`${h}-6`), c)
+  }
+})
+
+test('f40 cableado: la ventana abierta usa la esquina efectiva, no clases fijas', () => {
+  const widget = src('templates/FloatingWidget.tsx')
+  assert.ok(widget.includes('windowCornerClasses(position)'))
+  assert.ok(widget.includes("'lg:inset-auto lg:w-[430px]'"))
+  assert.equal(widget.includes('lg:bottom-6'), false)
+  assert.equal(widget.includes('lg:right-6'), false)
+  // Ventana, barra y boton leen la misma `position` de useButtonPosition: cambiarla con la ventana abierta cambia el anclaje al render.
+  assert.equal(widget.split('useButtonPosition(').length - 1, 1)
+  assert.equal(/style=\{\{/.test(widget), false)
+})
+
+test('f40 CSS: origenes por esquina en entrada, cierre, minimizar y restaurar; margen seguro y alto acotado', () => {
+  const anim = src('styles/animations.css')
+  for (const [v, h] of [['bottom', 'right'], ['bottom', 'left'], ['top', 'right'], ['top', 'left']]) {
+    for (const cls of ['widget-enter', 'widget-exit']) {
+      assert.ok(anim.includes(`.${cls}.corner-${v}.corner-${h} { transform-origin: ${v} ${h}; }`), `${cls} ${v}-${h}`)
+    }
+  }
+  // Defecto intacto: sin modificador, las bases siguen en bottom right / bottom center.
+  assert.match(anim, /\.widget-enter \{\s*transform-origin: bottom right;/)
+  assert.match(anim, /\.widget-exit \{\s*transform-origin: bottom right;/)
+  assert.match(anim, /\.widget-minimize-exit \{\s*transform-origin: bottom center;/)
+  assert.match(anim, /\.widget-restore-enter \{\s*transform-origin: bottom center;/)
+  assert.ok(anim.includes('.widget-minimize-exit.corner-bottom, .widget-restore-enter.corner-bottom { transform-origin: bottom center; }'))
+  assert.ok(anim.includes('.widget-minimize-exit.corner-top, .widget-restore-enter.corner-top { transform-origin: top center; }'))
+  // La barra cierra hacia el lado de la esquina.
+  assert.ok(anim.includes('.bar-close-exit.bar-origin-left { transform-origin: left center; }'))
+
+  const css = src('styles/templates/floating-widget.css')
+  const win = css.slice(css.indexOf('@media (min-width: 1024px) {'), css.indexOf('/* Barra minimizada */'))
+  for (const [cls, prop] of [['bottom', 'bottom'], ['top', 'top'], ['right', 'right'], ['left', 'left']]) {
+    assert.ok(win.includes(`.window-safe.corner-${cls} { ${prop}: max(24px, env(safe-area-inset-${prop}, 0px)); }`), cls)
+  }
+  assert.equal(css.slice(0, css.indexOf('@media (min-width: 1024px) {')).includes('window-safe'), false, 'el margen seguro de la ventana solo en escritorio')
+
+  const util = src('styles/utilities.css')
+  const desktop = util.slice(util.indexOf('@media (min-width: 1024px)'), util.indexOf('/* ── Scroll interno'))
+  assert.ok(desktop.includes('height: 600px;'))
+  assert.ok(desktop.includes('max-height: calc(100vh - 48px);'))
+  assert.ok(desktop.indexOf('calc(100vh - 48px)') < desktop.indexOf('calc(100dvh - 48px)'), 'fallback vh antes de dvh')
+  assert.equal(/\d\s*rem/.test(win + desktop), false, 'sin rem en lo nuevo (el build lo convierte, pero lo nuevo va en px)')
+})
+
+test('f40 reduced-motion: las animaciones de la ventana siguen apagadas por JS', () => {
+  const widget = src('templates/FloatingWidget.tsx')
+  assert.ok(widget.includes("matchMedia('(prefers-reduced-motion: reduce)')"))
+  assert.ok(widget.includes('if (!prefersReducedMotion) {'))
 })

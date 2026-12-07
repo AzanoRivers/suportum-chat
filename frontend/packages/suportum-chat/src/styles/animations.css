@@ -40,6 +40,12 @@
   animation: suportum-widget-open 260ms cubic-bezier(0, 0, 0.2, 1) forwards;
 }
 
+/* Origen en la esquina elegida (f40): la ventana se despliega y se recoge desde donde esta el boton. */
+.widget-enter.corner-bottom.corner-right { transform-origin: bottom right; }
+.widget-enter.corner-bottom.corner-left { transform-origin: bottom left; }
+.widget-enter.corner-top.corner-right { transform-origin: top right; }
+.widget-enter.corner-top.corner-left { transform-origin: top left; }
+
 @keyframes suportum-widget-close {
   from { opacity: 1; transform: scale(1);    }
   to   { opacity: 0; transform: scale(0.08); }
@@ -49,6 +55,11 @@
   animation: suportum-widget-close 210ms cubic-bezier(0.4, 0, 1, 1) forwards;
   pointer-events: none;
 }
+
+.widget-exit.corner-bottom.corner-right { transform-origin: bottom right; }
+.widget-exit.corner-bottom.corner-left { transform-origin: bottom left; }
+.widget-exit.corner-top.corner-right { transform-origin: top right; }
+.widget-exit.corner-top.corner-left { transform-origin: top left; }
 
 /* ── Widget: minimizar / restaurar ─────────────────────────────── */
 @keyframes suportum-minimize-down {
@@ -69,6 +80,10 @@
   transform-origin: bottom center;
   animation: suportum-restore-up 260ms cubic-bezier(0, 0, 0.2, 1) forwards;
 }
+
+/* La ventana y la barra miden lo mismo y comparten esquina: horizontal al centro, vertical en el borde de la esquina (f40) */
+.widget-minimize-exit.corner-bottom, .widget-restore-enter.corner-bottom { transform-origin: bottom center; }
+.widget-minimize-exit.corner-top, .widget-restore-enter.corner-top { transform-origin: top center; }
 
 @keyframes suportum-bar-close {
   from { opacity: 1; transform: scaleX(1); }

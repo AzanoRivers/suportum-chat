@@ -4,8 +4,11 @@
   height: 100dvh;
 }
 @media (min-width: 1024px) {
+  /* Nunca se sale de la pantalla en una esquina de arriba o de abajo (f40): 2 x 24 px de margen. Tambien limita al tamano expandido. */
   .widget-full-height {
     height: 600px;
+    max-height: calc(100vh - 48px);
+    max-height: calc(100dvh - 48px);
   }
 }
 
