@@ -20,7 +20,9 @@
   }
   .app-launcher > .app-tooltip--up { transform: translate(-50%, -100%); }
   /* Tema claro: el color del app se oscurece en el titulo para sostener contraste AA */
-  .theme-light-clean .app-launcher > .app-tooltip { --tip-title: color-mix(in srgb, var(--tip-c) 45%, var(--color-text-primary)); }
+  .theme-light-clean .app-launcher > .app-tooltip,
+  .theme-light .app-launcher > .app-tooltip,
+  .theme-le-art .app-launcher > .app-tooltip { --tip-title: color-mix(in srgb, var(--tip-c) 45%, var(--color-text-primary)); }
 
   .app-tooltip-panel {
     position: relative;
@@ -44,7 +46,9 @@
     overflow-wrap: break-word;
     opacity: 0;
   }
-  .theme-light-clean .app-tooltip-panel {
+  .theme-light-clean .app-tooltip-panel,
+  .theme-light .app-tooltip-panel,
+  .theme-le-art .app-tooltip-panel {
     background: color-mix(in srgb, var(--color-bg-surface) 94%, transparent);
     box-shadow: 0 0 8px color-mix(in srgb, var(--tip-c) 20%, transparent), 0 3px 10px rgba(var(--rgb-ink), 0.18);
   }

@@ -121,7 +121,7 @@ The widget renders a floating button. When opened, users sign in and the UI adap
 | `apiUrl` | `string` | Yes | | Base URL of the Suportum backend |
 | `apiKey` | `string` | No | | Project API key. Omit to show the first-time Setup Wizard |
 | `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | No | `'bottom-right'` | Widget button position |
-| `theme` | `'crew-dragon' \| 'light-clean'` (`'dark-dragon'` is a deprecated alias of `'crew-dragon'`) | No | `'crew-dragon'` | Visual theme |
+| `theme` | `'crew-dragon' \| 'light-clean' \| 'dark' \| 'cyber-soft' \| 'dusk' \| 'matrix' \| 'cyber-human' \| 'stranger-things' \| 'light' \| 'le-art'` (`'dark-dragon'` is a deprecated alias of `'crew-dragon'`) | No | `'crew-dragon'` | Visual theme |
 | `locale` | `'en' \| 'es'` | No | `'en'` | Language for the widget interface |
 
 ---
@@ -337,7 +337,7 @@ export default function App() {
 | `apiUrl` | `string` | Si | | URL base del backend Suportum |
 | `apiKey` | `string` | No | | Clave de API del proyecto. Omitir para mostrar el Setup Wizard |
 | `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | No | `'bottom-right'` | Posicion del boton flotante |
-| `theme` | `'crew-dragon' \| 'light-clean'` (`'dark-dragon'` es un alias obsoleto de `'crew-dragon'`) | No | `'crew-dragon'` | Tema visual |
+| `theme` | `'crew-dragon' \| 'light-clean' \| 'dark' \| 'cyber-soft' \| 'dusk' \| 'matrix' \| 'cyber-human' \| 'stranger-things' \| 'light' \| 'le-art'` (`'dark-dragon'` es un alias obsoleto de `'crew-dragon'`) | No | `'crew-dragon'` | Tema visual |
 | `locale` | `'en' \| 'es'` | No | `'en'` | Idioma de la interfaz |
 
 ---

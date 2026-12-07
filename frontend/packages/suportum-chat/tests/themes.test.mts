@@ -35,8 +35,8 @@ beforeEach(() => {
   setStorageBackend(null)
 })
 
-test('el registro tiene crew-dragon (defecto) y light-clean, y cada entrada es coherente', () => {
-  assert.deepEqual([...THEME_IDS], ['crew-dragon', 'light-clean'])
+test('el registro tiene los 10 temas en orden (crew-dragon por defecto), y cada entrada es coherente', () => {
+  assert.deepEqual([...THEME_IDS], ['crew-dragon', 'light-clean', 'dark', 'cyber-soft', 'dusk', 'matrix', 'cyber-human', 'stranger-things', 'light', 'le-art'])
   assert.equal(DEFAULT_THEME, 'crew-dragon')
   for (const id of THEME_IDS) {
     const def = THEMES[id]
@@ -67,7 +67,7 @@ test('normalizeTheme: el id viejo da crew-dragon, los actuales se conservan, lo 
   assert.equal(normalizeTheme('crew-dragon'), 'crew-dragon')
   assert.equal(normalizeTheme('light-clean'), 'light-clean')
   assert.equal(normalizeTheme('  dark-dragon '), 'crew-dragon')
-  for (const bad of ['', 'dark', 'DARK-DRAGON', 'theme-crew-dragon', null, undefined, 0, 1, true, {}, [], () => 1, 'toString', 'constructor', '__proto__', 'hasOwnProperty']) {
+  for (const bad of ['', 'DARK-DRAGON', 'Dark', 'LIGHT', 'theme-crew-dragon', null, undefined, 0, 1, true, {}, [], () => 1, 'toString', 'constructor', '__proto__', 'hasOwnProperty']) {
     assert.equal(normalizeTheme(bad), DEFAULT_THEME, String(bad))
   }
 })

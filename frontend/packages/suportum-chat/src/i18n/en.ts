@@ -878,6 +878,14 @@ export const en = {
     themes: {
       'crew-dragon': 'Crew Dragon',
       'light-clean': 'Light Clean',
+      dark: 'Dark',
+      'cyber-soft': 'Cyber Soft',
+      dusk: 'Dusk',
+      matrix: 'Matrix',
+      'cyber-human': 'Cyber Human',
+      'stranger-things': 'Stranger Things',
+      light: 'Light',
+      'le-art': "Le'Art",
     },
     languages: {
       en: 'English',

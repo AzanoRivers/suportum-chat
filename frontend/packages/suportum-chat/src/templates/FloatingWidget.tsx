@@ -48,7 +48,7 @@ interface SuportumChatProps {
   apiKey: string
   position?: Position
   buttonLabel?: string
-  /** `'crew-dragon'` (defecto) o `'light-clean'`. `'dark-dragon'` es el id obsoleto de Crew Dragon: se sigue aceptando. */
+  /** Id de `THEME_IDS` (lib/themes.ts): `'crew-dragon'` (defecto), `'light-clean'` y los 8 de Cartum. `'dark-dragon'` es el id obsoleto de Crew Dragon: se sigue aceptando. */
   theme?: ThemeInput
   /**
    * 'en' o 'es' fuerzan ese idioma siempre. 'auto' (o no pasar la prop) detecta

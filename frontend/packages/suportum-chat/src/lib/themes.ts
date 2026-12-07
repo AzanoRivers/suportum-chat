@@ -20,13 +20,32 @@ export interface ThemeDefinition {
 /** Tema actual (antes `dark-dragon`). */
 export const THEME_CREW_DRAGON = 'crew-dragon'
 export const THEME_LIGHT_CLEAN = 'light-clean'
+// f42: temas portados de CartumCMS.
+export const THEME_DARK = 'dark'
+export const THEME_CYBER_SOFT = 'cyber-soft'
+export const THEME_DUSK = 'dusk'
+export const THEME_MATRIX = 'matrix'
+export const THEME_CYBER_HUMAN = 'cyber-human'
+export const THEME_STRANGER_THINGS = 'stranger-things'
+export const THEME_LIGHT = 'light'
+export const THEME_LE_ART = 'le-art'
 
 /** Id obsoleto de Crew Dragon: se sigue aceptando en el storage, en los ajustes del proyecto y en la prop `theme`. */
 export const LEGACY_THEME_ALIASES: Readonly<Record<string, ThemeId>> = {
   'dark-dragon': THEME_CREW_DRAGON,
 }
 
-export type ThemeId = typeof THEME_CREW_DRAGON | typeof THEME_LIGHT_CLEAN
+export type ThemeId =
+  | typeof THEME_CREW_DRAGON
+  | typeof THEME_LIGHT_CLEAN
+  | typeof THEME_DARK
+  | typeof THEME_CYBER_SOFT
+  | typeof THEME_DUSK
+  | typeof THEME_MATRIX
+  | typeof THEME_CYBER_HUMAN
+  | typeof THEME_STRANGER_THINGS
+  | typeof THEME_LIGHT
+  | typeof THEME_LE_ART
 
 /** Lo que puede llegar de fuera: un id actual o el id obsoleto (marcado como obsoleto en README y CHANGELOG). */
 export type ThemeInput = ThemeId | 'dark-dragon'
@@ -46,10 +65,77 @@ export const THEMES: Readonly<Record<ThemeId, ThemeDefinition>> = {
     preview: { bg: '#f8f8fc', surface: '#ffffff', accent: '#0066cc', text: '#1a1a2e' },
     noteSurface: '#ffffff',
   },
+  'dark': {
+    id: 'dark',
+    labelKey: 'settings.themes.dark',
+    colorScheme: 'dark',
+    preview: { bg: '#0a0a0f', surface: '#111118', accent: '#6366f1', text: '#e2e8f0' },
+    noteSurface: '#111118',
+  },
+  'cyber-soft': {
+    id: 'cyber-soft',
+    labelKey: 'settings.themes.cyber-soft',
+    colorScheme: 'dark',
+    preview: { bg: '#0d1117', surface: '#161b27', accent: '#818cf8', text: '#c9d1d9' },
+    noteSurface: '#161b27',
+  },
+  'dusk': {
+    id: 'dusk',
+    labelKey: 'settings.themes.dusk',
+    colorScheme: 'dark',
+    preview: { bg: '#1f2d42', surface: '#273652', accent: '#818cf8', text: '#dce8f5' },
+    noteSurface: '#273652',
+  },
+  'matrix': {
+    id: 'matrix',
+    labelKey: 'settings.themes.matrix',
+    colorScheme: 'dark',
+    preview: { bg: '#000a00', surface: '#060f06', accent: '#00c41e', text: '#e0fce0' },
+    noteSurface: '#060f06',
+  },
+  'cyber-human': {
+    id: 'cyber-human',
+    labelKey: 'settings.themes.cyber-human',
+    colorScheme: 'dark',
+    preview: { bg: '#150b28', surface: '#1f1040', accent: '#e040fb', text: '#f0e6ff' },
+    noteSurface: '#1f1040',
+  },
+  'stranger-things': {
+    id: 'stranger-things',
+    labelKey: 'settings.themes.stranger-things',
+    colorScheme: 'dark',
+    preview: { bg: '#0c0919', surface: '#14102a', accent: '#e84820', text: '#f0ead8' },
+    noteSurface: '#14102a',
+  },
+  'light': {
+    id: 'light',
+    labelKey: 'settings.themes.light',
+    colorScheme: 'light',
+    preview: { bg: '#f8fafc', surface: '#ffffff', accent: '#6366f1', text: '#0f172a' },
+    noteSurface: '#ffffff',
+  },
+  'le-art': {
+    id: 'le-art',
+    labelKey: 'settings.themes.le-art',
+    colorScheme: 'light',
+    preview: { bg: '#f6f1fb', surface: '#fdfbff', accent: '#a855f7', text: '#2a1f3d' },
+    noteSurface: '#fdfbff',
+  },
 }
 
 /** Ids en el orden en que se muestran. */
-export const THEME_IDS: readonly ThemeId[] = ['crew-dragon', 'light-clean']
+export const THEME_IDS: readonly ThemeId[] = [
+  'crew-dragon',
+  'light-clean',
+  'dark',
+  'cyber-soft',
+  'dusk',
+  'matrix',
+  'cyber-human',
+  'stranger-things',
+  'light',
+  'le-art',
+]
 
 export const DEFAULT_THEME: ThemeId = THEME_CREW_DRAGON
 

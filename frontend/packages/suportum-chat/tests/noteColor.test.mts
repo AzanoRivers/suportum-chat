@@ -32,7 +32,7 @@ import {
   relativeLuminance,
   textOnColor,
 } from '../src/lib/noteColor.ts'
-import { THEMES } from '../src/lib/themes.ts'
+import { THEMES, THEME_IDS } from '../src/lib/themes.ts'
 
 test('isValidHex y normalizeHex: solo #rrggbb', () => {
   assert.equal(isValidHex('#ffaa00'), true)
@@ -106,7 +106,7 @@ test('textOnColor cumple AA (4.5) sobre cualquier color de una muestra completa'
 
 test('noteInk cumple AA sobre el fondo suave de cada tema para los colores rapidos y los extremos', () => {
   const colors = [...QUICK_COLORS.map((c) => c.hex), '#ffffff', '#000000', '#ffff00', '#0000ff']
-  for (const theme of ['crew-dragon', 'dark-dragon', 'light-clean'] as const) {
+  for (const theme of [...THEME_IDS, 'dark-dragon'] as const) {
     for (const hex of colors) {
       const bg = noteBackground(hex, theme)
       assert.ok(contrastRatio(bg, noteInk(hex, theme)) >= WCAG_AA_NORMAL, `${theme} ${hex}`)

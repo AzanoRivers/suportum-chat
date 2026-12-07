@@ -63,7 +63,7 @@ The widget mounts a floating button fixed to the screen. When clicked it opens a
 | `apiUrl` | `string` | - | Yes | Base URL of your Suportum backend (e.g. `https://chat.azanolabs.com`) |
 | `apiKey` | `string` | - | Yes | Project API key from the Suportum dashboard |
 | `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Screen corner of the floating button. The default position the admin saves in Settings (Style, "Default Chat Button Position") takes precedence over this prop, and each user can pick their own corner on their device (saved only under `suportum:position`, off with `persist={false}`), which takes precedence over both. Order: the user's own choice on this device, then the project position, then this prop, then `bottom-right`. The minimized bar follows the same corner. The open chat window stays at the bottom right on desktop |
-| `theme` | `'crew-dragon' \| 'light-clean'` (`'dark-dragon'` is a deprecated alias of `'crew-dragon'`) | `'crew-dragon'` | No | Visual theme. See [Themes](#themes). Persisted in `localStorage` (key `suportum:theme`) unless `persist={false}` |
+| `theme` | `'crew-dragon' \| 'light-clean' \| 'dark' \| 'cyber-soft' \| 'dusk' \| 'matrix' \| 'cyber-human' \| 'stranger-things' \| 'light' \| 'le-art'` (`'dark-dragon'` is a deprecated alias of `'crew-dragon'`) | `'crew-dragon'` | No | Visual theme. See [Themes](#themes). Persisted in `localStorage` (key `suportum:theme`) unless `persist={false}` |
 | `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` force that language. `'auto'` (or omitting the prop) detects the visitor's browser language, falling back to English if it's not Spanish. Manual language switches from the widget's own EN/ES toggle are remembered in `localStorage` (key `suportum:locale`) across reloads, unless `persist={false}` |
 | `buttonLabel` | `string` | `'Chat - Suportum'` | No | Label of the floating button. The label the admin saves in Settings (Style, "Chat Button Label") takes precedence over this prop. Order: project label, then this prop, then the default `Chat - Suportum`. Leaving the admin field empty falls back to the prop or the default |
 | `userToken` | `string` | - | No | Pre-load an existing JWT to skip the login screen |
@@ -79,6 +79,14 @@ The widget mounts a floating button fixed to the screen. When clicked it opens a
 |----|------|-------------|
 | `crew-dragon` | Crew Dragon | Deep blue with a cyan accent. The default. Formerly `dark-dragon` |
 | `light-clean` | Light Clean | Light background with a medium blue accent |
+| `dark` | Dark | Neutral dark with an indigo accent. From CartumCMS |
+| `cyber-soft` | Cyber Soft | Soft night blue with a lavender accent. From CartumCMS |
+| `dusk` | Dusk | Twilight blue with a lavender accent. From CartumCMS |
+| `matrix` | Matrix | Black with phosphor greens. From CartumCMS |
+| `cyber-human` | Cyber Human | Deep violet with a magenta accent. From CartumCMS |
+| `stranger-things` | Stranger Things | Violet night with a red-orange accent. From CartumCMS |
+| `light` | Light | Neutral light with an indigo accent. From CartumCMS |
+| `le-art` | Le'Art | Light lilac with a violet accent. From CartumCMS |
 
 - The `theme` prop sets the initial theme. The visitor's choice (Settings, Appearance) is remembered in `localStorage` under `suportum:theme`, unless `persist={false}`.
 - **Deprecated alias:** `dark-dragon` is the old id of Crew Dragon. It is still accepted in the `theme` prop, in a value stored in `localStorage` and in a project's `settings.theme`, and it is always read as `crew-dragon`. The widget only ever writes the new id. Unknown values fall back to `crew-dragon`.
@@ -217,7 +225,7 @@ By default (`persist={true}`) the widget remembers its preferences in the page's
 
 | Key | Content |
 |-----|---------|
-| `suportum:theme` | `crew-dragon` or `light-clean`, written when the user changes the theme (a stored `dark-dragon` is still read as `crew-dragon`) |
+| `suportum:theme` | One of the ten theme ids (`crew-dragon`, `light-clean`, `dark`, `cyber-soft`, `dusk`, `matrix`, `cyber-human`, `stranger-things`, `light`, `le-art`), written when the user changes the theme (a stored `dark-dragon` is still read as `crew-dragon`) |
 | `suportum:locale` | `en` or `es`, written when the user changes the language |
 | `suportum:pageSize` | list page size per device |
 | `suportum:position` | corner of the chat button chosen by the user on this device, written only when the user changes it (removed by "Use the project default") |
@@ -368,7 +376,7 @@ El widget monta un botón flotante fijo en la pantalla. Al hacer click abre un p
 | `apiUrl` | `string` | - | Si | URL base del backend Suportum (ej. `https://chat.azanolabs.com`) |
 | `apiKey` | `string` | - | Si | API key del proyecto desde el panel de Suportum |
 | `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Esquina en pantalla del botón flotante. La posición por defecto que el admin guarda en Ajustes (Estilo, "Posición por Defecto del Botón de Chat") manda sobre esta prop, y cada usuario puede elegir su propia esquina en su dispositivo (se guarda solo en `suportum:position`, apagable con `persist={false}`), que manda sobre ambas. Orden: la elección personal de este dispositivo, luego la posición del proyecto, luego esta prop, luego `bottom-right`. La barra minimizada sigue la misma esquina. La ventana abierta del chat queda abajo a la derecha en escritorio |
-| `theme` | `'crew-dragon' \| 'light-clean'` (`'dark-dragon'` es un alias obsoleto de `'crew-dragon'`) | `'crew-dragon'` | No | Tema visual. Ver [Temas](#temas). Se persiste en `localStorage` (clave `suportum:theme`) salvo con `persist={false}` |
+| `theme` | `'crew-dragon' \| 'light-clean' \| 'dark' \| 'cyber-soft' \| 'dusk' \| 'matrix' \| 'cyber-human' \| 'stranger-things' \| 'light' \| 'le-art'` (`'dark-dragon'` es un alias obsoleto de `'crew-dragon'`) | `'crew-dragon'` | No | Tema visual. Ver [Temas](#temas). Se persiste en `localStorage` (clave `suportum:theme`) salvo con `persist={false}` |
 | `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` fuerzan ese idioma. `'auto'` (o no pasar el prop) detecta el idioma del navegador del visitante, y cae a inglés si no es español. El toggle EN/ES propio del widget se recuerda en `localStorage` (clave `suportum:locale`) entre recargas, salvo con `persist={false}` |
 | `buttonLabel` | `string` | `'Chat - Suportum'` | No | Etiqueta del botón flotante. La etiqueta que el admin guarda en Ajustes (Estilo, "Etiqueta del Botón de Chat") manda sobre esta prop. Orden: etiqueta del proyecto, luego esta prop, luego el defecto `Chat - Suportum`. Si el campo del admin queda vacío se usa la prop o el defecto |
 | `userToken` | `string` | - | No | JWT pre-cargado para saltear la pantalla de login |
@@ -384,6 +392,14 @@ El widget monta un botón flotante fijo en la pantalla. Al hacer click abre un p
 |----|--------|-------------|
 | `crew-dragon` | Crew Dragon | Azul profundo con acento cian. Es el tema por defecto. Antes `dark-dragon` |
 | `light-clean` | Light Clean | Fondo claro con acento azul medio |
+| `dark` | Oscuro | Oscuro neutro con acento indigo. De CartumCMS |
+| `cyber-soft` | Cyber Soft | Azul noche suave con acento lavanda. De CartumCMS |
+| `dusk` | Dusk | Azul crepuscular con acento lavanda. De CartumCMS |
+| `matrix` | Matrix | Negro con verdes de fósforo. De CartumCMS |
+| `cyber-human` | Cyber Human | Violeta profundo con acento magenta. De CartumCMS |
+| `stranger-things` | Stranger Things | Noche violeta con acento rojo naranja. De CartumCMS |
+| `light` | Claro | Claro neutro con acento índigo. De CartumCMS |
+| `le-art` | Le'Art | Lila claro con acento violeta. De CartumCMS |
 
 - El prop `theme` fija el tema inicial. La elección del visitante (Ajustes, Apariencia) se recuerda en `localStorage` bajo `suportum:theme`, salvo con `persist={false}`.
 - **Alias obsoleto:** `dark-dragon` es el id viejo de Crew Dragon. Se sigue aceptando en el prop `theme`, en un valor guardado en `localStorage` y en el `settings.theme` de un proyecto, y siempre se lee como `crew-dragon`. El widget solo escribe el id nuevo. Un valor desconocido cae a `crew-dragon`.
@@ -522,7 +538,7 @@ Por defecto (`persist={true}`) el widget recuerda sus preferencias en el `localS
 
 | Clave | Contenido |
 |-------|-----------|
-| `suportum:theme` | `crew-dragon` o `light-clean`, se escribe cuando el usuario cambia el tema (un `dark-dragon` guardado se sigue leyendo como `crew-dragon`) |
+| `suportum:theme` | Uno de los diez ids de tema (`crew-dragon`, `light-clean`, `dark`, `cyber-soft`, `dusk`, `matrix`, `cyber-human`, `stranger-things`, `light`, `le-art`), se escribe cuando el usuario cambia el tema (un `dark-dragon` guardado se sigue leyendo como `crew-dragon`) |
 | `suportum:locale` | `en` o `es`, se escribe cuando el usuario cambia el idioma |
 | `suportum:pageSize` | tamano de pagina de las listas por dispositivo |
 | `suportum:position` | esquina del boton de chat elegida por el usuario en este dispositivo, se escribe solo cuando el usuario la cambia (la borra "Usar la del proyecto") |

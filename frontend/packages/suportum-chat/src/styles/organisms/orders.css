@@ -352,7 +352,9 @@
   font-weight: 700;
   font-variant-numeric: tabular-nums;
 }
-.theme-light-clean .order-detail__amount { color: var(--color-text-primary); }
+.theme-light-clean .order-detail__amount,
+.theme-light .order-detail__amount,
+.theme-le-art .order-detail__amount { color: var(--color-text-primary); }
 .order-detail__body {
   display: flex;
   flex: 1;

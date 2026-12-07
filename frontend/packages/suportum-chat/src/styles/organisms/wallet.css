@@ -168,8 +168,12 @@
   font-size: 0.75rem;
   font-weight: 700;
 }
-.theme-light-clean .wallet-card--asset .wallet-kind { color: var(--color-success); }
-.theme-light-clean .wallet-card--liability .wallet-kind { color: var(--color-danger); }
+.theme-light-clean .wallet-card--asset .wallet-kind,
+.theme-light .wallet-card--asset .wallet-kind,
+.theme-le-art .wallet-card--asset .wallet-kind { color: var(--color-success); }
+.theme-light-clean .wallet-card--liability .wallet-kind,
+.theme-light .wallet-card--liability .wallet-kind,
+.theme-le-art .wallet-card--liability .wallet-kind { color: var(--color-danger); }
 .wallet-tag {
   display: inline-flex;
   align-items: center;
@@ -201,8 +205,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.theme-light-clean .wallet-card--asset .wallet-card__op { color: var(--color-success); }
-.theme-light-clean .wallet-card--liability .wallet-card__op { color: var(--color-danger); }
+.theme-light-clean .wallet-card--asset .wallet-card__op,
+.theme-light .wallet-card--asset .wallet-card__op,
+.theme-le-art .wallet-card--asset .wallet-card__op { color: var(--color-success); }
+.theme-light-clean .wallet-card--liability .wallet-card__op,
+.theme-light .wallet-card--liability .wallet-card__op,
+.theme-le-art .wallet-card--liability .wallet-card__op { color: var(--color-danger); }
 .wallet-card__concept {
   display: -webkit-box;
   -webkit-box-orient: vertical;

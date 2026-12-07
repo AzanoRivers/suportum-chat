@@ -1,0 +1,133 @@
+/* ══════════════════════════════════════════════════════════════════
+   Tema Dusk (f42, portado de CartumCMS). Azul crepuscular con acento lavanda y segundo color celeste.
+
+   Mismo conjunto de tokens que crew-dragon.css (tests/themeTokens.test.mts). Los 11 colores de Cartum entran sin cambios:
+   bg, surface y surface-2 son los fondos; border el borde; primary es el acento de Suportum; text y muted el texto; danger,
+   success y warning los estados cancelado, completado y pendiente. El accent de Cartum alimenta chispas, comandos, piso y
+   el estado activo. Los demas estados y los de pago toman la paleta del esquema oscuro de Suportum.
+   Un var() se resuelve donde se declara: los derivados van en este mismo bloque.
+   ══════════════════════════════════════════════════════════════════ */
+
+.theme-dusk {
+  /* Scrollbar */
+  --sb-thumb: rgba(129, 140, 248, 0.22);
+  --sb-thumb-hover: rgba(129, 140, 248, 0.48);
+  --sb-track: transparent;
+
+  /* Paleta de Cartum: bg, surface, surface-2 */
+  --color-bg-base: #1f2d42;
+  --color-bg-surface: #273652;
+  --color-bg-elevated: #2f4060;
+  --color-bg-overlay: rgba(31, 45, 66, 0.94);
+  --color-bg-glass: rgba(39, 54, 82, 0.88);
+  /* Velo translucido de los overlays de pantalla completa (dialogos, mantenimiento, aviso de sesion) */
+  --color-scrim: rgba(31, 45, 66, 0.55);
+  --color-overlay: rgba(31, 45, 66, 0.75);
+  --color-overlay-heavy: rgba(31, 45, 66, 0.94);
+
+  /* Fondos de superficie: panel de vidrio (ventana flotante) y fondo de las pantallas (home, login, registro, setup) */
+  --bg-panel-glass: linear-gradient(
+    158deg,
+    rgba(23, 34, 50, 0.98) 0%,
+    rgba(35, 50, 74, 0.96) 48%,
+    rgba(39, 54, 82, 0.93) 100%
+  );
+  --bg-widget:
+    radial-gradient(ellipse 110% 55% at 25% 0%, rgba(var(--rgb-accent), 0.055) 0%, transparent 65%),
+    radial-gradient(ellipse 70% 45% at 85% 100%, rgba(47, 64, 96, 0.45) 0%, transparent 60%),
+    linear-gradient(168deg, #172232 0%, #1f2d42 30%, #24324c 62%, #273652 100%);
+
+  --color-border-subtle: #2e4059;
+  --color-border-default: #3d5270;
+  --color-border-strong: #75879f;
+
+  --color-text-primary: #dce8f5;
+  --color-text-secondary: rgba(220, 232, 245, 0.72);
+  --color-text-muted: #6d8fa8;
+  --color-text-label: #6d8fa8;
+
+  /* El acento de Suportum es el primary de Cartum. El accent de Cartum pasa a chispas, comandos, piso y estado activo. */
+  --color-accent: #818cf8;
+  --color-accent-dim: rgba(129, 140, 248, 0.1);
+  --color-accent-hover: #a1a9fa;
+  --color-accent-glow: rgba(129, 140, 248, 0.15);
+
+  --color-status-pending: #fbbf24;
+  --color-status-active: #38bdf8;
+  --color-status-taken: #A78BFA;
+  --color-status-completed: #4ade80;
+  --color-status-settled: #A3E635;
+  --color-status-cancelled: #f87171;
+  --color-status-priority: #D946EF;
+  --color-status-refund: #2DD4BF;
+  --color-status-closed: #F9A8D4;
+  /* Estado de pago interno (solo staff): paleta propia, distinta de la del estado de la orden. */
+  --color-pay-paid: #4ADE80;
+  --color-pay-partial: #2DD4BF;
+  --color-pay-voided: #94A3B8;
+  --color-pay-underpaid: #FB923C;
+  --color-pay-overpaid: #818CF8;
+  --color-pay-held: #D6A15A;
+  --color-warning: #fbbf24;
+  --color-notify: #FB923C;
+
+  /* Colores semanticos de uso: success, danger y warning de Cartum. */
+  --color-success: var(--color-status-completed);
+  --color-danger: var(--color-status-cancelled);
+  --color-late: var(--color-notify);
+  --color-text-ok: var(--color-status-active);
+  --color-text-caution: var(--color-warning);
+  --color-text-over-limit: var(--color-warning);
+  --color-text-tooltip: var(--color-text-secondary);
+
+  /* Texto sobre superficies de color solido: el de mayor contraste (blanco o casi negro) */
+  --color-text-on-accent: #000814;
+  --color-text-on-accent-solid: var(--color-text-on-accent);
+  --color-text-on-danger: #000814;
+  --color-text-on-notify: #1a1200;
+  --color-toggle-knob: #ffffff;
+
+  /* Triadas "r, g, b" para colores con transparencia (rgba(var(--rgb-x), a)). */
+  --rgb-accent: 129, 140, 248;
+  --rgb-active: 56, 189, 248;
+  --rgb-cancelled: 248, 113, 113;
+  --rgb-warning: 251, 191, 36;
+  --rgb-menu-danger: 248, 113, 113;
+  /* Tinta: el color del texto principal (para sombras suaves de tema claro). */
+  --rgb-ink: 220, 232, 245;
+  /* Velos de realce (hover, rayas, bordes finos): blanco sobre fondo oscuro. */
+  --rgb-veil: 255, 255, 255;
+  /* Sombras proyectadas. */
+  --rgb-shadow: 0, 0, 0;
+  /* Sombras y fondos del color de la base (visor de imagenes, botones de acento). */
+  --rgb-base: 31, 45, 66;
+
+  /* Colores de los argumentos de los comandos "/" (ver lib/commandTokens.ts). El comando va en el segundo color de Cartum. */
+  --arg-command: #38bdf8;
+  --arg-target: var(--color-text-primary);
+  --arg-time: var(--color-warning);
+  --arg-choice: var(--color-status-active);
+  --arg-reason: var(--color-status-cancelled);
+  --arg-message: var(--color-text-primary);
+
+  /* Capas de aberracion cromatica del efecto glitch (rojo y cian de VHS). Tambien las lee el canvas del captcha. */
+  --glitch-red: #ff2d55;
+  --glitch-cyan: #00e5ff;
+
+  /* Chispas del fondo del home (lib/sparks.ts). */
+  --spark-a: #f87171;
+  --spark-b: #38bdf8;
+  --spark-c: #ffffff;
+  /* Blanco calido de los +9 y +10 y del aviso de despegue. */
+  --spark-hot: #FFF1D0;
+  /* Segundo color de las chispas del cambio de idioma (pie del home). */
+  --spark-footer: #f87171;
+
+  /* Linea del piso en perspectiva del home: segundo color de Cartum. */
+  --color-grid: #38bdf8;
+}
+
+.theme-dusk {
+  color-scheme: dark;
+  color: var(--color-text-primary);
+}
