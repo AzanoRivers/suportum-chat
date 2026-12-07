@@ -6,6 +6,7 @@ import { readEnforceDomain, runOptimisticToggle, type ToggleResult } from '../li
 import { parseProjectResponse, type Project, type ProjectSettings } from '../lib/projectResponse'
 import { parseTheme } from '../lib/themes'
 import { useActiveKeyStore } from '../store/activeKeyStore'
+import { setCachedButtonLabel } from '../lib/brandingStore'
 
 export type { Project, ProjectSettings }
 
@@ -15,7 +16,7 @@ const PROJECT_PATH = '/api/v1/projects/me'
  * Proyecto del admin (`/projects/me`). Nunca lanza. La respuesta del backend es el proyecto plano (ver lib/projectResponse):
  * si no se puede leer o la peticion falla, `loadFailed` queda activo y `reload` reintenta (nada falla en silencio).
  */
-export function useProjectSettings(_apiUrl: string) {
+export function useProjectSettings(apiUrl: string) {
   const { setTheme } = useTheme()
   const [project, setProject] = useState<Project | null>(null)
   const [isLoading, setIsLoading] = useState(true)
@@ -68,6 +69,10 @@ export function useProjectSettings(_apiUrl: string) {
       // Aplicar tema si fue cambiado
       const savedTheme = parseTheme(data.settings?.theme)
       if (savedTheme) setTheme(savedTheme)
+      // Etiqueta del boton: el boton flotante cambia sin recargar la pagina (el servidor manda sobre lo enviado).
+      if (data.settings && 'button_label' in data.settings) {
+        setCachedButtonLabel(apiUrl, parsed ? parsed.settings?.button_label : data.settings.button_label)
+      }
       return { ok: true }
     } catch (err) {
       const code = err instanceof ApiError ? err.code : 'INTERNAL_ERROR'

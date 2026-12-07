@@ -7,6 +7,7 @@ import { useAutoRefreshOnMount } from '../hooks/useAutoRefreshOnMount'
 import { useSessionVerifier } from '../hooks/useSessionVerifier'
 import { useMessageAlert } from '../hooks/useMessageAlert'
 import { useOrderIntakeAlert } from '../hooks/useOrderIntakeAlert'
+import { useButtonLabel } from '../hooks/useButtonLabel'
 import { useDirectSync } from '../hooks/useDirectSync'
 import { useRoleNamesSync } from '../hooks/useRoleNamesSync'
 import { useBanState } from '../hooks/useBanState'
@@ -198,7 +199,8 @@ function SuportumChatInner({
     if (barAnimTimer.current) clearTimeout(barAnimTimer.current)
   }, [])
 
-  const label = buttonLabel ?? t('widget.support')
+  // Sin parpadeo: el texto visible (barra minimizada) aparece cuando la marca resolvio; el boton redondo solo lo usa como nombre accesible.
+  const { label, ready: labelReady } = useButtonLabel(apiUrl, buttonLabel, t('widget.defaultButtonLabel'))
   const swipeHandlers = useSwipeDown(handleClose)
 
   if (!isOpen) {
@@ -255,7 +257,7 @@ function SuportumChatInner({
               </svg>
             </div>
 
-            <span className="mini-bar__label">
+            <span className={['mini-bar__label', labelReady ? '' : 'mini-bar__label--pending'].filter(Boolean).join(' ')}>
               {label}
               {hasNewMessages && (
                 <span className="mini-bar__alert">

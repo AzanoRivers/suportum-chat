@@ -16,7 +16,10 @@
   flex: 1; font-size: 0.875rem; font-weight: 500;
   color: var(--color-text-secondary); letter-spacing: 0.02em;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  transition: opacity 150ms ease-out;
 }
+/* Mientras llega la marca el texto no se ve (evita que cambie de uno a otro) pero el espacio queda reservado */
+.mini-bar__label--pending { opacity: 0; }
 .mini-bar__alert { color: var(--color-notify); font-weight: 600; margin-left: 4px; }
 .mini-bar__alert-dot { --notify-dot-size: 0.6em; vertical-align: 0.05em; margin-left: 2px; }
 .mini-bar__actions { display: flex; gap: 6px; flex-shrink: 0; }

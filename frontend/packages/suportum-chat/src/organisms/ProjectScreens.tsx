@@ -182,7 +182,7 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
         <SettingsField
           label={t('settings.buttonLabel')}
           htmlFor="settings-button-label"
-          hint={fillTemplate(t('settings.appearance.hints.buttonLabel'), { max: String(BUTTON_LABEL_MAX) })}
+          hint={fillTemplate(t('settings.appearance.hints.buttonLabel'), { max: String(BUTTON_LABEL_MAX), default: t('widget.defaultButtonLabel') })}
         >
           <ButtonLabelField
             id="settings-button-label"

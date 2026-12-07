@@ -319,6 +319,11 @@ Spec: `features/31-feature-role-names.md`. The admin can change the names shown 
 - `PUT /api/v1/projects/role-names` (admin only). Strict body `{ client?, agent?, admin? }` (unknown fields, non strings and a body that is not an object are `400 VALIDATION_ERROR`). An absent field is not touched, an explicit `null` goes back to the default. Each name is trimmed and must have 1 to 24 characters, with no control characters or line breaks and no `<` or `>` (`422 ROLE_NAME_INVALID`). The resulting three names cannot repeat, ignoring case and accents, and that includes names already stored (`422 ROLE_NAME_DUPLICATE`). Nothing is saved if any field fails. Answers the same object as the GET. A call that changes nothing saves nothing and sends no event.
 - `DELETE /api/v1/projects/role-names` (admin only): removes `role_names` from `settings`, `204`.
 - `PATCH /projects/me` with `settings.role_names` goes through the same validation and normalization (`null` resets them).
+
+Spec: `features/32-feature-public-button-label.md`. The label of the floating chat button lives in `settings.button_label` (no migration, the rest of `settings` is kept) and the widget reads it before login.
+
+- `GET /api/v1/setup/branding` (public, same auth and rate limit as before) returns `{ logo_url, project_name, button_label }`. `button_label` is the trimmed text (at most 60 characters, cut to 60 if the stored value is longer) or `null` when it is missing, empty, only spaces or not a string. With no project: `{ logo_url: null, project_name: null, button_label: null }`.
+- `PATCH /projects/me` with `settings.button_label`: it must be a string, trimmed, 1 to 60 characters, with no control characters or line breaks and no `<` or `>` (`422 BUTTON_LABEL_INVALID`, also for a non string). `null`, an empty string or only spaces removes the key. Nothing is saved if it fails. No socket event is sent.
 - Security events `role_names_changed` and `role_names_reset`: `{ user_id, roles }` with the touched internal roles, never the texts.
 - Socket.IO: after a change or reset the server emits `roles:updated` (no payload) to every socket of the project namespace (`/<api_key>`) so clients reload the names.
 
@@ -418,6 +423,7 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 | `INSUFFICIENT_BALANCE` | 409 | Wallet `send` (the admin) or `withdraw` (the account) with less balance than the amount in THAT currency |
 | `ROLE_NAME_INVALID` | 422 | A role display name is empty, longer than 24 characters, or has control characters, line breaks, `<` or `>` |
 | `ROLE_NAME_DUPLICATE` | 422 | Two of the three role display names are the same, ignoring case and accents |
+| `BUTTON_LABEL_INVALID` | 422 | `settings.button_label` in `PATCH /projects/me` is not a string, is longer than 60 characters, or has control characters, line breaks, `<` or `>` |
 
 ### Business Logic Errors
 
@@ -765,6 +771,11 @@ Spec: `features/31-feature-role-names.md`. El admin puede cambiar los nombres qu
 - `PUT /api/v1/projects/role-names` (solo admin). Cuerpo estricto `{ client?, agent?, admin? }` (campos desconocidos, valores que no son texto y un cuerpo que no es objeto son `400 VALIDATION_ERROR`). Un campo ausente no se toca, un `null` explícito vuelve al defecto. Cada nombre se recorta y debe tener de 1 a 24 caracteres, sin caracteres de control ni saltos de línea y sin `<` ni `>` (`422 ROLE_NAME_INVALID`). Los tres nombres resultantes no pueden repetirse, sin importar mayúsculas ni acentos, e incluye los ya guardados (`422 ROLE_NAME_DUPLICATE`). Si un campo falla no se guarda nada. Responde el mismo objeto que el GET. Una llamada que no cambia nada no guarda ni emite evento.
 - `DELETE /api/v1/projects/role-names` (solo admin): quita `role_names` de `settings`, `204`.
 - `PATCH /projects/me` con `settings.role_names` pasa por la misma validación y normalización (`null` los restablece).
+
+Spec: `features/32-feature-public-button-label.md`. La etiqueta del botón flotante del chat vive en `settings.button_label` (sin migración, el resto de `settings` se conserva) y el widget la lee antes de iniciar sesión.
+
+- `GET /api/v1/setup/branding` (público, misma auth y rate limit de antes) devuelve `{ logo_url, project_name, button_label }`. `button_label` es el texto recortado (máximo 60 caracteres, se corta a 60 si lo guardado es más largo) o `null` si falta, está vacío, son solo espacios o no es texto. Sin proyecto: `{ logo_url: null, project_name: null, button_label: null }`.
+- `PATCH /projects/me` con `settings.button_label`: debe ser texto, recortado, de 1 a 60 caracteres, sin caracteres de control ni saltos de línea y sin `<` ni `>` (`422 BUTTON_LABEL_INVALID`, también si no es texto). `null`, una cadena vacía o solo espacios quita la clave. Si falla no se guarda nada. No se emite evento de socket.
 - Eventos de seguridad `role_names_changed` y `role_names_reset`: `{ user_id, roles }` con los roles internos tocados, nunca los textos.
 - Socket.IO: tras un cambio o restablecimiento el servidor emite `roles:updated` (sin payload) a todos los sockets del namespace del proyecto (`/<api_key>`) para que los clientes recarguen los nombres.
 
@@ -864,6 +875,7 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 | `INSUFFICIENT_BALANCE` | 409 | `send` (el admin) o `withdraw` (la cuenta) de wallet con menos saldo que el monto en ESA moneda |
 | `ROLE_NAME_INVALID` | 422 | Un nombre de rol está vacío, tiene más de 24 caracteres, o lleva caracteres de control, saltos de línea, `<` o `>` |
 | `ROLE_NAME_DUPLICATE` | 422 | Dos de los tres nombres de rol son iguales, sin importar mayúsculas ni acentos |
+| `BUTTON_LABEL_INVALID` | 422 | `settings.button_label` en `PATCH /projects/me` no es texto, tiene más de 60 caracteres, o lleva caracteres de control, saltos de línea, `<` o `>` |
 
 ### Errores de Lógica de Negocio
 

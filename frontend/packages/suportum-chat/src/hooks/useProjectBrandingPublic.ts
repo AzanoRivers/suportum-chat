@@ -1,66 +1,54 @@
 import { useEffect, useState } from 'react'
+import {
+  EMPTY_BRANDING,
+  getCachedBranding,
+  loadBranding,
+  subscribeBranding,
+  type BrandingData,
+} from '../lib/brandingStore'
 
 interface ProjectBranding {
   logoUrl: string | null
   projectName: string | null
+  /** Etiqueta del boton de chat guardada por el admin (`button_label`), o null si no hay. */
+  buttonLabel: string | null
   isLoading: boolean
 }
 
-interface BrandingData {
-  logoUrl: string | null
-  projectName: string | null
-}
-
-// Cache de módulo para evitar fetches duplicados cuando LoginView y RegisterView montan en paralelo
-const _cache = new Map<string, BrandingData>()
-const _pending = new Map<string, Promise<BrandingData>>()
-
-function fetchBranding(apiUrl: string): Promise<BrandingData> {
-  if (_cache.has(apiUrl)) return Promise.resolve(_cache.get(apiUrl)!)
-  if (_pending.has(apiUrl)) return _pending.get(apiUrl)!
-
-  const promise = fetch(`${apiUrl}/api/v1/setup/branding`)
-    .then((r) => r.json() as Promise<{ logo_url?: string | null; project_name?: string | null }>)
-    .then((data) => {
-      const result: BrandingData = {
-        logoUrl: typeof data.logo_url === 'string' && data.logo_url ? `${apiUrl}${data.logo_url}` : null,
-        projectName: typeof data.project_name === 'string' && data.project_name ? data.project_name : null,
-      }
-      _cache.set(apiUrl, result)
-      _pending.delete(apiUrl)
-      return result
-    })
-    .catch(() => {
-      const result: BrandingData = { logoUrl: null, projectName: null }
-      _cache.set(apiUrl, result)
-      _pending.delete(apiUrl)
-      return result
-    })
-
-  _pending.set(apiUrl, promise)
-  return promise
-}
-
+// La cache de modulo y la peticion compartida viven en lib/brandingStore (evita fetches duplicados cuando varias vistas montan
+// a la vez y permite actualizar la etiqueta en vivo al guardar Ajustes).
 export function useProjectBrandingPublic(apiUrl: string): ProjectBranding {
-  const [data, setData] = useState<BrandingData>(() => _cache.get(apiUrl) ?? { logoUrl: null, projectName: null })
-  const [isLoading, setIsLoading] = useState(!!apiUrl && !_cache.has(apiUrl))
+  const [data, setData] = useState<BrandingData>(() => getCachedBranding(apiUrl) ?? EMPTY_BRANDING)
+  const [isLoading, setIsLoading] = useState(!!apiUrl && !getCachedBranding(apiUrl))
 
   useEffect(() => {
     if (!apiUrl) {
       setIsLoading(false)
       return
     }
-    if (_cache.has(apiUrl)) {
-      setData(_cache.get(apiUrl)!)
+    let alive = true
+    const cached = getCachedBranding(apiUrl)
+    if (cached) {
+      setData(cached)
       setIsLoading(false)
-      return
+    } else {
+      setIsLoading(true)
+      void loadBranding(apiUrl).then((result) => {
+        if (!alive) return
+        setData(result)
+        setIsLoading(false)
+      })
     }
-    setIsLoading(true)
-    void fetchBranding(apiUrl).then((result) => {
-      setData(result)
-      setIsLoading(false)
+    // Cambios posteriores de la cache (p. ej. el admin guarda otra etiqueta en Ajustes).
+    const unsubscribe = subscribeBranding(() => {
+      const next = getCachedBranding(apiUrl)
+      if (alive && next) setData(next)
     })
+    return () => {
+      alive = false
+      unsubscribe()
+    }
   }, [apiUrl])
 
-  return { logoUrl: data.logoUrl, projectName: data.projectName, isLoading }
+  return { logoUrl: data.logoUrl, projectName: data.projectName, buttonLabel: data.buttonLabel, isLoading }
 }

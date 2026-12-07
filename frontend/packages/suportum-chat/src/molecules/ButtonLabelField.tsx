@@ -19,7 +19,8 @@ export function ButtonLabelField({ id, value, onChange, disabled = false }: Butt
   const uid = useId()
   const countId = `${uid}-count`
   const previewId = `${uid}-preview`
-  const shown = previewLabel(value, t('widget.support'))
+  const defaultLabel = t('widget.defaultButtonLabel')
+  const shown = previewLabel(value, defaultLabel)
   const over = isLabelOver(value)
   const max = String(BUTTON_LABEL_MAX)
 
@@ -30,6 +31,7 @@ export function ButtonLabelField({ id, value, onChange, disabled = false }: Butt
         value={value}
         onChange={(e) => onChange(e.target.value)}
         maxLength={BUTTON_LABEL_MAX}
+        placeholder={defaultLabel}
         disabled={disabled}
         autoComplete="off"
         aria-describedby={`${countId} ${previewId}`}
