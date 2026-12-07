@@ -15,6 +15,7 @@ import {
   ProjectRolesScreen,
 } from './ProjectScreens'
 import { useBackHandler } from '../hooks/useBackHandler'
+import { useAppSubtitle } from '../hooks/useAppSubtitle'
 import { useAuthStore } from '../store/authStore'
 import { resolveScreen, screensForRole, type SettingsScreenId } from '../lib/settingsScreens'
 
@@ -22,6 +23,8 @@ interface SettingsHubProps {
   apiUrl: string
   /** Manejador de "atras" del escritorio: dentro de una pantalla vuelve a la cuadricula. */
   setBackHandler?: (handler: (() => void) | null) => void
+  /** Subtitulo de la cabecera del escritorio: el nombre de la pantalla abierta, o null en la cuadricula. */
+  setSubtitle?: (subtitle: string | null) => void
 }
 
 interface ScreenDef {
@@ -47,7 +50,7 @@ const SCREENS: Record<SettingsScreenId, ScreenDef> = {
 // Ajustes como microapps al estilo del home: una cuadricula de iconos y, al tocar uno, su pantalla corta con Volver (el del
 // escritorio). Que ve cada rol lo decide lib/settingsScreens: el admin solo lo del proyecto, client y agent solo lo personal.
 // Una pantalla de otro rol nunca se abre (resolveScreen).
-export function SettingsHub({ apiUrl, setBackHandler }: SettingsHubProps) {
+export function SettingsHub({ apiUrl, setBackHandler, setSubtitle }: SettingsHubProps) {
   const { t } = useI18n()
   const role = useAuthStore((s) => s.role)
   const [screen, setScreen] = useState<SettingsScreenId | null>(null)
@@ -56,6 +59,8 @@ export function SettingsHub({ apiUrl, setBackHandler }: SettingsHubProps) {
 
   const back = useCallback(() => setScreen(null), [])
   useBackHandler(setBackHandler, current ? back : null)
+  // Mismo texto i18n que el icono de la pantalla: la cabecera dice "Ajustes / <Pantalla>".
+  useAppSubtitle(setSubtitle, current ? t(`settings.screens.${current}`) : null)
 
   const grid = (
     <nav className="settings-hub" aria-label={t('settings.tab')}>

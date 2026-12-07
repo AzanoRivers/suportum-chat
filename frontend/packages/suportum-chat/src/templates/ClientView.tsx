@@ -92,7 +92,7 @@ const CLIENT_DEFS: Record<(typeof CLIENT_APP_IDS)[number], AppDef> = {
     icon: Settings,
     labelKey: 'settings.tab',
     color: '#C084FC',
-    render: ({ apiUrl, setBackHandler }) => <SettingsHub apiUrl={apiUrl} setBackHandler={setBackHandler} />,
+    render: ({ apiUrl, setBackHandler, setSubtitle }) => <SettingsHub apiUrl={apiUrl} setBackHandler={setBackHandler} setSubtitle={setSubtitle} />,
   },
 }
 

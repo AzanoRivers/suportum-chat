@@ -26,6 +26,8 @@ export interface AppRenderProps {
   initialState?: unknown
   /** La app registra aqui un manejador para que "atras" del escritorio navegue dentro de ella; null lo quita. */
   setBackHandler?: (handler: (() => void) | null) => void
+  /** La app publica aqui un subtitulo para la cabecera del escritorio ("Ajustes / Roles"); null lo quita. */
+  setSubtitle?: (subtitle: string | null) => void
 }
 
 export interface AppDef {

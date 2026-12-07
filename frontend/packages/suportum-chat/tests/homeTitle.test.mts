@@ -200,8 +200,9 @@ test('cabecera: en el inicio usa el titulo del idioma activo con respaldo en wid
   assert.ok(block.indexOf('activeApp') < block.indexOf('resolveHomeTitle'), 'la rama de la app va primero y no se personaliza')
   assert.equal(block.split('resolveHomeTitle').length - 1, 1)
   // El nombre del proyecto no se toca.
-  assert.ok(shell.includes("{projectName && ("))
-  assert.ok(shell.includes('<span className="os-title__project">{projectName}</span>'))
+  assert.ok(shell.includes('buildWindowTitle(mainTitle, activeApp ? subtitle : null, projectName)'))
+  assert.ok(shell.includes("{title.project && ("))
+  assert.ok(shell.includes('<span className="os-title__project">{title.project}</span>'))
   assert.equal(en.widget.support, 'Support')
   assert.equal(es.widget.support, 'Soporte')
 })

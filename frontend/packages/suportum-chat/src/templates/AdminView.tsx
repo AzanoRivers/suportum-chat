@@ -175,7 +175,7 @@ const ADMIN_DEFS: Record<(typeof ADMIN_APP_IDS)[number], AppDef> = {
     icon: Settings,
     labelKey: 'settings.tab',
     color: '#94A3B8',
-    render: ({ apiUrl, setBackHandler }) => <SettingsHub apiUrl={apiUrl} setBackHandler={setBackHandler} />,
+    render: ({ apiUrl, setBackHandler, setSubtitle }) => <SettingsHub apiUrl={apiUrl} setBackHandler={setBackHandler} setSubtitle={setSubtitle} />,
   },
 }
 

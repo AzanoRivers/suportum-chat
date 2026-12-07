@@ -24,6 +24,8 @@
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   min-width: 0;
 }
+.os-title__sep { color: var(--color-text-muted); font-weight: 400; }
+.os-title__sub { color: var(--color-text-primary); }
 .os-title__project { color: var(--color-accent); }
 .os-content { position: relative; flex: 1; overflow: hidden; }
 .os-panel { position: absolute; inset: 0; will-change: transform; transition: transform 270ms cubic-bezier(0.4, 0, 0.2, 1); }

@@ -10,6 +10,7 @@ import { disconnectSocket } from '../lib/socket'
 import { requestAuthAnimation } from '../lib/authAnimation'
 import { resolveBackAction } from '../lib/backNav'
 import { resolveHomeTitle } from '../lib/homeTitle'
+import { buildWindowTitle } from '../lib/windowTitle'
 import { useProjectBrandingPublic } from '../hooks/useProjectBrandingPublic'
 import type { AppDef } from '../organisms/AppLauncher'
 
@@ -40,6 +41,9 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
   // Manejador de "atras" de la app abierta (navegacion interna); null = volver al launcher
   const backHandlerRef   = useRef<(() => void) | null>(null)
   const setBackHandler   = useCallback((handler: (() => void) | null) => { backHandlerRef.current = handler }, [])
+  // Subtitulo de la app abierta (f45, "Ajustes / Roles"): lo publica la app; null = solo el titulo principal
+  const [subtitle, setSubtitleState] = useState<string | null>(null)
+  const setSubtitle = useCallback((text: string | null) => setSubtitleState(text), [])
 
   useEffect(() => () => {
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
@@ -48,6 +52,7 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
   // Volver al launcher (solo estado del widget: no toca el historial del navegador de la pagina host)
   const goHome = useCallback(() => {
     backHandlerRef.current = null
+    setSubtitleState(null)
     setActiveApp(null)
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
     closeTimerRef.current = setTimeout(() => {
@@ -60,6 +65,7 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
   const openApp = useCallback((appId: string, initialState?: unknown) => {
     const app = apps.find(a => a.id === appId)
     if (!app) return
+    setSubtitleState(null)
     if (closeTimerRef.current) clearTimeout(closeTimerRef.current)
 
     setRenderedInitialState(initialState ?? null)
@@ -91,6 +97,7 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
 
     requestAuthAnimation()
     disconnectSocket()
+    setSubtitleState(null)
     goHome()
     clearSession()
   }, [apiUrl, goHome, clearSession])
@@ -100,6 +107,7 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
   const mainTitle = activeApp
     ? t(activeApp.labelKey as Parameters<typeof t>[0])
     : resolveHomeTitle(homeTitle, locale, t('widget.support'))
+  const title = buildWindowTitle(mainTitle, activeApp ? subtitle : null, projectName)
 
   return (
     <div ref={shellRef} className="os-shell">
@@ -122,9 +130,12 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
 
         {/* Title */}
         <span className="os-title">
-          <span className="os-title__main">{mainTitle}</span>
-          {projectName && (
-            <>{' - '}<span className="os-title__project">{projectName}</span></>
+          <span className="os-title__main">{title.main}</span>
+          {title.sub && (
+            <>{' '}<span className="os-title__sep">/</span>{' '}<span className="os-title__sub">{title.sub}</span></>
+          )}
+          {title.project && (
+            <>{' - '}<span className="os-title__project">{title.project}</span></>
           )}
         </span>
 
@@ -163,6 +174,7 @@ export function OsShell({ apps, apiUrl, apiKey, onClose }: OsShellProps) {
             onNavigateTo: openApp,
             initialState: renderedInitialState,
             setBackHandler,
+            setSubtitle,
           })}
         </div>
       </div>
