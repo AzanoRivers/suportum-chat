@@ -81,6 +81,17 @@ export function orderQueryString(view: OrderQueryView, staff: boolean): string {
 }
 
 /**
+ * Parametros de `GET /orders/export` (f41): exactamente los filtros y el orden de la consulta de la lista (se arma con
+ * `buildOrderQuery`, sin duplicar la logica) pero sin `limit` ni `offset`: el servidor exporta todas las filas que coinciden.
+ */
+export function orderExportParams(view: Omit<OrderQueryView, 'page' | 'pageSize'>, staff: boolean): URLSearchParams {
+  const params = buildOrderQuery({ ...view, page: 1, pageSize: 1 }, staff)
+  params.delete('limit')
+  params.delete('offset')
+  return params
+}
+
+/**
  * La vista muestra lo mas nuevo arriba: pagina 1, orden por actividad o creacion descendente y sin busqueda. Una orden creada
  * en vivo entra ahi, asi que basta con volver a pedir la lista para mostrarla.
  */

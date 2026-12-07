@@ -10,6 +10,23 @@
 .status-accent--prio-urgent { --card-accent: var(--color-status-cancelled); }
 .status-accent--prio-high   { --card-accent: var(--color-status-priority); }
 
+/* Atajo "Asignadas a mi" de la barra (f41): pildora con icono y texto. En una barra estrecha (container query sobre
+   .order-filters, 430px de widget) queda solo el icono, un circulo tactil de 44px: el aria-label y el title siempre estan. */
+.order-filters { container: order-bar / inline-size; }
+.order-mine {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  flex: none;
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+@container order-bar (max-width: 32rem) {
+  .order-mine { width: 44px; padding: 0; }
+  .order-mine__text { display: none; }
+}
+
 .orders-view {
   display: flex;
   flex-direction: column;

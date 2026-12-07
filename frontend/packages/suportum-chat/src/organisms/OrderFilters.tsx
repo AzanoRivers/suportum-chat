@@ -1,14 +1,16 @@
 import { useId, useState } from 'react'
-import { Link2, Plus } from 'lucide-react'
+import { Link2, Plus, UserCheck } from 'lucide-react'
 import { useI18n } from '../i18n'
+import { FeedbackBanner } from '../atoms/FeedbackBanner'
 import { StatusPill } from '../atoms/StatusPill'
+import { ExportButton } from '../molecules/ExportButton'
 import { FilterBar } from '../molecules/FilterBar'
 import { FilterPanel } from '../molecules/FilterPanel'
 import { FilterRow } from '../molecules/FilterRow'
 import { SegmentedControl } from '../molecules/SegmentedControl'
 import { PageSizeMenu } from '../molecules/PageSizeMenu'
 import { SearchMenu } from '../molecules/SearchMenu'
-import { ORDER_SEARCH_DEBOUNCE_MS } from '../lib/orderQuery'
+import { ORDER_SEARCH_DEBOUNCE_MS, orderExportParams } from '../lib/orderQuery'
 import { PAYMENT_FILTER_VALUES } from '../lib/orderExecution'
 import {
   ALL_ORDER_STATUSES,
@@ -17,11 +19,13 @@ import {
   ORDER_SORT_FIELDS,
   PRIORITY_FILTERS,
   SOURCE_FILTERS,
+  toggleMineAssignment,
   type AssignmentFilter,
   type OrderSortDirection,
   type OrderSortField,
 } from '../lib/orderView'
 import type { OrderStatus } from '../lib/orderDetails'
+import { useExcelExport } from '../hooks/useExcelExport'
 import { useOrderViewStore } from '../store/orderViewStore'
 
 export type OrdersMode = 'staff' | 'client'
@@ -73,7 +77,11 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
   // Solo un popover abierto a la vez en la barra: abrir uno cierra el otro.
   const [popover, setPopover] = useState<'search' | 'size' | null>(null)
 
+  const orderExport = useExcelExport('orders')
+
   const staff = mode === 'staff'
+  const mine = assignment === 'mine'
+  const mineLabel = t('orders.assignment.mine')
   const applied = appliedOrderFilterCount({ statuses, types: typeFilter, priority, assignment, source, paymentStates }, staff)
   const appliedLabel = t(applied === 1 ? 'orders.filters.activeOne' : 'orders.filters.active').replace('{n}', String(applied))
 
@@ -100,7 +108,7 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
       ]
 
   return (
-    <div className="filter-box">
+    <div className="filter-box order-filters">
       <FilterBar
         open={open}
         onToggle={toggleFilters}
@@ -110,6 +118,19 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
         applied={applied}
         appliedLabel={appliedLabel}
       >
+        {staff && (
+          <button
+            type="button"
+            className={['status-pill', 'order-mine', mine ? 'status-pill--active' : ''].filter(Boolean).join(' ')}
+            aria-pressed={mine}
+            title={mineLabel}
+            aria-label={mineLabel}
+            onClick={() => setAssignment(toggleMineAssignment(assignment))}
+          >
+            <UserCheck size={16} aria-hidden="true" />
+            <span className="order-mine__text">{mineLabel}</span>
+          </button>
+        )}
         <SearchMenu
           value={search}
           onApply={setSearch}
@@ -126,6 +147,18 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
           open={popover === 'size'}
           onOpenChange={(o) => setPopover(o ? 'size' : null)}
         />
+        {staff && (
+          <ExportButton
+            busy={orderExport.busy}
+            disabled={shown === 0}
+            onExport={(opener) => {
+              void orderExport.run(
+                orderExportParams({ statuses, types: typeFilter, priority, assignment, source, paymentStates, search, sortField, sortDirection }, true),
+                opener,
+              )
+            }}
+          />
+        )}
         {!staff && onClaim && (
           <button
             type="button"
@@ -150,6 +183,8 @@ export function OrderFilters({ mode, shown, total, statusCounts, types, onCreate
           </button>
         )}
       </FilterBar>
+
+      {staff && <FeedbackBanner feedback={orderExport.feedback} effect="none" />}
 
       <FilterPanel id={panelId} open={open} clearLabel={t('orders.filters.clearAll')} onClear={resetFilters}>
         <FilterRow label={t('orders.filters.status')}>

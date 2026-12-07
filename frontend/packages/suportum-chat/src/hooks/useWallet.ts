@@ -7,7 +7,7 @@ import { apiClient } from '../lib/api'
 import { claimListOwner } from '../store/sessionReset'
 import { createDebouncer } from '../lib/debounce'
 import { runConfirmAction, type ConfirmOutcome } from '../lib/confirmDialog'
-import { buildAccountsQuery, parseWalletEvent, walletQueryString, WALLET_REFETCH_DEBOUNCE_MS } from '../lib/walletQuery'
+import { buildAccountsQuery, otherAccountId, parseWalletEvent, walletQueryString, WALLET_REFETCH_DEBOUNCE_MS } from '../lib/walletQuery'
 import { newIdempotencyKey } from '../lib/orderPaymentFlow'
 import type { TransferRequest } from '../lib/walletTransfer'
 
@@ -33,7 +33,7 @@ export function useWalletSync(apiUrl: string, apiKey: string): void {
   const page = useWalletViewStore((s) => s.page)
   const pageSize = useWalletViewStore((s) => s.pageSize)
   const accountId = useWalletViewStore((s) => s.accountId)
-  const otherAccount = role === 'admin' && accountId !== null && accountId !== userId ? accountId : null
+  const otherAccount = otherAccountId(role, accountId, userId)
 
   const query = useMemo(
     () => walletQueryString({ kind, currency, from, to, search, sortField, sortDirection, page, pageSize }, otherAccount),

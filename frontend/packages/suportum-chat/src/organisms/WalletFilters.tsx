@@ -1,6 +1,8 @@
 import { useId, useState } from 'react'
 import { useI18n } from '../i18n'
+import { FeedbackBanner } from '../atoms/FeedbackBanner'
 import { StatusPill } from '../atoms/StatusPill'
+import { ExportButton } from '../molecules/ExportButton'
 import { FilterBar } from '../molecules/FilterBar'
 import { FilterPanel } from '../molecules/FilterPanel'
 import { FilterRow } from '../molecules/FilterRow'
@@ -11,9 +13,13 @@ import {
   WALLET_KIND_FILTERS,
   WALLET_SORT_FIELDS,
   appliedWalletFilterCount,
+  otherAccountId,
+  walletExportParams,
   type WalletSortDirection,
   type WalletSortField,
 } from '../lib/walletQuery'
+import { useExcelExport } from '../hooks/useExcelExport'
+import { useAuthStore } from '../store/authStore'
 import { useWalletViewStore } from '../store/walletViewStore'
 
 interface WalletFiltersProps {
@@ -51,6 +57,12 @@ export function WalletFilters({ shown, currencies }: WalletFiltersProps) {
   const setPageSize = useWalletViewStore((s) => s.setPageSize)
   const resetFilters = useWalletViewStore((s) => s.resetFilters)
   const [popover, setPopover] = useState<'search' | 'size' | null>(null)
+  const role = useAuthStore((s) => s.role)
+  const ownId = useAuthStore((s) => s.userId)
+  const accountId = useWalletViewStore((s) => s.accountId)
+  const walletExport = useExcelExport('wallet')
+  // Solo staff (admin y agente) exporta; el cliente no ve el boton.
+  const canExport = role === 'admin' || role === 'agent'
 
   const applied = appliedWalletFilterCount({ kind, currency, from, to, search })
   const appliedLabel = t(applied === 1 ? 'wallet.filters.activeOne' : 'wallet.filters.active').replace('{n}', String(applied))
@@ -92,7 +104,21 @@ export function WalletFilters({ shown, currencies }: WalletFiltersProps) {
           open={popover === 'size'}
           onOpenChange={(o) => setPopover(o ? 'size' : null)}
         />
+        {canExport && (
+          <ExportButton
+            busy={walletExport.busy}
+            disabled={shown === 0}
+            onExport={(opener) => {
+              void walletExport.run(
+                walletExportParams({ kind, currency, from, to, search, sortField, sortDirection }, otherAccountId(role, accountId, ownId)),
+                opener,
+              )
+            }}
+          />
+        )}
       </FilterBar>
+
+      {canExport && <FeedbackBanner feedback={walletExport.feedback} effect="none" />}
 
       <FilterPanel id={panelId} open={open} clearLabel={t('wallet.filters.clearAll')} onClear={resetFilters}>
         <FilterRow label={t('wallet.filters.type')}>

@@ -408,7 +408,7 @@ export const es = {
     },
     assignment: {
       all: 'Todas',
-      mine: 'Mías',
+      mine: 'Asignadas a mí',
       unassigned: 'Sin asignar',
     },
     sort: {
@@ -1219,6 +1219,10 @@ export const es = {
     expiredBody: 'Por tu seguridad cerramos tu sesión. Inicia sesión de nuevo para continuar.',
     ok: 'Ok',
   },
+  excel: {
+    export: 'Exportar a Excel',
+    exporting: 'Exportando...',
+  },
   errors: {
     AUTH_SESSION_REVOKED: 'Tu sesión fue cerrada. Por favor inicia sesión nuevamente.',
     AUTH_MISSING_TOKEN: 'Se requiere autenticación.',
@@ -1280,6 +1284,9 @@ export const es = {
     CURRENCY_NOT_SUPPORTED: 'Esa moneda no está admitida. Monedas aceptadas: USD, EUR, GBP, MXN, COP, CAD, AUD, BRL, ARS, CLP, PEN.',
     INSUFFICIENT_BALANCE: 'La cuenta no tiene saldo suficiente en esa moneda.',
     NOTE_COLOR_INVALID: 'El color de la nota no es válido.',
+    EXPORT_TOO_LARGE: 'Hay demasiados resultados para exportar (máximo 10 000). Afina los filtros.',
+    EXPORT_RATE_LIMITED: 'Exportaste demasiadas veces seguidas. Espera un momento e inténtalo de nuevo.',
+    EXPORT_FAILED: 'No se pudo exportar a Excel. Inténtalo de nuevo.',
     INTERNAL_ERROR: 'Ha ocurrido un error interno. Intenta de nuevo.',
     SERVICE_UNAVAILABLE: 'Servicio temporalmente no disponible.',
     NETWORK_ERROR: 'Error de conexión. Verifica tu conexión a internet.',

@@ -55,6 +55,8 @@ KIND_CURRENCY_CHANGED = "currency_changed"
 # b31: el admin cambia o restablece los nombres de los roles (una fila por accion, info; payload con el usuario, los roles tocados y, desde b34, los idiomas tocados en `languages`, NUNCA los textos).
 KIND_ROLE_NAMES_CHANGED = "role_names_changed"
 KIND_ROLE_NAMES_RESET = "role_names_reset"
+# b35: un usuario del staff exporta ordenes, movimientos o cuentas a Excel (una fila por archivo generado, info; payload con el usuario, el recurso y la cantidad de filas, NUNCA los filtros ni el contenido).
+KIND_DATA_EXPORTED = "data_exported"
 # b23 T5: login, registro o socket con `enforce_domain = 1` desde un dominio que no es el del proyecto (agregado por IP, superficie y hora).
 KIND_DOMAIN_MISMATCH = "domain_mismatch"
 

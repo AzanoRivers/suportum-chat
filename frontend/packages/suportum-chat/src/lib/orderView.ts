@@ -54,6 +54,11 @@ export function appliedOrderFilterCount(filters: OrderFilterState, showAssignmen
   )
 }
 
+/** Atajo "Asignadas a mi" de la barra (f41): activo alterna a todas; cualquier otro valor pasa a las propias. */
+export function toggleMineAssignment(current: AssignmentFilter): AssignmentFilter {
+  return current === 'mine' ? 'all' : 'mine'
+}
+
 /** Estado vacio de la lista: hay ordenes, no hay ninguna en el proyecto, o hay pero ninguna pasa los filtros. */
 export type ListEmptyKind = 'none' | 'empty' | 'noMatch'
 

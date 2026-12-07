@@ -29,7 +29,7 @@ function WalletApp({ apiUrl, apiKey, setBackHandler, onNavigateTo }: AppRenderPr
 
   // Defensa en profundidad: las pantallas de admin no se montan para otro rol.
   const detail = isAdmin && screen === 'accounts'
-    ? <WalletAccounts onSelect={(account) => { setAccount(account); setScreen(null) }} />
+    ? <WalletAccounts exportable onSelect={(account) => { setAccount(account); setScreen(null) }} />
     : isAdmin && screen === 'send'
       ? <WalletSend onDone={backToWallet} />
       : null

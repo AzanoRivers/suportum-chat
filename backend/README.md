@@ -324,6 +324,7 @@ Spec: `features/32-feature-public-button-label.md`. The label of the floating ch
 
 - `GET /api/v1/setup/branding` (public, same auth and rate limit as before) returns `{ logo_url, project_name, button_label, position }` (`position` is described in the b33 block below). `button_label` is the trimmed text (at most 60 characters, cut to 60 if the stored value is longer) or `null` when it is missing, empty, only spaces or not a string. With no project: `{ logo_url: null, project_name: null, button_label: null, position: null }`.
 - `PATCH /projects/me` with `settings.button_label`: it must be a string, trimmed, 1 to 60 characters, with no control characters or line breaks and no `<` or `>` (`422 BUTTON_LABEL_INVALID`, also for a non string). `null`, an empty string or only spaces removes the key. Nothing is saved if it fails. No socket event is sent.
+- Security event `data_exported` (`{ user_id, resource, rows }`, one row per generated Excel file, never the filters or the content). See "Excel Export (b35)".
 - Security events `role_names_changed` (`{ user_id, roles, languages }`, the touched internal roles and the touched languages in the order `es`, `en`) and `role_names_reset` (`{ user_id, roles }`): never the texts.
 - Socket.IO: after a change or reset the server emits `roles:updated` (no payload) to every socket of the project namespace (`/<api_key>`) so clients reload the names.
 
@@ -331,6 +332,22 @@ Spec: `features/33-feature-public-button-position.md`. `settings.position` (corn
 
 - `GET /api/v1/setup/branding` adds `position`: one of `bottom-right`, `bottom-left`, `top-right`, `top-left` when `settings.position` is a string that matches one of them after trimming and lowercasing, otherwise `null` (missing, empty, not a string or any other value, so an invalid value already stored never breaks anything). With no project: `position: null`. The other fields do not change.
 - `PATCH /projects/me` with `settings.position`: it must be a string with one of the four values (trimmed and lowercased when saved), otherwise `422 POSITION_INVALID` with no `message` and nothing from the PATCH is saved. `null`, an empty string or only spaces removes the key (the project then has no default). A PATCH without the key does not touch it. Admin only, as before. No socket event.
+
+### Excel Export (b35)
+
+Spec: `features/35-feature-excel-export.md`. Three downloads for the team (admin and agent) that produce a real `.xlsx` file built on the server: the data leaves with the permissions and the `project_id` filter of the listing, the frontend only downloads. It needs `xlsxwriter` (pure Python, listed in `requirements.txt`): **on the VPS run `pip install -r requirements.txt` when deploying.**
+
+- `GET /api/v1/orders/export`: same filters, validations and sort as `GET /orders` (`status`, `type`, `priority`, `assignment`, `source`, `q`, `payment_state`, `sort`, `dir`, `client_id`, `agent_id`), without `limit` or `offset`: every matching row. The WHERE is built by one shared function. `admin` and `agent` only (`403 FORBIDDEN` for `client`).
+- `GET /api/v1/wallet/entries/export`: same filters as `GET /wallet/entries` (`kind`, `operation`, `currency`, `order_id`, `q`, `from`, `to`, `sort`, `dir`, `user_id`). Own account for admin and agent; `user_id` of another account only for the admin (`404 NOT_FOUND` otherwise, the same rule as the listing). `403` for `client`.
+- `GET /api/v1/wallet/accounts/export`: same filters as `GET /wallet/accounts` (`role`, `q`). Admin only, like the listing.
+- `lang` (`es` or `en`, the languages of `role_names`; missing or invalid falls back to `en`): language of the headers, of the status, priority, payment state and operation labels and of the role names (the custom name of b34 for that language, the default name otherwise). The fixed texts live in `app/core/exports.py`, not in the frontend.
+- Answer: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment; filename="suportum-<orders|wallet-entries|wallet-accounts>-YYYY-MM-DD.xlsx"` (UTC date), `Cache-Control: no-store`. The file is built in memory and outside the event loop (`run_in_threadpool`, there is one worker).
+- Cap: `MAX_EXPORT_ROWS = 10000` (in `exports.py`). Over it the answer is `422 { "error": { "code": "EXPORT_TOO_LARGE" } }` and nothing is generated: narrow the filters. Without rows the file only has the header.
+- Limit: 10 exports per minute per user, shared by the three endpoints (`429 RATE_LIMITED` with `Retry-After: 60`).
+- Audit: security event `data_exported` (`info`) with `{ user_id, resource, rows }` (`resource` is `orders`, `wallet_entries` or `wallet_accounts`) and the IP, written only when the file was generated. Never the filters or the content.
+- One sheet per file. Orders: reference (`ORD-XXXXXXXX`), title, type, status, priority, amount and currency (from `details`), client, agent, source, payment state, customer email, external reference (`external_order_id`), created, updated, estimated delivery. Movements: date, type, operation, amount, currency, concept (the `ORDER_PAYMENT` and `ORDER_REVERSAL` codes translated), order (title, or the reference). Accounts: user, email, role and one balance column per currency that has movements among the exported accounts (the project default first). The client and agent column headers of the orders sheet use the role names.
+- Amounts are numbers in major units: the wallet integers (minor units) are divided by the decimals of the currency (CLP and COP have none) and `details.amount` is already in major units. Dates are real Excel dates in UTC. Bold header, frozen first row, autofilter and column widths.
+- Sheet safety: no user text becomes a formula. Every text is written with `write_string` (workbook with `strings_to_formulas`, `strings_to_numbers` and `strings_to_urls` off) and a text that starts with `=`, `+`, `-`, `@`, tab or carriage return gets a `'` in front, in case the file is exported to CSV. Tests: `tests/test_excel_export.py`.
 
 ### Test Orders Seed Script
 
@@ -430,6 +447,7 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 | `ROLE_NAME_DUPLICATE` | 422 | Two of the three role display names are the same, ignoring case and accents |
 | `BUTTON_LABEL_INVALID` | 422 | `settings.button_label` in `PATCH /projects/me` is not a string, is longer than 60 characters, or has control characters, line breaks, `<` or `>` |
 | `POSITION_INVALID` | 422 | `settings.position` in `PATCH /projects/me` is not a string or is not one of `bottom-right`, `bottom-left`, `top-right`, `top-left` |
+| `EXPORT_TOO_LARGE` | 422 | An Excel export (`/orders/export`, `/wallet/entries/export`, `/wallet/accounts/export`) would have more than 10000 rows. Nothing is generated: narrow the filters |
 
 ### Business Logic Errors
 
@@ -782,6 +800,7 @@ Spec: `features/32-feature-public-button-label.md`. La etiqueta del botón flota
 
 - `GET /api/v1/setup/branding` (público, misma auth y rate limit de antes) devuelve `{ logo_url, project_name, button_label, position }` (`position` se describe en el bloque de b33 más abajo). `button_label` es el texto recortado (máximo 60 caracteres, se corta a 60 si lo guardado es más largo) o `null` si falta, está vacío, son solo espacios o no es texto. Sin proyecto: `{ logo_url: null, project_name: null, button_label: null, position: null }`.
 - `PATCH /projects/me` con `settings.button_label`: debe ser texto, recortado, de 1 a 60 caracteres, sin caracteres de control ni saltos de línea y sin `<` ni `>` (`422 BUTTON_LABEL_INVALID`, también si no es texto). `null`, una cadena vacía o solo espacios quita la clave. Si falla no se guarda nada. No se emite evento de socket.
+- Evento de seguridad `data_exported` (`{ user_id, resource, rows }`, una fila por archivo de Excel generado, nunca los filtros ni el contenido). Ver "Exportar a Excel (b35)".
 - Eventos de seguridad `role_names_changed` (`{ user_id, roles, languages }`, los roles internos tocados y los idiomas tocados en el orden `es`, `en`) y `role_names_reset` (`{ user_id, roles }`): nunca los textos.
 - Socket.IO: tras un cambio o restablecimiento el servidor emite `roles:updated` (sin payload) a todos los sockets del namespace del proyecto (`/<api_key>`) para que los clientes recarguen los nombres.
 
@@ -789,6 +808,22 @@ Spec: `features/33-feature-public-button-position.md`. `settings.position` (esqu
 
 - `GET /api/v1/setup/branding` agrega `position`: uno de `bottom-right`, `bottom-left`, `top-right`, `top-left` si `settings.position` es un texto que coincide con alguno tras recortar y pasar a minúsculas, y `null` en otro caso (falta, está vacío, no es texto o es cualquier otro valor, así que un valor inválido ya guardado no rompe nada). Sin proyecto: `position: null`. Los demás campos no cambian.
 - `PATCH /projects/me` con `settings.position`: debe ser texto con uno de los cuatro valores (se guarda recortado y en minúsculas), si no `422 POSITION_INVALID` sin `message` y no se guarda nada del PATCH. `null`, una cadena vacía o solo espacios quita la clave (el proyecto queda sin valor por defecto). Un PATCH sin la clave no la toca. Solo admin, como antes. No se emite evento de socket.
+
+### Exportar a Excel (b35)
+
+Spec: `features/35-feature-excel-export.md`. Tres descargas para el equipo (admin y agent) que generan un archivo `.xlsx` real armado en el servidor: los datos salen con los permisos y el filtro por `project_id` del listado, el frontend solo descarga. Necesita `xlsxwriter` (Python puro, en `requirements.txt`): **en el VPS correr `pip install -r requirements.txt` al desplegar.**
+
+- `GET /api/v1/orders/export`: mismos filtros, validaciones y orden que `GET /orders` (`status`, `type`, `priority`, `assignment`, `source`, `q`, `payment_state`, `sort`, `dir`, `client_id`, `agent_id`), sin `limit` ni `offset`: todas las filas que cumplen. El WHERE lo arma una sola función compartida. Solo `admin` y `agent` (`403 FORBIDDEN` para `client`).
+- `GET /api/v1/wallet/entries/export`: mismos filtros que `GET /wallet/entries` (`kind`, `operation`, `currency`, `order_id`, `q`, `from`, `to`, `sort`, `dir`, `user_id`). Cuenta propia para admin y agent; `user_id` de otra cuenta solo para el admin (`404 NOT_FOUND` en otro caso, la misma regla del listado). `403` para `client`.
+- `GET /api/v1/wallet/accounts/export`: mismos filtros que `GET /wallet/accounts` (`role`, `q`). Solo admin, igual que el listado.
+- `lang` (`es` o `en`, los idiomas de `role_names`; ausente o inválido cae a `en`): idioma de los encabezados, de las etiquetas de estado, prioridad, estado de pago y operación, y de los nombres de rol (el nombre personalizado de b34 para ese idioma, el nombre por defecto si no hay). Los textos fijos viven en `app/core/exports.py`, no en el frontend.
+- Respuesta: `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment; filename="suportum-<orders|wallet-entries|wallet-accounts>-YYYY-MM-DD.xlsx"` (fecha UTC), `Cache-Control: no-store`. El archivo se arma en memoria y fuera del bucle de eventos (`run_in_threadpool`, hay un solo worker).
+- Tope: `MAX_EXPORT_ROWS = 10000` (en `exports.py`). Si hay más la respuesta es `422 { "error": { "code": "EXPORT_TOO_LARGE" } }` y no se genera nada: hay que afinar los filtros. Sin filas el archivo solo lleva el encabezado.
+- Límite: 10 exportaciones por minuto por usuario, compartido por los tres endpoints (`429 RATE_LIMITED` con `Retry-After: 60`).
+- Auditoría: evento de seguridad `data_exported` (`info`) con `{ user_id, resource, rows }` (`resource` es `orders`, `wallet_entries` o `wallet_accounts`) y la IP, solo si el archivo se generó. Nunca los filtros ni el contenido.
+- Una hoja por archivo. Órdenes: referencia (`ORD-XXXXXXXX`), título, tipo, estado, prioridad, importe y moneda (de `details`), cliente, agente, origen, estado de pago, correo del cliente, referencia externa (`external_order_id`), creada, actualizada, entrega estimada. Movimientos: fecha, tipo, operación, importe, moneda, concepto (los códigos `ORDER_PAYMENT` y `ORDER_REVERSAL` traducidos), orden (título, o la referencia). Cuentas: usuario, correo, rol y una columna de saldo por cada moneda con movimientos entre las cuentas exportadas (primero la del proyecto). Los encabezados de cliente y agente de la hoja de órdenes usan los nombres de rol.
+- Los importes son números en unidades mayores: los enteros del wallet (unidades menores) se dividen por los decimales de la moneda (CLP y COP no tienen) y `details.amount` ya está en unidades mayores. Las fechas son fechas reales de Excel en UTC. Encabezado en negrita, primera fila inmovilizada, autofiltro y anchos de columna.
+- Seguridad de la hoja: ningún texto de usuario se vuelve fórmula. Todo texto se escribe con `write_string` (libro con `strings_to_formulas`, `strings_to_numbers` y `strings_to_urls` apagados) y un texto que empieza por `=`, `+`, `-`, `@`, tabulador o retorno de carro lleva un `'` delante, por si el archivo se reexporta a CSV. Pruebas: `tests/test_excel_export.py`.
 
 ### Script de Datos de Prueba de Órdenes
 
@@ -888,6 +923,7 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 | `ROLE_NAME_DUPLICATE` | 422 | Dos de los tres nombres de rol son iguales, sin importar mayúsculas ni acentos |
 | `BUTTON_LABEL_INVALID` | 422 | `settings.button_label` en `PATCH /projects/me` no es texto, tiene más de 60 caracteres, o lleva caracteres de control, saltos de línea, `<` o `>` |
 | `POSITION_INVALID` | 422 | `settings.position` en `PATCH /projects/me` no es texto o no es una de `bottom-right`, `bottom-left`, `top-right`, `top-left` |
+| `EXPORT_TOO_LARGE` | 422 | Una exportación a Excel (`/orders/export`, `/wallet/entries/export`, `/wallet/accounts/export`) tendría más de 10000 filas. No se genera nada: hay que afinar los filtros |
 
 ### Errores de Lógica de Negocio
 

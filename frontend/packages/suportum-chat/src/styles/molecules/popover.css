@@ -41,6 +41,14 @@
   .bar-icon-btn:hover { background: var(--color-accent-dim); color: var(--color-text-primary); }
 }
 
+/* Exportar a Excel (f41): sin resultados queda apagado; en curso (aria-disabled) muestra el spinner y no admite otro clic. */
+.export-btn:disabled { cursor: default; opacity: 0.45; }
+.export-btn[aria-disabled='true'] { cursor: progress; }
+@media (hover: hover) {
+  .export-btn:disabled:hover,
+  .export-btn[aria-disabled='true']:hover { background: transparent; color: var(--color-text-secondary); }
+}
+
 /* ── Busqueda flotante: bajo la barra, a todo su ancho ────────── */
 .search-pop {
   position: absolute;

@@ -408,7 +408,7 @@ export const en = {
     },
     assignment: {
       all: 'All',
-      mine: 'Mine',
+      mine: 'Assigned to me',
       unassigned: 'Unassigned',
     },
     sort: {
@@ -1219,6 +1219,10 @@ export const en = {
     expiredBody: 'For your security we signed you out. Sign in again to continue.',
     ok: 'Ok',
   },
+  excel: {
+    export: 'Export to Excel',
+    exporting: 'Exporting...',
+  },
   errors: {
     AUTH_SESSION_REVOKED: 'Your session was closed. Please sign in again.',
     AUTH_MISSING_TOKEN: 'Authentication required.',
@@ -1280,6 +1284,9 @@ export const en = {
     CURRENCY_NOT_SUPPORTED: 'That currency is not supported. Accepted currencies: USD, EUR, GBP, MXN, COP, CAD, AUD, BRL, ARS, CLP, PEN.',
     INSUFFICIENT_BALANCE: 'The account does not have enough balance in that currency.',
     NOTE_COLOR_INVALID: 'The note color is not valid.',
+    EXPORT_TOO_LARGE: 'There are too many results to export (maximum 10,000). Narrow the filters.',
+    EXPORT_RATE_LIMITED: 'You exported too many times in a row. Wait a moment and try again.',
+    EXPORT_FAILED: 'Could not export to Excel. Try again.',
     INTERNAL_ERROR: 'An internal error occurred. Please try again.',
     SERVICE_UNAVAILABLE: 'Service temporarily unavailable.',
     NETWORK_ERROR: 'Connection error. Check your internet connection.',

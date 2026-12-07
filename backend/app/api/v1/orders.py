@@ -4,6 +4,7 @@ REST endpoints para gestion de ordenes.
 POST   /orders              : crea orden (client/agent/admin)
 POST   /orders/claim        : el comprador (client) vincula una compra de invitado probando posesion del comprobante (b22)
 GET    /orders              : listado con filtros, busqueda, orden y paginacion en el servidor (b22)
+GET    /orders/export       : mismos filtros y orden que el listado, sin paginar, como archivo .xlsx (staff, b35)
 GET    /orders/{order_id}   : get individual con IDOR por rol
 PATCH  /orders/{order_id}   : actualiza status, agent_id, details, estimated_at, payment_state y extra_details (b25)
 DELETE /orders/{order_id}   : solo admin, retorna 204
@@ -15,7 +16,8 @@ import hmac
 import json
 import logging
 import re
-from typing import Optional, List, Dict, Any, Literal, Tuple
+from dataclasses import dataclass
+from typing import Optional, List, Dict, Any, Literal, Tuple, Union
 from uuid import uuid4
 
 import aiosqlite
@@ -23,7 +25,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from app.core import currency as currencies, rate_limit, security_events, wallet
+from app.core import currency as currencies, exports, rate_limit, role_names as roles, security_events, wallet
 from app.core.bans import active_ban
 from app.core.client_ip import client_ip
 from app.core.guards import get_scoped_project, require_role
@@ -539,37 +541,57 @@ def _priority_condition(priority: str, json_ok: bool) -> Tuple[str, List[object]
     return has(priority), []
 
 
-@router.get("")
-async def list_orders(
-    status: Optional[str] = Query(default=None),
-    agent_id: Optional[str] = Query(default=None),
-    client_id: Optional[str] = Query(default=None),
-    type: Optional[str] = Query(default=None, max_length=2200),
-    priority: Optional[Literal["low", "normal", "high", "urgent"]] = Query(default=None),
-    assignment: Optional[Literal["all", "mine", "unassigned"]] = Query(default=None),
-    source: Optional[Literal["chat", "api"]] = Query(default=None),
-    q: Optional[str] = Query(default=None, max_length=MAX_SEARCH_LENGTH),
-    payment_state: Optional[str] = Query(default=None, max_length=100),
-    sort: Optional[Literal["activity", "created", "amount", "priority", "estimated"]] = Query(default=None),
-    dir: Optional[Literal["asc", "desc"]] = Query(default=None),
-    limit_param: Optional[int] = Query(default=None, alias="limit", ge=1, le=MAX_LIST_LIMIT),
-    offset: Optional[int] = Query(default=None, ge=0, le=10_000_000),
-    scoped: dict = Depends(get_scoped_project),
-    db: aiosqlite.Connection = Depends(get_db),
-) -> Any:
-    project_id: str = scoped["project"]["id"]
-    user_id: str = scoped["user_id"]
-    role: str = scoped["role"]
+@dataclass
+class OrderFilters:
+    """
+    Condiciones acumuladas de un listado de ordenes (b35: las comparten GET /orders y GET /orders/export). Los parametros van
+    siempre enlazados. `base` es todo salvo status y type, que se guardan aparte porque los conteos y los tipos excluyen uno.
+    """
+    base: List[str]
+    base_params: List[object]
+    status_conditions: List[str]
+    status_params: List[object]
+    type_conditions: List[str]
+    type_params: List[object]
+    json_ok: bool
 
-    # Un `limit` explicito junto con offset o sort (el widget) admite como maximo 200. Sin offset ni sort rige el tope de
-    # compatibilidad (1000), y sin `limit` el defecto es 500.
-    limit: int = DEFAULT_LIST_LIMIT if limit_param is None else limit_param
-    if limit_param is not None and (offset is not None or sort is not None) and limit_param > MAX_PAGED_LIMIT:
-        return error_response("VALIDATION_ERROR", 400)
+    def conditions(self, with_status: bool = True, with_type: bool = True) -> List[str]:
+        return (
+            self.base
+            + (self.status_conditions if with_status else [])
+            + (self.type_conditions if with_type else [])
+        )
 
+    def params(self, with_status: bool = True, with_type: bool = True) -> List[object]:
+        return (
+            self.base_params
+            + (self.status_params if with_status else [])
+            + (self.type_params if with_type else [])
+        )
+
+
+async def _build_order_filters(
+    db: aiosqlite.Connection,
+    project_id: str,
+    user_id: str,
+    role: str,
+    status: Optional[str],
+    agent_id: Optional[str],
+    client_id: Optional[str],
+    type_param: Optional[str],
+    priority: Optional[str],
+    assignment: Optional[str],
+    source: Optional[str],
+    q: Optional[str],
+    payment_state: Optional[str],
+) -> Union[OrderFilters, JSONResponse]:
+    """
+    Reglas y validaciones de filtros de ordenes, en un solo lugar. Devuelve los filtros o la respuesta de error ya armada
+    (VALIDATION_ERROR 400, FORBIDDEN 403): nunca lanza. El alcance por proyecto (y por dueno para un client) sale de aqui.
+    """
     type_filters: List[str] = []
-    if type is not None:
-        type_filters = [t.strip() for t in type.split(",") if t.strip()]
+    if type_param is not None:
+        type_filters = [t.strip() for t in type_param.split(",") if t.strip()]
         if len(type_filters) > MAX_TYPE_FILTERS or any(len(t) > 100 for t in type_filters):
             return error_response("VALIDATION_ERROR", 400)
 
@@ -644,25 +666,64 @@ async def list_orders(
         type_conditions.append("o.type IN (" + ", ".join("?" for _ in type_filters) + ")")
         type_params.extend(type_filters)
 
+    return OrderFilters(base, base_params, status_conditions, status_params, type_conditions, type_params, json_ok)
+
+
+@router.get("")
+async def list_orders(
+    status: Optional[str] = Query(default=None),
+    agent_id: Optional[str] = Query(default=None),
+    client_id: Optional[str] = Query(default=None),
+    type: Optional[str] = Query(default=None, max_length=2200),
+    priority: Optional[Literal["low", "normal", "high", "urgent"]] = Query(default=None),
+    assignment: Optional[Literal["all", "mine", "unassigned"]] = Query(default=None),
+    source: Optional[Literal["chat", "api"]] = Query(default=None),
+    q: Optional[str] = Query(default=None, max_length=MAX_SEARCH_LENGTH),
+    payment_state: Optional[str] = Query(default=None, max_length=100),
+    sort: Optional[Literal["activity", "created", "amount", "priority", "estimated"]] = Query(default=None),
+    dir: Optional[Literal["asc", "desc"]] = Query(default=None),
+    limit_param: Optional[int] = Query(default=None, alias="limit", ge=1, le=MAX_LIST_LIMIT),
+    offset: Optional[int] = Query(default=None, ge=0, le=10_000_000),
+    scoped: dict = Depends(get_scoped_project),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> Any:
+    project_id: str = scoped["project"]["id"]
+    user_id: str = scoped["user_id"]
+    role: str = scoped["role"]
+
+    # Un `limit` explicito junto con offset o sort (el widget) admite como maximo 200. Sin offset ni sort rige el tope de
+    # compatibilidad (1000), y sin `limit` el defecto es 500.
+    limit: int = DEFAULT_LIST_LIMIT if limit_param is None else limit_param
+    if limit_param is not None and (offset is not None or sort is not None) and limit_param > MAX_PAGED_LIMIT:
+        return error_response("VALIDATION_ERROR", 400)
+
+    filters = await _build_order_filters(
+        db, project_id, user_id, role, status, agent_id, client_id, type, priority, assignment, source, q, payment_state
+    )
+    if isinstance(filters, JSONResponse):
+        return filters
+    json_ok = filters.json_ok
+
     # Pagina: todos los filtros
     page_sql = (
-        ORDER_SELECT + " WHERE " + " AND ".join(base + status_conditions + type_conditions)
+        ORDER_SELECT + " WHERE " + " AND ".join(filters.conditions())
         + " ORDER BY " + _order_by(sort or "activity", dir or "desc", json_ok) + " LIMIT ? OFFSET ?"
     )
-    page_params = base_params + status_params + type_params + [limit, offset or 0]
+    page_params = filters.params() + [limit, offset or 0]
     async with db.execute(page_sql, tuple(page_params)) as cursor:
         rows = await cursor.fetchall()
 
     # total: todos los filtros
-    total_sql = "SELECT COUNT(*)" + _AGG_FROM + " WHERE " + " AND ".join(base + status_conditions + type_conditions)
-    async with db.execute(total_sql, tuple(base_params + status_params + type_params)) as cursor:
+    total_sql = "SELECT COUNT(*)" + _AGG_FROM + " WHERE " + " AND ".join(filters.conditions())
+    async with db.execute(total_sql, tuple(filters.params())) as cursor:
         total_row = await cursor.fetchone()
 
     # counts: todos los filtros MENOS status
     counts_sql = (
-        "SELECT o.status, COUNT(*)" + _AGG_FROM + " WHERE " + " AND ".join(base + type_conditions) + " GROUP BY o.status"
+        "SELECT o.status, COUNT(*)" + _AGG_FROM + " WHERE " + " AND ".join(filters.conditions(with_status=False))
+        + " GROUP BY o.status"
     )
-    async with db.execute(counts_sql, tuple(base_params + type_params)) as cursor:
+    async with db.execute(counts_sql, tuple(filters.params(with_status=False))) as cursor:
         count_rows = await cursor.fetchall()
     counts: Dict[str, int] = {name: 0 for name in ("pending", "active", "taken", "completed", "settled", "cancelled")}
     for count_row in count_rows:
@@ -670,10 +731,10 @@ async def list_orders(
 
     # types: todos los filtros MENOS type
     types_sql = (
-        "SELECT DISTINCT o.type" + _AGG_FROM + " WHERE " + " AND ".join(base + status_conditions)
+        "SELECT DISTINCT o.type" + _AGG_FROM + " WHERE " + " AND ".join(filters.conditions(with_type=False))
         + " ORDER BY o.type LIMIT ?"
     )
-    async with db.execute(types_sql, tuple(base_params + status_params + [MAX_TYPES_RETURNED])) as cursor:
+    async with db.execute(types_sql, tuple(filters.params(with_type=False) + [MAX_TYPES_RETURNED])) as cursor:
         type_rows = await cursor.fetchall()
 
     return {
@@ -684,6 +745,61 @@ async def list_orders(
         "counts": counts,
         "types": [row[0] for row in type_rows],
     }
+
+
+# ---------------------------------------------------------------------------
+# GET /orders/export (b35): mismos filtros y orden que el listado, sin paginar, como .xlsx. Va ANTES de /{order_id}.
+# ---------------------------------------------------------------------------
+
+@router.get("/export")
+async def export_orders(
+    request: Request,
+    status: Optional[str] = Query(default=None),
+    agent_id: Optional[str] = Query(default=None),
+    client_id: Optional[str] = Query(default=None),
+    type: Optional[str] = Query(default=None, max_length=2200),
+    priority: Optional[Literal["low", "normal", "high", "urgent"]] = Query(default=None),
+    assignment: Optional[Literal["all", "mine", "unassigned"]] = Query(default=None),
+    source: Optional[Literal["chat", "api"]] = Query(default=None),
+    q: Optional[str] = Query(default=None, max_length=MAX_SEARCH_LENGTH),
+    payment_state: Optional[str] = Query(default=None, max_length=100),
+    sort: Optional[Literal["activity", "created", "amount", "priority", "estimated"]] = Query(default=None),
+    dir: Optional[Literal["asc", "desc"]] = Query(default=None),
+    lang: Optional[str] = Query(default=None, max_length=20),
+    scoped: dict = Depends(require_role("agent", "admin")),
+    db: aiosqlite.Connection = Depends(get_db),
+) -> Any:
+    project_id: str = scoped["project"]["id"]
+    user_id: str = scoped["user_id"]
+    role: str = scoped["role"]
+
+    if not exports.allow_export(user_id):
+        return error_response("RATE_LIMITED", 429, {"Retry-After": str(exports.EXPORT_WINDOW_SECONDS)})
+
+    filters = await _build_order_filters(
+        db, project_id, user_id, role, status, agent_id, client_id, type, priority, assignment, source, q, payment_state
+    )
+    if isinstance(filters, JSONResponse):
+        return filters
+
+    # Una fila de mas basta para saber que se paso del tope: no se genera nada y el usuario afina los filtros
+    sql = (
+        ORDER_SELECT + " WHERE " + " AND ".join(filters.conditions())
+        + " ORDER BY " + _order_by(sort or "activity", dir or "desc", filters.json_ok) + " LIMIT ?"
+    )
+    async with db.execute(sql, tuple(filters.params() + [exports.MAX_EXPORT_ROWS + 1])) as cursor:
+        rows = await cursor.fetchall()
+    if len(rows) > exports.MAX_EXPORT_ROWS:
+        return error_response(exports.CODE_TOO_LARGE, 422)
+
+    names = await roles.get_names(db, project_id) or roles.empty_names()
+    orders = [_view_for_role(row, role) for row in rows]
+    content = await exports.render(exports.build_orders_file, orders, exports.resolve_lang(lang), names)
+    if content is None:
+        return error_response("INTERNAL_ERROR", 500)
+
+    await exports.record_export(db, request, project_id, user_id, exports.RESOURCE_ORDERS, len(orders))
+    return exports.xlsx_response(content, "orders")
 
 
 # ---------------------------------------------------------------------------

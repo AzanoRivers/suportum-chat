@@ -29,11 +29,13 @@ export async function tryRefreshToken(): Promise<boolean> {
 }
 
 // Sin limite, un servidor que no responde deja la pantalla cargando para siempre.
-// Las subidas (FormData) tienen mas margen.
+// Las subidas (FormData) y las descargas de archivos (blob, f41) tienen mas margen.
 const REQUEST_TIMEOUT_MS = 10000
 const UPLOAD_TIMEOUT_MS = 60000
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+type ResponseKind = 'json' | 'blob'
+
+async function request<T>(path: string, options: RequestInit = {}, kind: ResponseKind = 'json'): Promise<T> {
   const { token } = useAuthStore.getState()
 
   // FormData (uploads multipart): el browser setea su propio Content-Type
@@ -41,7 +43,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const isFormData = options.body instanceof FormData
 
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), isFormData ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS)
+  const timer = setTimeout(() => controller.abort(), isFormData || kind === 'blob' ? UPLOAD_TIMEOUT_MS : REQUEST_TIMEOUT_MS)
 
   let response: Response
   try {
@@ -66,7 +68,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const body = await response.json().catch(() => ({}))
     if (body?.error?.code === 'AUTH_TOKEN_EXPIRED') {
       const refreshed = await tryRefreshToken()
-      if (refreshed) return request<T>(path, options)
+      if (refreshed) return request<T>(path, options, kind)
     }
     loseSession()
     throw new ApiError('AUTH_TOKEN_INVALID', 401)
@@ -89,6 +91,9 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   if (response.status === 204 || response.headers.get('content-length') === '0') {
     return undefined as T
   }
+
+  // Descargas de archivos (exportar a Excel): el cuerpo es el archivo, no JSON. Los errores ya salieron arriba como ApiError.
+  if (kind === 'blob') return (await response.blob()) as T
 
   return response.json()
 }
@@ -137,6 +142,8 @@ export async function fetchMaintenanceStatus(apiUrl: string, apiKey: string): Pr
 
 export const apiClient = {
   get:      <T>(path: string)                        => request<T>(path),
+  /** GET autenticado que devuelve el cuerpo como Blob (mismos headers y manejo de errores que `get`). */
+  getBlob:  (path: string)                           => request<Blob>(path, {}, 'blob'),
   post:     <T>(path: string, body: unknown, headers?: Record<string, string>) => request<T>(path, { method: 'POST', body: JSON.stringify(body), ...(headers ? { headers } : {}) }),
   postForm: <T>(path: string, formData: FormData)     => request<T>(path, { method: 'POST',   body: formData }),
   put:      <T>(path: string, body: unknown)          => request<T>(path, { method: 'PUT',    body: JSON.stringify(body) }),

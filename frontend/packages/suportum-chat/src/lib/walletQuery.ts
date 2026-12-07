@@ -139,6 +139,25 @@ export function walletQueryString(view: WalletView, userId: string | null = null
   return buildWalletQuery(view, userId).toString()
 }
 
+/**
+ * Cuenta cuyos movimientos se piden: solo el admin puede mirar otra (`accountId` distinto de la propia); para cualquier otro rol,
+ * o sin cuenta elegida, es la propia (null). Lo usan la lista y la exportacion para pedir la misma cuenta.
+ */
+export function otherAccountId(role: string | null, accountId: string | null, ownId: string | null): string | null {
+  return role === 'admin' && accountId !== null && accountId !== ownId ? accountId : null
+}
+
+/**
+ * Parametros de `GET /wallet/entries/export` (f41): los filtros y el orden de la lista (se arma con `buildWalletQuery`) sin
+ * `limit` ni `offset`: el servidor exporta todos los movimientos que coinciden. `userId` (solo admin) elige otra cuenta.
+ */
+export function walletExportParams(view: Omit<WalletView, 'page' | 'pageSize'>, userId: string | null = null): URLSearchParams {
+  const params = buildWalletQuery({ ...view, page: 1, pageSize: 1 }, userId)
+  params.delete('limit')
+  params.delete('offset')
+  return params
+}
+
 /** Cuantos grupos de filtro restringen la lista (tipo, moneda, fechas, busqueda). El orden no cuenta. */
 export function appliedWalletFilterCount(view: Pick<WalletView, 'kind' | 'currency' | 'from' | 'to' | 'search'>): number {
   return (
@@ -302,6 +321,13 @@ export function buildAccountsQuery(role: AccountRoleFilter, search: string): str
   const q = cleanWalletSearch(search)
   if (q !== '') params.set('q', q)
   return params.toString()
+}
+
+/** Parametros de `GET /wallet/accounts/export` (f41): los filtros de la lista de cuentas (rol y busqueda) sin `limit`. */
+export function accountsExportParams(role: AccountRoleFilter, search: string): URLSearchParams {
+  const params = new URLSearchParams(buildAccountsQuery(role, search))
+  params.delete('limit')
+  return params
 }
 
 /** La lista sin la cuenta indicada (el admin no se ofrece como contraparte de si mismo). Misma lista si no hay nada que quitar. */

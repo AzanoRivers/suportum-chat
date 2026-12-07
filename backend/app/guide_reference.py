@@ -214,6 +214,16 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/orders/export</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Downloads the orders as a real <code>.xlsx</code> file (one sheet) built on the server. Same filters, validations and sort as <code>GET /orders</code> (<code>status</code>, <code>type</code>, <code>priority</code>, <code>assignment</code>, <code>source</code>, <code>q</code>, <code>payment_state</code>, <code>sort</code>, <code>dir</code>, <code>client_id</code>, <code>agent_id</code>), but <b>without</b> <code>limit</code> or <code>offset</code>: every matching row of your project is exported. A <code>client</code> gets <code>403 FORBIDDEN</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem"><code>lang</code> (<code>es</code> or <code>en</code>, default <code>en</code>, anything else falls back to <code>en</code>) sets the language of the headers, of the status, priority, payment state and operation labels, and of the role names (the custom name of that language when the admin set one). Answer: <code>application/vnd.openxmlformats-officedocument.spreadsheetml.sheet</code> with <code>Content-Disposition: attachment; filename="suportum-orders-YYYY-MM-DD.xlsx"</code> (UTC date) and <code>Cache-Control: no-store</code>. Over <b>10000 rows</b> it answers <code>422 { "error": { "code": "EXPORT_TOO_LARGE" } }</code> and generates nothing: narrow the filters. Without rows the file only has the header. Limited to <b>10 exports per minute per user</b> across the three export endpoints (<code>429 RATE_LIMITED</code>, <code>Retry-After: 60</code>). Each generated file leaves a security event <code>data_exported</code> (user, resource and row count, never the filters or the content).</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Columns: Id (<code>ORD-XXXXXXXX</code>), title, type, status, priority, amount and currency (from <code>details</code>), client, agent, source, payment state, customer email, external reference, created, updated and estimated delivery. Amounts are numbers and dates are real Excel dates in UTC. No text becomes a formula: a text that starts with <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, tab or carriage return gets a <code>'</code> in front.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
           <span class="method post">POST</span>
           <span class="path">/api/v1/orders</span>
           <span class="auth-badge required">Bearer</span>
@@ -510,6 +520,22 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="auth-badge admin">admin</span>
         </div>
         <p style="margin-top:0.5rem;font-size:0.85rem">Active accounts of the project with their balances. Filters: <code>role</code> (<code>client|agent|admin</code>), <code>q</code> (username or email), <code>limit</code> (default 50, max 100), <code>offset</code>. Returns <code>{ accounts: [{ user_id, username, email, role, balances }], total, limit, offset }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/wallet/entries/export</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Downloads the movements of one account as a <code>.xlsx</code> file, with the same rules as <code>GET /orders/export</code> (<code>lang</code>, cap of 10000 rows with <code>422 EXPORT_TOO_LARGE</code>, 10 per minute per user, <code>data_exported</code> event). Same filters, validations and sort as <code>GET /wallet/entries</code> (<code>kind</code>, <code>operation</code>, <code>currency</code>, <code>order_id</code>, <code>q</code>, <code>from</code>, <code>to</code>, <code>sort</code>, <code>dir</code>, <code>user_id</code>), without <code>limit</code> or <code>offset</code>. Your own account; <code>user_id</code> of another account only for the admin (<code>404 NOT_FOUND</code> otherwise). A <code>client</code> gets <code>403</code>. Columns: date, type, operation, amount, currency, concept (the order codes are translated) and order (title, or the reference). Amounts are numbers in major units: the integer in minor units divided by the decimals of the currency (CLP and COP have none). File <code>suportum-wallet-entries-YYYY-MM-DD.xlsx</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/wallet/accounts/export</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Downloads the active accounts of the project as a <code>.xlsx</code> file, with the same rules as the other exports. Same filters as <code>GET /wallet/accounts</code> (<code>role</code>, <code>q</code>) without <code>limit</code> or <code>offset</code>. Columns: user, email, role (the custom role name of the chosen <code>lang</code>) and one balance column per currency that has movements among the exported accounts (the project default currency first), in major units. File <code>suportum-wallet-accounts-YYYY-MM-DD.xlsx</code>.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -825,6 +851,16 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/orders/export</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Descarga las &oacute;rdenes como un archivo <code>.xlsx</code> real (una hoja) armado en el servidor. Mismos filtros, validaciones y orden que <code>GET /orders</code> (<code>status</code>, <code>type</code>, <code>priority</code>, <code>assignment</code>, <code>source</code>, <code>q</code>, <code>payment_state</code>, <code>sort</code>, <code>dir</code>, <code>client_id</code>, <code>agent_id</code>), pero <b>sin</b> <code>limit</code> ni <code>offset</code>: se exportan todas las filas de tu proyecto que cumplen. Un <code>client</code> recibe <code>403 FORBIDDEN</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem"><code>lang</code> (<code>es</code> o <code>en</code>, por defecto <code>en</code>, cualquier otro valor cae a <code>en</code>) define el idioma de los encabezados, de las etiquetas de estado, prioridad, estado de pago y operaci&oacute;n, y de los nombres de rol (el nombre personalizado de ese idioma si el admin lo defini&oacute;). Respuesta: <code>application/vnd.openxmlformats-officedocument.spreadsheetml.sheet</code> con <code>Content-Disposition: attachment; filename="suportum-orders-YYYY-MM-DD.xlsx"</code> (fecha UTC) y <code>Cache-Control: no-store</code>. Con m&aacute;s de <b>10000 filas</b> responde <code>422 { "error": { "code": "EXPORT_TOO_LARGE" } }</code> y no genera nada: afina los filtros. Sin filas el archivo solo lleva el encabezado. Limitado a <b>10 exportaciones por minuto por usuario</b> entre los tres endpoints de exportaci&oacute;n (<code>429 RATE_LIMITED</code>, <code>Retry-After: 60</code>). Cada archivo generado deja un evento de seguridad <code>data_exported</code> (usuario, recurso y cantidad de filas, nunca los filtros ni el contenido).</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Columnas: Id (<code>ORD-XXXXXXXX</code>), t&iacute;tulo, tipo, estado, prioridad, importe y moneda (de <code>details</code>), cliente, agente, origen, estado de pago, correo del cliente, referencia externa, creada, actualizada y entrega estimada. Los importes son n&uacute;meros y las fechas son fechas reales de Excel en UTC. Ning&uacute;n texto se vuelve f&oacute;rmula: un texto que empieza por <code>=</code>, <code>+</code>, <code>-</code>, <code>@</code>, tabulador o retorno de carro lleva un <code>'</code> delante.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
           <span class="method post">POST</span>
           <span class="path">/api/v1/orders</span>
           <span class="auth-badge required">Bearer</span>
@@ -1121,6 +1157,22 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="auth-badge admin">admin</span>
         </div>
         <p style="margin-top:0.5rem;font-size:0.85rem">Cuentas activas del proyecto con sus saldos. Filtros: <code>role</code> (<code>client|agent|admin</code>), <code>q</code> (usuario o correo), <code>limit</code> (por defecto 50, m&aacute;x. 100), <code>offset</code>. Retorna <code>{ accounts: [{ user_id, username, email, role, balances }], total, limit, offset }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/wallet/entries/export</span>
+          <span class="auth-badge admin">agent | admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Descarga los movimientos de una cuenta como archivo <code>.xlsx</code>, con las mismas reglas que <code>GET /orders/export</code> (<code>lang</code>, tope de 10000 filas con <code>422 EXPORT_TOO_LARGE</code>, 10 por minuto por usuario, evento <code>data_exported</code>). Mismos filtros, validaciones y orden que <code>GET /wallet/entries</code> (<code>kind</code>, <code>operation</code>, <code>currency</code>, <code>order_id</code>, <code>q</code>, <code>from</code>, <code>to</code>, <code>sort</code>, <code>dir</code>, <code>user_id</code>), sin <code>limit</code> ni <code>offset</code>. Tu cuenta; <code>user_id</code> de otra cuenta solo para el admin (<code>404 NOT_FOUND</code> en otro caso). Un <code>client</code> recibe <code>403</code>. Columnas: fecha, tipo, operaci&oacute;n, importe, moneda, concepto (los c&oacute;digos de orden se traducen) y orden (t&iacute;tulo, o la referencia). Los importes son n&uacute;meros en unidades mayores: el entero en unidades menores dividido por los decimales de la moneda (CLP y COP no tienen). Archivo <code>suportum-wallet-entries-YYYY-MM-DD.xlsx</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/wallet/accounts/export</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Descarga las cuentas activas del proyecto como archivo <code>.xlsx</code>, con las mismas reglas que las otras exportaciones. Mismos filtros que <code>GET /wallet/accounts</code> (<code>role</code>, <code>q</code>) sin <code>limit</code> ni <code>offset</code>. Columnas: usuario, correo, rol (el nombre de rol personalizado del <code>lang</code> elegido) y una columna de saldo por cada moneda con movimientos entre las cuentas exportadas (primero la moneda por defecto del proyecto), en unidades mayores. Archivo <code>suportum-wallet-accounts-YYYY-MM-DD.xlsx</code>.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">

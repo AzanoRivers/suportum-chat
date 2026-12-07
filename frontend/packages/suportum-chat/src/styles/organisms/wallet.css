@@ -271,7 +271,8 @@
   border-bottom: 1px solid var(--color-border-subtle);
   background: var(--color-bg-surface);
 }
-.wallet-accounts__search { display: flex; align-items: center; gap: 8px; color: var(--color-text-muted); }
+.wallet-accounts__top { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.wallet-accounts__search { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; color: var(--color-text-muted); }
 .wallet-accounts__input { flex: 1; min-width: 0; }
 .wallet-accounts__list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .wallet-account-card {
