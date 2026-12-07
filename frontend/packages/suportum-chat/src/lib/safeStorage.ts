@@ -12,6 +12,7 @@ export const STORAGE_KEYS = {
   locale: 'suportum:locale',
   pageSize: 'suportum:pageSize',
   sound: 'suportum:sound',
+  position: 'suportum:position',
 } as const
 
 /** Claves de versiones anteriores (sin los dos puntos). Se migran una vez y se borran. */

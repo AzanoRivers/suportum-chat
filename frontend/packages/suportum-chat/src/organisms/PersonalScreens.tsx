@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useContext, useMemo, useState } from 'react'
 import { Bell, Palette } from 'lucide-react'
 import { useI18n, type Locale } from '../i18n'
 import { useTheme } from '../providers/ThemeProvider'
@@ -8,11 +8,17 @@ import { SettingsSection } from '../molecules/SettingsSection'
 import { SettingsField } from '../molecules/SettingsField'
 import { SettingsSwitch } from '../molecules/SettingsSwitch'
 import { ChoiceGroup, type ChoiceOption } from '../molecules/ChoiceGroup'
+import { PositionPicker } from '../molecules/PositionPicker'
 import { ThemePicker } from './ThemePicker'
+import { DefaultPositionContext } from '../atoms/DefaultPositionContext'
+import { usePersonalPosition } from '../hooks/usePersonalPosition'
+import { POSITION_GRID } from '../lib/appearanceUi'
+import { fillTemplate } from '../lib/template'
 import { isChatSoundEnabled, setChatSoundEnabled } from '../lib/chatAlert'
 import { serializeSoundPref } from '../lib/soundPref'
 import { STORAGE_KEYS, writeStorage } from '../lib/safeStorage'
 import { useAuthStore } from '../store/authStore'
+import type { Position } from '../lib/projectResponse'
 
 const LANGUAGES: Locale[] = ['en', 'es']
 
@@ -37,6 +43,13 @@ function PersonalAppearanceContent() {
     () => LANGUAGES.map((lang) => ({ value: lang, label: t(`settings.languages.${lang}`) })),
     [t],
   )
+  const positionOptions = useMemo<ChoiceOption<Position>[]>(
+    () => POSITION_GRID.map((pos) => ({ value: pos, label: t(`settings.positions.${pos}`) })),
+    [t],
+  )
+  // La esquina del boton se aplica al instante (sin Guardar) y se guarda solo en este dispositivo. Sin eleccion propia rige la del proyecto.
+  const defaultPosition = useContext(DefaultPositionContext)
+  const { personal, choose, reset } = usePersonalPosition()
   return (
     <SettingsFrame title={t('settings.screens.personalAppearance')}>
       <SettingsSection title={t('settings.personal.appearance.title')} description={t('settings.personal.appearance.description')} icon={Palette}>
@@ -45,6 +58,18 @@ function PersonalAppearanceContent() {
         </SettingsField>
         <SettingsField label={t('settings.language')} hint={t('settings.appearance.hints.languagePersonal')}>
           <ChoiceGroup label={t('settings.language')} name="personal-language" options={languageOptions} value={locale} onChange={setLocale} />
+        </SettingsField>
+        <SettingsField
+          label={t('settings.position')}
+          hint={fillTemplate(t('settings.appearance.hints.positionPersonal'), { corner: t(`settings.positions.${defaultPosition}`) })}
+        >
+          <PositionPicker
+            label={t('settings.position')}
+            options={positionOptions}
+            value={personal ?? defaultPosition}
+            onChange={choose}
+            reset={{ label: t('settings.positionUseDefault'), disabled: personal === null, onClick: reset }}
+          />
         </SettingsField>
       </SettingsSection>
     </SettingsFrame>

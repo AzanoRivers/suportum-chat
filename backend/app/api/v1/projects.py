@@ -30,7 +30,7 @@ from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
 
 from app.config import settings
 from app.core.client_ip import client_ip as resolve_client_ip
-from app.core import button_label, currency as currencies, maintenance, role_names as roles, wallet
+from app.core import button_label, button_position, currency as currencies, maintenance, role_names as roles, wallet
 from app.core.domain import domain_allowed, domain_enforced, extract_request_domain
 from app.core.errors import error_response
 from app.core.guards import get_scoped_project, require_admin
@@ -596,6 +596,12 @@ async def update_project_me(
             if not label_ok:
                 return error_response(button_label.CODE_INVALID, 422)
             merged = button_label.apply_to_settings(merged, label)
+        # b33: la posicion por defecto del boton (4 esquinas) se valida y normaliza tambien por esta via; vacia o null la quita
+        if button_position.SETTINGS_KEY in body.settings:
+            position_ok, position = button_position.check_for_write(body.settings[button_position.SETTINGS_KEY])
+            if not position_ok:
+                return error_response(button_position.CODE_INVALID, 422)
+            merged = button_position.apply_to_settings(merged, position)
         update_fields["settings"] = json.dumps(merged)
 
     names_changed = (

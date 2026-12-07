@@ -14,11 +14,13 @@ interface PositionPickerProps {
   options: ReadonlyArray<PositionPickerOption>
   value: Position
   onChange: (value: Position) => void
+  /** Accion opcional bajo el selector (por ejemplo "Usar la del proyecto"). `disabled` la apaga cuando no hay nada que restablecer. */
+  reset?: { label: string; disabled: boolean; onClick: () => void }
 }
 
 // Selector visual de la esquina del boton de chat: una mini pantalla 2x2 con un punto en cada esquina; el elegido se rellena con el
 // acento. Semantica de radio (`radiogroup`, `aria-checked`), Tab entra en la esquina elegida y las flechas se mueven por la cuadricula.
-export function PositionPicker({ label, options, value, onChange }: PositionPickerProps) {
+export function PositionPicker({ label, options, value, onChange, reset }: PositionPickerProps) {
   const cells = useRef<Partial<Record<Position, HTMLButtonElement | null>>>({})
   const labelOf = (pos: Position) => options.find((o) => o.value === pos)?.label ?? pos
 
@@ -54,6 +56,11 @@ export function PositionPicker({ label, options, value, onChange }: PositionPick
         })}
       </div>
       <span className="position-picker__caption" aria-hidden="true">{labelOf(value)}</span>
+      {reset && (
+        <button type="button" className="position-picker__reset" disabled={reset.disabled} onClick={reset.onClick}>
+          {reset.label}
+        </button>
+      )}
     </div>
   )
 }

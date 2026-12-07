@@ -322,10 +322,15 @@ Spec: `features/31-feature-role-names.md`. The admin can change the names shown 
 
 Spec: `features/32-feature-public-button-label.md`. The label of the floating chat button lives in `settings.button_label` (no migration, the rest of `settings` is kept) and the widget reads it before login.
 
-- `GET /api/v1/setup/branding` (public, same auth and rate limit as before) returns `{ logo_url, project_name, button_label }`. `button_label` is the trimmed text (at most 60 characters, cut to 60 if the stored value is longer) or `null` when it is missing, empty, only spaces or not a string. With no project: `{ logo_url: null, project_name: null, button_label: null }`.
+- `GET /api/v1/setup/branding` (public, same auth and rate limit as before) returns `{ logo_url, project_name, button_label, position }` (`position` is described in the b33 block below). `button_label` is the trimmed text (at most 60 characters, cut to 60 if the stored value is longer) or `null` when it is missing, empty, only spaces or not a string. With no project: `{ logo_url: null, project_name: null, button_label: null, position: null }`.
 - `PATCH /projects/me` with `settings.button_label`: it must be a string, trimmed, 1 to 60 characters, with no control characters or line breaks and no `<` or `>` (`422 BUTTON_LABEL_INVALID`, also for a non string). `null`, an empty string or only spaces removes the key. Nothing is saved if it fails. No socket event is sent.
 - Security events `role_names_changed` and `role_names_reset`: `{ user_id, roles }` with the touched internal roles, never the texts.
 - Socket.IO: after a change or reset the server emits `roles:updated` (no payload) to every socket of the project namespace (`/<api_key>`) so clients reload the names.
+
+Spec: `features/33-feature-public-button-position.md`. `settings.position` (corner of the floating chat button) is the DEFAULT position of the project, and each user can pick their own on their device (frontend only, nothing per user on the server). No migration.
+
+- `GET /api/v1/setup/branding` adds `position`: one of `bottom-right`, `bottom-left`, `top-right`, `top-left` when `settings.position` is a string that matches one of them after trimming and lowercasing, otherwise `null` (missing, empty, not a string or any other value, so an invalid value already stored never breaks anything). With no project: `position: null`. The other fields do not change.
+- `PATCH /projects/me` with `settings.position`: it must be a string with one of the four values (trimmed and lowercased when saved), otherwise `422 POSITION_INVALID` with no `message` and nothing from the PATCH is saved. `null`, an empty string or only spaces removes the key (the project then has no default). A PATCH without the key does not touch it. Admin only, as before. No socket event.
 
 ### Test Orders Seed Script
 
@@ -424,6 +429,7 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 | `ROLE_NAME_INVALID` | 422 | A role display name is empty, longer than 24 characters, or has control characters, line breaks, `<` or `>` |
 | `ROLE_NAME_DUPLICATE` | 422 | Two of the three role display names are the same, ignoring case and accents |
 | `BUTTON_LABEL_INVALID` | 422 | `settings.button_label` in `PATCH /projects/me` is not a string, is longer than 60 characters, or has control characters, line breaks, `<` or `>` |
+| `POSITION_INVALID` | 422 | `settings.position` in `PATCH /projects/me` is not a string or is not one of `bottom-right`, `bottom-left`, `top-right`, `top-left` |
 
 ### Business Logic Errors
 
@@ -774,10 +780,15 @@ Spec: `features/31-feature-role-names.md`. El admin puede cambiar los nombres qu
 
 Spec: `features/32-feature-public-button-label.md`. La etiqueta del botón flotante del chat vive en `settings.button_label` (sin migración, el resto de `settings` se conserva) y el widget la lee antes de iniciar sesión.
 
-- `GET /api/v1/setup/branding` (público, misma auth y rate limit de antes) devuelve `{ logo_url, project_name, button_label }`. `button_label` es el texto recortado (máximo 60 caracteres, se corta a 60 si lo guardado es más largo) o `null` si falta, está vacío, son solo espacios o no es texto. Sin proyecto: `{ logo_url: null, project_name: null, button_label: null }`.
+- `GET /api/v1/setup/branding` (público, misma auth y rate limit de antes) devuelve `{ logo_url, project_name, button_label, position }` (`position` se describe en el bloque de b33 más abajo). `button_label` es el texto recortado (máximo 60 caracteres, se corta a 60 si lo guardado es más largo) o `null` si falta, está vacío, son solo espacios o no es texto. Sin proyecto: `{ logo_url: null, project_name: null, button_label: null, position: null }`.
 - `PATCH /projects/me` con `settings.button_label`: debe ser texto, recortado, de 1 a 60 caracteres, sin caracteres de control ni saltos de línea y sin `<` ni `>` (`422 BUTTON_LABEL_INVALID`, también si no es texto). `null`, una cadena vacía o solo espacios quita la clave. Si falla no se guarda nada. No se emite evento de socket.
 - Eventos de seguridad `role_names_changed` y `role_names_reset`: `{ user_id, roles }` con los roles internos tocados, nunca los textos.
 - Socket.IO: tras un cambio o restablecimiento el servidor emite `roles:updated` (sin payload) a todos los sockets del namespace del proyecto (`/<api_key>`) para que los clientes recarguen los nombres.
+
+Spec: `features/33-feature-public-button-position.md`. `settings.position` (esquina del botón flotante del chat) es la posición POR DEFECTO del proyecto, y cada usuario puede elegir la suya en su dispositivo (solo frontend, no hay nada por usuario en el servidor). Sin migración.
+
+- `GET /api/v1/setup/branding` agrega `position`: uno de `bottom-right`, `bottom-left`, `top-right`, `top-left` si `settings.position` es un texto que coincide con alguno tras recortar y pasar a minúsculas, y `null` en otro caso (falta, está vacío, no es texto o es cualquier otro valor, así que un valor inválido ya guardado no rompe nada). Sin proyecto: `position: null`. Los demás campos no cambian.
+- `PATCH /projects/me` con `settings.position`: debe ser texto con uno de los cuatro valores (se guarda recortado y en minúsculas), si no `422 POSITION_INVALID` sin `message` y no se guarda nada del PATCH. `null`, una cadena vacía o solo espacios quita la clave (el proyecto queda sin valor por defecto). Un PATCH sin la clave no la toca. Solo admin, como antes. No se emite evento de socket.
 
 ### Script de Datos de Prueba de Órdenes
 
@@ -876,6 +887,7 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 | `ROLE_NAME_INVALID` | 422 | Un nombre de rol está vacío, tiene más de 24 caracteres, o lleva caracteres de control, saltos de línea, `<` o `>` |
 | `ROLE_NAME_DUPLICATE` | 422 | Dos de los tres nombres de rol son iguales, sin importar mayúsculas ni acentos |
 | `BUTTON_LABEL_INVALID` | 422 | `settings.button_label` en `PATCH /projects/me` no es texto, tiene más de 60 caracteres, o lleva caracteres de control, saltos de línea, `<` o `>` |
+| `POSITION_INVALID` | 422 | `settings.position` en `PATCH /projects/me` no es texto o no es una de `bottom-right`, `bottom-left`, `top-right`, `top-left` |
 
 ### Errores de Lógica de Negocio
 

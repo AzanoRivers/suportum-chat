@@ -11,7 +11,7 @@ import aiosqlite
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.config import settings
-from app.core import button_label
+from app.core import button_label, button_position
 from app.core.auth import hash_password
 from app.core.client_ip import client_ip as resolve_client_ip
 from app.core.domain import extract_request_domain
@@ -54,8 +54,8 @@ async def get_public_branding(
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict:
     """
-    Endpoint publico: retorna el logo_url, el nombre y la etiqueta del boton de chat (`button_label`, b32) del proyecto
-    (unico proyecto instalado). Se usa en LoginView/RegisterView y en el boton flotante antes de autenticarse.
+    Endpoint publico: retorna el logo_url, el nombre y la etiqueta del boton de chat (`button_label`, b32) y su posicion por defecto (`position`, b33) del
+    proyecto (unico proyecto instalado). Se usa en LoginView/RegisterView y en el boton flotante antes de autenticarse.
     Si no hay proyecto o no hay valor, el campo correspondiente es null.
     """
     async with db.execute(
@@ -63,7 +63,7 @@ async def get_public_branding(
     ) as cur:
         row = await cur.fetchone()
     if row is None:
-        return {"logo_url": None, "project_name": None, "button_label": None}
+        return {"logo_url": None, "project_name": None, "button_label": None, "position": None}
     settings_raw = row["settings"]
     try:
         parsed = json.loads(settings_raw or "{}")
@@ -75,6 +75,7 @@ async def get_public_branding(
         "logo_url": logo_url,
         "project_name": row["name"],
         "button_label": button_label.public_value(parsed),
+        "position": button_position.public_value(parsed),
     }
 
 

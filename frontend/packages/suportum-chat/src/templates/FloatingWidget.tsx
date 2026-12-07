@@ -8,6 +8,7 @@ import { useSessionVerifier } from '../hooks/useSessionVerifier'
 import { useMessageAlert } from '../hooks/useMessageAlert'
 import { useOrderIntakeAlert } from '../hooks/useOrderIntakeAlert'
 import { useButtonLabel } from '../hooks/useButtonLabel'
+import { useButtonPosition } from '../hooks/useButtonPosition'
 import { useDirectSync } from '../hooks/useDirectSync'
 import { useRoleNamesSync } from '../hooks/useRoleNamesSync'
 import { useBanState } from '../hooks/useBanState'
@@ -25,6 +26,7 @@ import { NotifyDot } from '../atoms/NotifyDot'
 import { MinimizeContext } from '../atoms/MinimizeContext'
 import { ShadowHost } from '../atoms/ShadowHost'
 import { TopLayerContext } from '../atoms/TopLayerContext'
+import { DefaultPositionContext } from '../atoms/DefaultPositionContext'
 import { useI18n, I18nProvider } from '../i18n'
 import { ThemeProvider } from '../providers/ThemeProvider'
 import { PersistenceContext } from '../providers/PersistenceContext'
@@ -32,6 +34,7 @@ import { disconnectSocket } from '../lib/socket'
 import { setBaseUrl } from '../lib/config'
 import { setPersistence } from '../lib/safeStorage'
 import { WIDGET_CSS } from '../lib/widgetCss'
+import { cornerClasses, isLeftCorner } from '../lib/buttonPosition'
 import { useActiveKeyStore } from '../store/activeKeyStore'
 import { resolveApiKey } from '../lib/socketKey'
 import { hydrateChatSound, hydratePageSizes } from '../store/hydratePrefs'
@@ -67,7 +70,8 @@ interface SuportumChatProps {
 interface InnerProps {
   apiUrl: string
   apiKey: string
-  position: Position
+  /** Esquina que pide el sitio. La eleccion personal y la posicion del proyecto (Ajustes) mandan sobre ella. */
+  position?: Position
   buttonLabel?: string
   userToken?: string
   onSetupComplete?: (apiKey: string) => void
@@ -77,7 +81,7 @@ interface InnerProps {
 function SuportumChatInner({
   apiUrl,
   apiKey: propApiKey,
-  position,
+  position: propPosition,
   buttonLabel,
   userToken,
   onSetupComplete,
@@ -201,10 +205,16 @@ function SuportumChatInner({
 
   // Sin parpadeo: el texto visible (barra minimizada) aparece cuando la marca resolvio; el boton redondo solo lo usa como nombre accesible.
   const { label, ready: labelReady } = useButtonLabel(apiUrl, buttonLabel, t('widget.defaultButtonLabel'))
+  // Sin saltos de esquina: el boton espera a que la marca diga la posicion del proyecto (salvo que el usuario ya tenga la suya).
+  const { position, defaultPosition, ready: positionReady, deferred: positionDeferred } = useButtonPosition(apiUrl, propPosition)
+  // La llegada con glitch es solo para la primera aparicion tras esperar la marca: reabrir, minimizar o restaurar no la repiten.
+  const arrivalPlayed = useRef(false)
+  const arrive = positionDeferred && !arrivalPlayed.current
+  useEffect(() => { if (positionReady) arrivalPlayed.current = true }, [positionReady])
   const swipeHandlers = useSwipeDown(handleClose)
 
   if (!isOpen) {
-    return <ChatButton onClick={handleOpen} position={position} label={label} />
+    return positionReady ? <ChatButton onClick={handleOpen} position={position} label={label} arrive={arrive} /> : null
   }
 
   // Minimizado: barra compacta en desktop, botón flotante en mobile
@@ -214,7 +224,9 @@ function SuportumChatInner({
         {/* Desktop: barra minimizada. Click en toda la barra restaura el widget */}
         <div
           className={[
-            'fixed z-(--suportum-z-root) bottom-6 right-6',
+            'fixed z-(--suportum-z-root)',
+            cornerClasses(position),
+            isLeftCorner(position) ? 'bar-origin-left' : '',
             'hidden lg:flex',
             'glass-panel widget-minimized overflow-hidden',
             'lg:rounded-lg',
@@ -311,6 +323,7 @@ function SuportumChatInner({
 
   return (
     <MinimizeContext.Provider value={handleMinimize}>
+      <DefaultPositionContext.Provider value={defaultPosition}>
       <div
         {...swipeHandlers}
         className={[
@@ -326,6 +339,7 @@ function SuportumChatInner({
       >
         <WidgetShell apiUrl={apiUrl} apiKey={apiKey} onClose={handleClose} onSetupComplete={onSetupComplete} onProjectReset={onProjectReset} />
       </div>
+      </DefaultPositionContext.Provider>
     </MinimizeContext.Provider>
   )
 }
@@ -333,7 +347,7 @@ function SuportumChatInner({
 export function SuportumChat({
   locale,
   theme,
-  position = 'bottom-right',
+  position,
   persist = true,
   ...rest
 }: SuportumChatProps) {

@@ -62,7 +62,7 @@ The widget mounts a floating button fixed to the screen. When clicked it opens a
 |------|------|---------|----------|-------------|
 | `apiUrl` | `string` | - | Yes | Base URL of your Suportum backend (e.g. `https://chat.azanolabs.com`) |
 | `apiKey` | `string` | - | Yes | Project API key from the Suportum dashboard |
-| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Screen position of the floating button |
+| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Screen corner of the floating button. The default position the admin saves in Settings (Style, "Default Chat Button Position") takes precedence over this prop, and each user can pick their own corner on their device (saved only under `suportum:position`, off with `persist={false}`), which takes precedence over both. Order: the user's own choice on this device, then the project position, then this prop, then `bottom-right`. The minimized bar follows the same corner. The open chat window stays at the bottom right on desktop |
 | `theme` | `'crew-dragon' \| 'light-clean'` (`'dark-dragon'` is a deprecated alias of `'crew-dragon'`) | `'crew-dragon'` | No | Visual theme. See [Themes](#themes). Persisted in `localStorage` (key `suportum:theme`) unless `persist={false}` |
 | `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` force that language. `'auto'` (or omitting the prop) detects the visitor's browser language, falling back to English if it's not Spanish. Manual language switches from the widget's own EN/ES toggle are remembered in `localStorage` (key `suportum:locale`) across reloads, unless `persist={false}` |
 | `buttonLabel` | `string` | `'Chat - Suportum'` | No | Label of the floating button. The label the admin saves in Settings (Style, "Chat Button Label") takes precedence over this prop. Order: project label, then this prop, then the default `Chat - Suportum`. Leaving the admin field empty falls back to the prop or the default |
@@ -213,13 +213,14 @@ No API changes: the props of `SuportumChat` and `persist` are the same. React co
 
 ## Storage and the `persist` prop
 
-By default (`persist={true}`) the widget remembers three preferences in the page's `localStorage`, always with its own `suportum:` prefix:
+By default (`persist={true}`) the widget remembers its preferences in the page's `localStorage`, always with its own `suportum:` prefix:
 
 | Key | Content |
 |-----|---------|
 | `suportum:theme` | `crew-dragon` or `light-clean`, written when the user changes the theme (a stored `dark-dragon` is still read as `crew-dragon`) |
 | `suportum:locale` | `en` or `es`, written when the user changes the language |
 | `suportum:pageSize` | list page size per device |
+| `suportum:position` | corner of the chat button chosen by the user on this device, written only when the user changes it (removed by "Use the project default") |
 
 Keys from earlier versions (`suportum-theme`, `suportum-locale`) are migrated once to the new names and removed. With `persist={false}` the widget never reads or writes the page's storage. It never stores tokens: the access token lives in memory and the refresh token in an httpOnly cookie set by the backend. Two widgets on one page with different `persist` values: theme and language follow each widget's own `persist`, the shared page size preference follows the last one mounted.
 
@@ -365,7 +366,7 @@ El widget monta un botón flotante fijo en la pantalla. Al hacer click abre un p
 |------|------|---------|-----------|-------------|
 | `apiUrl` | `string` | - | Si | URL base del backend Suportum (ej. `https://chat.azanolabs.com`) |
 | `apiKey` | `string` | - | Si | API key del proyecto desde el panel de Suportum |
-| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Posición en pantalla del botón flotante |
+| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Esquina en pantalla del botón flotante. La posición por defecto que el admin guarda en Ajustes (Estilo, "Posición por Defecto del Botón de Chat") manda sobre esta prop, y cada usuario puede elegir su propia esquina en su dispositivo (se guarda solo en `suportum:position`, apagable con `persist={false}`), que manda sobre ambas. Orden: la elección personal de este dispositivo, luego la posición del proyecto, luego esta prop, luego `bottom-right`. La barra minimizada sigue la misma esquina. La ventana abierta del chat queda abajo a la derecha en escritorio |
 | `theme` | `'crew-dragon' \| 'light-clean'` (`'dark-dragon'` es un alias obsoleto de `'crew-dragon'`) | `'crew-dragon'` | No | Tema visual. Ver [Temas](#temas). Se persiste en `localStorage` (clave `suportum:theme`) salvo con `persist={false}` |
 | `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` fuerzan ese idioma. `'auto'` (o no pasar el prop) detecta el idioma del navegador del visitante, y cae a inglés si no es español. El toggle EN/ES propio del widget se recuerda en `localStorage` (clave `suportum:locale`) entre recargas, salvo con `persist={false}` |
 | `buttonLabel` | `string` | `'Chat - Suportum'` | No | Etiqueta del botón flotante. La etiqueta que el admin guarda en Ajustes (Estilo, "Etiqueta del Botón de Chat") manda sobre esta prop. Orden: etiqueta del proyecto, luego esta prop, luego el defecto `Chat - Suportum`. Si el campo del admin queda vacío se usa la prop o el defecto |
@@ -516,13 +517,14 @@ Sin cambios de API: los props de `SuportumChat` y `persist` son los mismos. El c
 
 ## Almacenamiento y el prop `persist`
 
-Por defecto (`persist={true}`) el widget recuerda tres preferencias en el `localStorage` de la pagina, siempre con su propio prefijo `suportum:`:
+Por defecto (`persist={true}`) el widget recuerda sus preferencias en el `localStorage` de la pagina, siempre con su propio prefijo `suportum:`:
 
 | Clave | Contenido |
 |-------|-----------|
 | `suportum:theme` | `crew-dragon` o `light-clean`, se escribe cuando el usuario cambia el tema (un `dark-dragon` guardado se sigue leyendo como `crew-dragon`) |
 | `suportum:locale` | `en` o `es`, se escribe cuando el usuario cambia el idioma |
 | `suportum:pageSize` | tamano de pagina de las listas por dispositivo |
+| `suportum:position` | esquina del boton de chat elegida por el usuario en este dispositivo, se escribe solo cuando el usuario la cambia (la borra "Usar la del proyecto") |
 
 Las claves de versiones anteriores (`suportum-theme`, `suportum-locale`) se migran una vez a los nombres nuevos y se borran. Con `persist={false}` el widget nunca lee ni escribe el storage de la pagina. Nunca guarda tokens: el access token vive en memoria y el refresh en una cookie httpOnly que pone el backend. Dos widgets en una misma pagina con distinto `persist`: el tema y el idioma siguen el `persist` de cada widget, la preferencia compartida de tamano de pagina sigue al ultimo montado.
 

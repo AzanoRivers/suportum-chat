@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { cornerClasses } from '../lib/buttonPosition'
 
 type Position = 'bottom-right' | 'bottom-left' | 'top-right' | 'top-left'
 
@@ -6,13 +7,8 @@ interface ChatButtonProps {
   onClick: () => void
   label?: string
   position?: Position
-}
-
-const positionClasses: Record<Position, string> = {
-  'bottom-right': 'bottom-6 right-6',
-  'bottom-left':  'bottom-6 left-6',
-  'top-right':    'top-6 right-6',
-  'top-left':     'top-6 left-6',
+  /** Aparece despues de esperar la marca: entra con un glitch en la esquina elegida. Se lee solo al montar. */
+  arrive?: boolean
 }
 
 function ChatIcon({ winking }: { winking: boolean }) {
@@ -60,7 +56,9 @@ export function ChatButton({
   onClick,
   label = 'Support',
   position = 'bottom-right',
+  arrive = false,
 }: ChatButtonProps) {
+  const [arriving] = useState(arrive)
   const [isWinking, setIsWinking] = useState(false)
 
   // Detecta touch-only una vez (sin dependencia de window en SSR)
@@ -101,7 +99,7 @@ export function ChatButton({
   const handleMouseLeave = () => { if (!isMobile) setIsWinking(false) }
 
   return (
-    <div className={`chat-btn-wrap fixed z-(--suportum-z-root) ${positionClasses[position]}`}>
+    <div className={`chat-btn-wrap fixed z-(--suportum-z-root) ${cornerClasses(position)}${arriving ? ' chat-btn-wrap--arrive' : ''}`}>
       {/* Beacon pulse ring */}
       <span aria-hidden="true" className="beacon" />
       {/* Anillo exterior segmentado */}

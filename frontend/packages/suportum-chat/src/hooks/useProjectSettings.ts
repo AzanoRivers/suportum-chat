@@ -6,7 +6,7 @@ import { readEnforceDomain, runOptimisticToggle, type ToggleResult } from '../li
 import { parseProjectResponse, type Project, type ProjectSettings } from '../lib/projectResponse'
 import { parseTheme } from '../lib/themes'
 import { useActiveKeyStore } from '../store/activeKeyStore'
-import { setCachedButtonLabel } from '../lib/brandingStore'
+import { setCachedButtonLabel, setCachedPosition } from '../lib/brandingStore'
 
 export type { Project, ProjectSettings }
 
@@ -72,6 +72,10 @@ export function useProjectSettings(apiUrl: string) {
       // Etiqueta del boton: el boton flotante cambia sin recargar la pagina (el servidor manda sobre lo enviado).
       if (data.settings && 'button_label' in data.settings) {
         setCachedButtonLabel(apiUrl, parsed ? parsed.settings?.button_label : data.settings.button_label)
+      }
+      // Posicion por defecto del boton: se mueve en vivo para quien no eligio la suya.
+      if (data.settings && 'position' in data.settings) {
+        setCachedPosition(apiUrl, parsed ? parsed.settings?.position : data.settings.position)
       }
       return { ok: true }
     } catch (err) {

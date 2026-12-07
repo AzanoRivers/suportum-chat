@@ -171,9 +171,9 @@ function AppearanceForm({ api }: { api: ProjectSettingsApi }) {
           />
         </SettingsField>
         <SettingsDivider label={t('settings.adminDivider')} />
-        <SettingsField label={t('settings.position')} hint={t('settings.appearance.hints.position')}>
+        <SettingsField label={t('settings.positionDefault')} hint={t('settings.appearance.hints.position')}>
           <PositionPicker
-            label={t('settings.position')}
+            label={t('settings.positionDefault')}
             options={positionOptions}
             value={position}
             onChange={(next) => { setPosition(next); setDone(false) }}

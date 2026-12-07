@@ -81,8 +81,8 @@ _GUIDE_AI = {
                 "method": "GET",
                 "path": "/api/v1/setup/branding",
                 "auth": "public",
-                "description": "Project branding for the login screen and the floating chat button. button_label is the trimmed chat button text (max 60 characters), or null when none is set.",
-                "response": {"logo_url": "string | null", "project_name": "string | null", "button_label": "string | null"},
+                "description": "Project branding for the login screen and the floating chat button. button_label is the trimmed chat button text (max 60 characters), or null when none is set. position is the default corner of the floating button (bottom-right, bottom-left, top-right or top-left), or null when none is set.",
+                "response": {"logo_url": "string | null", "project_name": "string | null", "button_label": "string | null", "position": "bottom-right | bottom-left | top-right | top-left | null"},
             },
         ],
 
@@ -799,6 +799,7 @@ _GUIDE_AI = {
         "CURRENCY_NOT_SUPPORTED":     {"http": 422, "trigger": "A well formed currency code outside the closed list (USD, EUR, GBP, MXN, COP, CAD, AUD, BRL, ARS, CLP, PEN). The body carries supported", "solution": "Use one of the supported codes from GET /api/v1/projects/currency"},
         "ROLE_NAME_INVALID":          {"http": 422, "trigger": "A role display name is empty, longer than 24 characters, or has control characters, line breaks, < or >", "solution": "Send a name of 1 to 24 plain characters or null for the default"},
         "BUTTON_LABEL_INVALID":       {"http": 422, "trigger": "settings.button_label in PATCH /projects/me is not a string, is longer than 60 characters, or has control characters, line breaks, < or >", "solution": "Send a text of 1 to 60 plain characters, or null or an empty string to remove it"},
+        "POSITION_INVALID":           {"http": 422, "trigger": "settings.position in PATCH /projects/me is not a string or is not one of bottom-right, bottom-left, top-right, top-left", "solution": "Send one of the four positions in lowercase, or null or an empty string to remove it"},
         "ROLE_NAME_DUPLICATE":        {"http": 422, "trigger": "Two of the three role display names are the same, ignoring case and accents", "solution": "Use a different name for each role"},
         "INSUFFICIENT_BALANCE":       {"http": 409, "trigger": "Wallet send (the admin balance) or withdraw (the account balance) in that currency is lower than the amount", "solution": "Use a smaller amount or the currency the account holds"},
         "NO_AGENT":                   {"http": 409, "trigger": "Order payment: the order has no agent yet", "solution": "Assign an agent first"},

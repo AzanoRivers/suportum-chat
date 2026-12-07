@@ -117,12 +117,12 @@ test('pantalla del admin: Tema e Idioma, luego el separador Admin, luego posicio
   assert.match(form, /<SettingsDivider label=\{t\('settings\.adminDivider'\)\}/)
 })
 
-test('pantalla personal: tarjetas de tema e idioma, sin separador ni campos del admin', () => {
+test('pantalla personal: tarjetas de tema e idioma y esquina del boton, sin separador ni campos del admin', () => {
   const body = src('organisms/PersonalScreens.tsx')
   const screen = body.slice(body.indexOf('function PersonalAppearanceContent'), body.indexOf('/** Chat y notificaciones'))
   assert.ok(screen.includes('<ThemePicker'))
   assert.ok(screen.includes("t('settings.language')"))
-  for (const admin of ['SettingsDivider', 'PositionPicker', 'ButtonLabelField', 'settings.position', 'settings.buttonLabel', 'settings.chatLanguage']) {
+  for (const admin of ['SettingsDivider', 'ButtonLabelField', 'settings.positionDefault', 'settings.buttonLabel', 'settings.chatLanguage']) {
     assert.equal(screen.includes(admin), false, `la pantalla personal no debe tener ${admin}`)
   }
   assert.equal(screen.includes('name="personal-theme"'), false, 'el tema ya no usa radios de texto')

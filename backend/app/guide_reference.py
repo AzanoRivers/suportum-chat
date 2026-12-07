@@ -63,7 +63,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/setup/branding</span>
           <span class="auth-badge">public</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Returns the project logo, name and chat button label for the login screen and the floating button. Response: <code>{ logo_url, project_name, button_label }</code> (<code>button_label</code> is trimmed, max 60 characters, or <code>null</code>)</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Returns the project logo, name and chat button label for the login screen and the floating button. Response: <code>{ logo_url, project_name, button_label, position }</code> (<code>button_label</code> is trimmed, max 60 characters, or <code>null</code>; <code>position</code> is the default corner of the button, one of <code>bottom-right</code>, <code>bottom-left</code>, <code>top-right</code>, <code>top-left</code>, or <code>null</code>)</p>
       </div>"""),
         ("auth-endpoints", """      <h2>Auth endpoints</h2>
       <div class="endpoint">
@@ -682,7 +682,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/setup/branding</span>
           <span class="auth-badge">p&uacute;blico</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Retorna el logo, el nombre y la etiqueta del bot&oacute;n de chat del proyecto para la pantalla de login y el bot&oacute;n flotante. Respuesta: <code>{ logo_url, project_name, button_label }</code> (<code>button_label</code> va recortada, m&aacute;x. 60 caracteres, o <code>null</code>)</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Retorna el logo, el nombre y la etiqueta del bot&oacute;n de chat del proyecto para la pantalla de login y el bot&oacute;n flotante. Respuesta: <code>{ logo_url, project_name, button_label, position }</code> (<code>button_label</code> va recortada, m&aacute;x. 60 caracteres, o <code>null</code>; <code>position</code> es la esquina por defecto del bot&oacute;n, una de <code>bottom-right</code>, <code>bottom-left</code>, <code>top-right</code>, <code>top-left</code>, o <code>null</code>)</p>
       </div>"""),
         ("auth-endpoints", """      <h2>Endpoints de auth</h2>
       <div class="endpoint">

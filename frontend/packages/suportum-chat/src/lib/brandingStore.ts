@@ -2,14 +2,18 @@
 // cambio. Lo usan el login, la carga, el encabezado y el boton flotante. La peticion va solo al `apiUrl` del propio widget, sin
 // cookies ni almacenamiento. Nunca lanza: si falla, el resultado es una marca vacia (el widget usa prop o defecto).
 import { parseButtonLabel } from './buttonLabel.ts'
+import { parsePosition } from './buttonPosition.ts'
+import type { Position } from './projectResponse.ts'
 
 export interface BrandingData {
   logoUrl: string | null
   projectName: string | null
   buttonLabel: string | null
+  /** Esquina por defecto del boton de chat elegida por el admin, o null si no hay (o el backend es viejo). */
+  position: Position | null
 }
 
-export const EMPTY_BRANDING: BrandingData = { logoUrl: null, projectName: null, buttonLabel: null }
+export const EMPTY_BRANDING: BrandingData = { logoUrl: null, projectName: null, buttonLabel: null, position: null }
 
 type FetchFn = (input: string) => Promise<{ json(): Promise<unknown> }>
 
@@ -21,13 +25,14 @@ function notify(): void {
   for (const listener of [..._listeners]) listener()
 }
 
-/** Convierte la respuesta del endpoint en datos de marca. Tolera campos ausentes (un backend viejo no manda `button_label`). */
+/** Convierte la respuesta del endpoint en datos de marca. Tolera campos ausentes (un backend viejo no manda `button_label` ni `position`). */
 export function parseBranding(apiUrl: string, data: unknown): BrandingData {
   const raw = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
   return {
     logoUrl: typeof raw.logo_url === 'string' && raw.logo_url ? `${apiUrl}${raw.logo_url}` : null,
     projectName: typeof raw.project_name === 'string' && raw.project_name ? raw.project_name : null,
     buttonLabel: parseButtonLabel(raw.button_label),
+    position: parsePosition(raw.position),
   }
 }
 
@@ -73,6 +78,19 @@ export function setCachedButtonLabel(apiUrl: string, value: unknown): void {
   const next = parseButtonLabel(value)
   if (next === current.buttonLabel) return
   _cache.set(apiUrl, { ...current, buttonLabel: next })
+  notify()
+}
+
+/**
+ * Actualiza la posicion por defecto cacheada (Ajustes la guardó bien) y avisa para que el boton se mueva sin recargar. Si la marca de
+ * ese `apiUrl` no esta cacheada no hace nada. Un valor invalido o vacio deja "sin posicion del proyecto".
+ */
+export function setCachedPosition(apiUrl: string, value: unknown): void {
+  const current = _cache.get(apiUrl)
+  if (!current) return
+  const next = parsePosition(value)
+  if (next === current.position) return
+  _cache.set(apiUrl, { ...current, position: next })
   notify()
 }
 
