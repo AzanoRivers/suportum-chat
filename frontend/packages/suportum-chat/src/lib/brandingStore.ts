@@ -4,6 +4,7 @@
 import { parseButtonLabel } from './buttonLabel.ts'
 import { parsePosition } from './buttonPosition.ts'
 import { parseHomeTitle, sameHomeTitle, type HomeTitle } from './homeTitle.ts'
+import { resolveLogoUrl } from './logoUrl.ts'
 import type { Position } from './projectResponse.ts'
 
 export interface BrandingData {
@@ -32,7 +33,7 @@ function notify(): void {
 export function parseBranding(apiUrl: string, data: unknown): BrandingData {
   const raw = data && typeof data === 'object' ? (data as Record<string, unknown>) : {}
   return {
-    logoUrl: typeof raw.logo_url === 'string' && raw.logo_url ? `${apiUrl}${raw.logo_url}` : null,
+    logoUrl: resolveLogoUrl(apiUrl, raw.logo_url),
     projectName: typeof raw.project_name === 'string' && raw.project_name ? raw.project_name : null,
     buttonLabel: parseButtonLabel(raw.button_label),
     position: parsePosition(raw.position),
@@ -108,6 +109,20 @@ export function setCachedHomeTitle(apiUrl: string, value: unknown): void {
   const next = parseHomeTitle(value)
   if (sameHomeTitle(next, current.homeTitle)) return
   _cache.set(apiUrl, { ...current, homeTitle: next })
+  notify()
+}
+
+/**
+ * Actualiza el logo cacheado (Ajustes lo subio o lo quito bien) y avisa para que la cabecera, la carga y el login lo muestren sin
+ * recargar. Recibe la ruta tal como la guarda el backend (relativa) y la resuelve contra `apiUrl`. Un valor vacio o invalido deja
+ * "sin logo" (el widget usa el logo por defecto). Si la marca de ese `apiUrl` no esta cacheada no hace nada.
+ */
+export function setCachedLogoUrl(apiUrl: string, value: unknown): void {
+  const current = _cache.get(apiUrl)
+  if (!current) return
+  const next = resolveLogoUrl(apiUrl, value)
+  if (next === current.logoUrl) return
+  _cache.set(apiUrl, { ...current, logoUrl: next })
   notify()
 }
 

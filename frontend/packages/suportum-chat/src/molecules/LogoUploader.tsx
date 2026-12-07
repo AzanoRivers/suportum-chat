@@ -5,6 +5,7 @@ import { Button } from '../atoms/Button'
 import { Spinner } from '../atoms/Spinner'
 import { useProjectBranding } from '../hooks/useProjectBranding'
 import { MAX_LOGO_SIZE_BYTES, ALLOWED_LOGO_MIME_TYPES } from '../lib/constants'
+import { resolveLogoUrl } from '../lib/logoUrl'
 
 interface LogoUploaderProps {
   currentUrl?: string | null
@@ -59,7 +60,8 @@ export function LogoUploader({ currentUrl, apiUrl, onChange, disabled = false }:
     }
   }
 
-  const displayUrl = previewUrl ?? currentUrl ?? null
+  // El backend guarda la ruta relativa al servidor del chat: se resuelve contra `apiUrl` (la vista previa local `blob:` queda igual).
+  const displayUrl = previewUrl ?? resolveLogoUrl(apiUrl, currentUrl)
   const errorCode = localError ?? error
 
   return (

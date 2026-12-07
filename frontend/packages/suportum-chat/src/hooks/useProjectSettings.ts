@@ -6,7 +6,7 @@ import { readEnforceDomain, runOptimisticToggle, type ToggleResult } from '../li
 import { parseProjectResponse, type Project, type ProjectSettings } from '../lib/projectResponse'
 import { parseTheme } from '../lib/themes'
 import { useActiveKeyStore } from '../store/activeKeyStore'
-import { setCachedButtonLabel, setCachedHomeTitle, setCachedPosition } from '../lib/brandingStore'
+import { setCachedButtonLabel, setCachedHomeTitle, setCachedLogoUrl, setCachedPosition } from '../lib/brandingStore'
 
 export type { Project, ProjectSettings }
 
@@ -80,6 +80,10 @@ export function useProjectSettings(apiUrl: string) {
       // Titulo del inicio: la cabecera cambia sin recargar (el servidor manda sobre lo enviado).
       if (data.settings && 'home_title' in data.settings) {
         setCachedHomeTitle(apiUrl, parsed ? parsed.settings?.home_title : data.settings.home_title)
+      }
+      // Logo: la cabecera, la carga y el login lo muestran (o dejan de mostrarlo) sin recargar (el servidor manda sobre lo enviado).
+      if (data.settings && 'logo_url' in data.settings) {
+        setCachedLogoUrl(apiUrl, parsed ? parsed.settings?.logo_url : data.settings.logo_url)
       }
       return { ok: true }
     } catch (err) {
