@@ -20,6 +20,7 @@ import { useBanStore } from '../store/banStore'
 import { useTicketViewStore } from '../store/ticketViewStore'
 import { useDraftStore } from '../store/draftStore'
 import { clearListOwner } from '../store/sessionReset'
+import { BrandingKeyContext } from '../providers/BrandingKeyContext'
 import { useSwipeDown } from '../hooks/useSwipeDown'
 import { ChatButton } from './ChatButton'
 import { WidgetShell } from './WidgetShell'
@@ -378,9 +379,12 @@ export function SuportumChat({
       <div className="suportum-root">
         <PersistenceContext.Provider value={persist}>
           <I18nProvider initialLocale={forcedLocale}>
-            <ThemeProvider initialTheme={theme} apiUrl={rest.apiUrl}>
-              <SuportumChatInner position={position} {...rest} />
-            </ThemeProvider>
+            {/* La marca publica se pide y se cachea por apiUrl y clave: cada widget ve la de su proyecto. */}
+            <BrandingKeyContext.Provider value={rest.apiKey ?? ''}>
+              <ThemeProvider initialTheme={theme} apiUrl={rest.apiUrl}>
+                <SuportumChatInner position={position} {...rest} />
+              </ThemeProvider>
+            </BrandingKeyContext.Provider>
           </I18nProvider>
         </PersistenceContext.Provider>
       </div>

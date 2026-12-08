@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useAuthStore } from '../store/authStore'
 import { loseSession } from '../store/sessionNoticeStore'
 import { useTheme } from '../providers/ThemeProvider'
-import { isPersonalThemeWriting, noteAccountTheme, parseAccountTheme } from '../lib/personalTheme'
+import { canApplyAccountTheme, noteAccountTheme, parseAccountTheme, personalThemeVersion } from '../lib/personalTheme'
 
 const RETRY_BASE_MS = 1000
 const RETRY_MAX_MS = 10000
@@ -29,6 +29,8 @@ export function useSessionVerifier(apiUrl: string): void {
     let timer: ReturnType<typeof setTimeout> | null = null
 
     const verify = async (attempt: number) => {
+      // Version de la eleccion local al pedir: si el usuario guarda un tema mientras esta peticion vuela, la lectura es vieja.
+      const startedAt = personalThemeVersion()
       try {
         const res = await fetch(`${apiUrl}/api/v1/auth/me`, {
           headers: { Authorization: `Bearer ${token}` },
@@ -47,9 +49,10 @@ export function useSessionVerifier(apiUrl: string): void {
           const data = await res.json() as { username?: string }
           if (!cancelled) {
             setVerified(data.username)
-            // La cuenta manda: su tema personal (o su ausencia) pasa a la cache local. Con un guardado en curso no se pisa la eleccion.
+            // La cuenta manda: su tema personal (o su ausencia) pasa a la cache local. Con un guardado en curso, o uno hecho despues de
+            // pedir esta lectura, no se pisa la eleccion (solo se descartan las preferencias, la sesion se verifica igual).
             const account = parseAccountTheme(data)
-            if (account && !isPersonalThemeWriting()) {
+            if (account && canApplyAccountTheme(startedAt)) {
               noteAccountTheme(account.theme)
               applyTheme.current(account.theme)
             }

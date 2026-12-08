@@ -172,36 +172,36 @@ test('parseBranding lee button_style y tolera un backend viejo que no lo manda',
 })
 
 test('loadBranding: con button_style lo cachea; si falla la peticion cae a "sin estilo del proyecto" y rige beacon', async () => {
-  const data = await loadBranding(API, fakeFetch({ project_name: 'Acme', button_style: 'glass' }))
+  const data = await loadBranding(API, '', fakeFetch({ project_name: 'Acme', button_style: 'glass' }))
   assert.equal(data.buttonStyle, 'glass')
   assert.equal(getCachedBranding(API)?.buttonStyle, 'glass')
   resetBrandingCache()
-  const failed = await loadBranding(API, () => Promise.reject(new Error('red')))
+  const failed = await loadBranding(API, '', () => Promise.reject(new Error('red')))
   assert.equal(failed.buttonStyle, null)
   assert.equal(resolveButtonStyle({ personal: null, project: failed.buttonStyle }), 'beacon')
 })
 
 test('setCachedButtonStyle actualiza la cache y avisa; sin cambio no avisa; sin marca cacheada no crea entradas', async () => {
-  setCachedButtonStyle(API, 'neon')
+  setCachedButtonStyle(API, '', 'neon')
   assert.equal(getCachedBranding(API), undefined)
 
-  await loadBranding(API, fakeFetch({ project_name: 'Acme', button_label: 'Ayuda', position: 'bottom-left', button_style: 'dot' }))
+  await loadBranding(API, '', fakeFetch({ project_name: 'Acme', button_label: 'Ayuda', position: 'bottom-left', button_style: 'dot' }))
   let notified = 0
   const off = subscribeBranding(() => { notified++ })
-  setCachedButtonStyle(API, 'pill')
+  setCachedButtonStyle(API, '', 'pill')
   assert.equal(getCachedBranding(API)?.buttonStyle, 'pill')
   assert.equal(getCachedBranding(API)?.buttonLabel, 'Ayuda')
   assert.equal(getCachedBranding(API)?.position, 'bottom-left')
   assert.equal(notified, 1)
-  setCachedButtonStyle(API, ' PILL ')
+  setCachedButtonStyle(API, '', ' PILL ')
   assert.equal(notified, 1, 'sin cambio no avisa')
-  setCachedButtonStyle(API, 'raro')
+  setCachedButtonStyle(API, '', 'raro')
   assert.equal(getCachedBranding(API)?.buttonStyle, null, 'un valor invalido deja "sin estilo del proyecto"')
   assert.equal(notified, 2)
-  setCachedButtonStyle(API, undefined)
+  setCachedButtonStyle(API, '', undefined)
   assert.equal(notified, 2, 'null a null no avisa')
   off()
-  setCachedButtonStyle(API, 'hex')
+  setCachedButtonStyle(API, '', 'hex')
   assert.equal(notified, 2)
 })
 
@@ -410,7 +410,7 @@ test('CSS: el contenedor de cada estilo no se posiciona (la esquina y el anclaje
 
 test('CSS: la cola de bubble sigue las 4 esquinas, con prefijo webkit', () => {
   for (const [v, h] of [['bottom', 'right'], ['bottom', 'left'], ['top', 'right'], ['top', 'left']]) {
-    const selector = `.cbs--bubble.corner-${v}.corner-${h} .cbs__btn::after`
+    const selector = `.cbs--bubble.corner-${v}.corner-${h} .cbs__halo-shape::after`
     const at = css.indexOf(selector)
     assert.ok(at >= 0, `${v}-${h}: falta la cola`)
     const body = css.slice(css.indexOf('{', at) + 1, css.indexOf('}', at))
@@ -490,7 +490,7 @@ test('CSS: aislamiento f19 y iOS (sin rem, sin @property, sin colores fijos, pre
   }
   // El area clicable es el boton: las capas de efecto no reciben el puntero.
   assert.match(css, /\.cbs__fx \{[^}]*pointer-events: none;/)
-  assert.match(css, /\.cbs--bubble \.cbs__btn::after \{[^}]*pointer-events: none;/)
+  assert.match(css, /\.cbs--bubble \.cbs__halo-shape::after \{[^}]*pointer-events: none;/)
   assert.match(css, /\.cbs--radar \.cbs__btn::before,\s*\.cbs--radar \.cbs__btn::after \{[^}]*pointer-events: none;/)
   // pill: solo el con texto, ellipsis y ancho maximo de la pantalla menos los margenes.
   assert.match(css, /\.cbs--pill \{[^}]*max-width: calc\(100vw - 48px\);/)
@@ -625,8 +625,8 @@ test('cableado useButtonStyle: precedencia, misma espera maxima que la esquina y
   assert.ok(hook.includes('isStyleReady(personal !== null,'))
   assert.ok(hook.includes('useState(!ready)'))
   assert.ok(src('hooks/useProjectBrandingPublic.ts').includes('buttonStyle: data.buttonStyle'))
-  assert.ok(src('hooks/useProjectSettings.ts').includes("setCachedButtonStyle(apiUrl, parsed ? parsed.settings?.button_style : data.settings.button_style)"))
-  assert.ok(src('hooks/useProjectSettings.ts').includes('setCachedButtonStyle(apiUrl, parsed.settings?.button_style)'))
+  assert.ok(src('hooks/useProjectSettings.ts').includes("setCachedButtonStyle(apiUrl, brandingKey, parsed ? parsed.settings?.button_style : data.settings.button_style)"))
+  assert.ok(src('hooks/useProjectSettings.ts').includes('setCachedButtonStyle(apiUrl, brandingKey, parsed.settings?.button_style)'))
 })
 
 test('selector: flechas, Inicio y Fin recorren los 9 estilos con vuelta', () => {

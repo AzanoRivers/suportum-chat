@@ -6,6 +6,7 @@
    Estructura de cada boton nuevo:
      .cbs.cbs--<id>              contenedor (en el boton real tambien lleva .chat-btn-wrap, la esquina y la llegada con glitch)
        .cbs__btn                 el boton (en la vista previa es un span). El area clicable es SOLO el: las capas de efecto son decorativas
+         .cbs__halo              solo hex y bubble: capa ESTATICA que lleva el `drop-shadow` (y `.cbs__halo-shape`, la silueta). `pointer-events: none`
          .cbs__fx                capa de efecto (halo, brillo, barrido). `pointer-events: none`
          .cbs__icon              icono (SVG propio, `currentColor`)
          .cbs__label             texto, solo en `pill`
@@ -45,6 +46,10 @@
   .cbs__btn:hover { scale: 1.06; }
 }
 .cbs__fx { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+/* Sombra estatica de hex y bubble: el filtro vive aqui, en una capa con la silueta fija que NO se anima (el giro o el balanceo ocurren en
+   otros elementos). Un `filter: drop-shadow` sobre algo que se anima obliga a Safari a repintar el filtro en cada cuadro. */
+.cbs__halo { position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.cbs__halo-shape { position: absolute; inset: 0; border-radius: inherit; }
 .cbs__icon { position: relative; z-index: 1; flex: none; width: 22px; height: 22px; fill: currentColor; }
 .cbs__label {
   position: relative;
@@ -173,7 +178,8 @@
     0 6px 20px rgba(var(--rgb-shadow), 0.28),
     0 6px 16px rgba(var(--rgb-ink), calc(0.16 * var(--fx-shade)));
 }
-.cbs--glass .cbs__fx { overflow: hidden; }
+/* `isolation: isolate` crea el contexto de apilamiento que Safari necesita para recortar con `overflow` y `border-radius` a los hijos animados. */
+.cbs--glass .cbs__fx { overflow: hidden; isolation: isolate; }
 /* Dos bandas con el mismo recorrido: la clara (tinta del tema oscuro) o la blanca (superficie del tema claro), segun el tema. */
 .cbs--glass .cbs__fx::before,
 .cbs--glass .cbs__fx::after {
@@ -202,11 +208,21 @@
   width: 49px;
   height: 56px;
   background: none;
-  /* clip-path recorta tambien las sombras: el resplandor va como filtro del boton (que no se recorta) y no en box-shadow. */
+}
+/* clip-path recorta tambien las sombras: el resplandor va como filtro de la capa estatica `cbs__halo` (que no se recorta ni se anima) y no
+   en box-shadow ni en el boton. Su forma es el mismo hexagono que cubre `cbs__fx`, asi la silueta sombreada es la de siempre. */
+.cbs--hex .cbs__halo {
+  border-radius: 0;
   filter:
     drop-shadow(0 0 7px rgba(var(--rgb-accent), calc(0.55 * var(--fx-glow))))
     drop-shadow(0 4px 8px rgba(var(--rgb-shadow), 0.3))
     drop-shadow(0 4px 8px rgba(var(--rgb-ink), calc(0.2 * var(--fx-shade))));
+}
+.cbs--hex .cbs__halo-shape {
+  border-radius: 0;
+  background: var(--chat-btn-bg);
+  -webkit-clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
+  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
 }
 .cbs--hex .cbs__fx {
   overflow: hidden;
@@ -254,6 +270,7 @@
 }
 .cbs--radar .cbs__fx {
   overflow: hidden;
+  isolation: isolate;
   background: radial-gradient(
     circle,
     transparent 0 30%,
@@ -298,16 +315,22 @@
   width: 60px;
   height: 48px;
   border-radius: 18px;
-  /* La cola es un pseudo-elemento: el filtro sombrea cuerpo y cola como una sola forma. */
+  /* El cuerpo y la cola los pinta la capa estatica `cbs__halo-shape` (abajo): el boton solo se balancea, sin filtro propio. */
+  background: none;
+  animation: suportum-cbs-sway 3.4s ease-in-out infinite;
+  animation-play-state: var(--cbs-play);
+}
+/* La cola es un pseudo-elemento de la forma: el filtro de la capa sombrea cuerpo y cola como una sola forma. La capa no se anima: se
+   balancea con el boton (su padre), que es solo un `transform`, asi el filtro no se repinta. */
+.cbs--bubble .cbs__halo {
   filter:
     drop-shadow(0 4px 8px rgba(var(--rgb-shadow), 0.32))
     drop-shadow(0 0 8px rgba(var(--rgb-accent), calc(0.35 * var(--fx-glow))))
     drop-shadow(0 4px 8px rgba(var(--rgb-ink), calc(0.2 * var(--fx-shade))));
-  animation: suportum-cbs-sway 3.4s ease-in-out infinite;
-  animation-play-state: var(--cbs-play);
 }
+.cbs--bubble .cbs__halo-shape { background: var(--chat-btn-bg); }
 .cbs--bubble .cbs__icon { width: 30px; height: 30px; }
-.cbs--bubble .cbs__btn::after {
+.cbs--bubble .cbs__halo-shape::after {
   content: '';
   position: absolute;
   width: 16px;
@@ -320,25 +343,25 @@
 .cbs--bubble.corner-bottom.corner-left .cbs__btn { transform-origin: 20px 100%; }
 .cbs--bubble.corner-top.corner-right .cbs__btn { transform-origin: calc(100% - 20px) 0; }
 .cbs--bubble.corner-top.corner-left .cbs__btn { transform-origin: 20px 0; }
-.cbs--bubble.corner-bottom.corner-right .cbs__btn::after {
+.cbs--bubble.corner-bottom.corner-right .cbs__halo-shape::after {
   top: calc(100% - 1px);
   right: 12px;
   -webkit-clip-path: polygon(0 0, 100% 0, 100% 100%);
   clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
-.cbs--bubble.corner-bottom.corner-left .cbs__btn::after {
+.cbs--bubble.corner-bottom.corner-left .cbs__halo-shape::after {
   top: calc(100% - 1px);
   left: 12px;
   -webkit-clip-path: polygon(0 0, 100% 0, 0 100%);
   clip-path: polygon(0 0, 100% 0, 0 100%);
 }
-.cbs--bubble.corner-top.corner-right .cbs__btn::after {
+.cbs--bubble.corner-top.corner-right .cbs__halo-shape::after {
   bottom: calc(100% - 1px);
   right: 12px;
   -webkit-clip-path: polygon(0 100%, 100% 100%, 100% 0);
   clip-path: polygon(0 100%, 100% 100%, 100% 0);
 }
-.cbs--bubble.corner-top.corner-left .cbs__btn::after {
+.cbs--bubble.corner-top.corner-left .cbs__halo-shape::after {
   bottom: calc(100% - 1px);
   left: 12px;
   -webkit-clip-path: polygon(0 100%, 100% 100%, 0 0);

@@ -209,37 +209,37 @@ test('parseBranding lee position y tolera un backend viejo que no la manda', () 
 })
 
 test('loadBranding: con position la cachea; si falla la peticion no hay posicion del proyecto', async () => {
-  const data = await loadBranding(API, fakeFetch({ logo_url: null, project_name: 'Acme', button_label: null, position: 'bottom-left' }))
+  const data = await loadBranding(API, '', fakeFetch({ logo_url: null, project_name: 'Acme', button_label: null, position: 'bottom-left' }))
   assert.equal(data.position, 'bottom-left')
   assert.equal(getCachedBranding(API)?.position, 'bottom-left')
   resetBrandingCache()
-  const failed = await loadBranding(API, () => Promise.reject(new Error('red')))
+  const failed = await loadBranding(API, '', () => Promise.reject(new Error('red')))
   assert.equal(failed.position, null)
   assert.equal(resolvePosition(null, failed.position, 'top-left'), 'top-left', 'cae a prop')
   assert.equal(resolvePosition(null, failed.position, undefined), 'bottom-right', 'o al defecto')
 })
 
 test('guardar la posicion actualiza la cache y avisa (el boton se mueve sin recargar)', async () => {
-  await loadBranding(API, fakeFetch({ project_name: 'Acme', button_label: 'Ayuda', position: 'bottom-right' }))
+  await loadBranding(API, '', fakeFetch({ project_name: 'Acme', button_label: 'Ayuda', position: 'bottom-right' }))
   let notified = 0
   const off = subscribeBranding(() => { notified++ })
-  setCachedPosition(API, 'top-left')
+  setCachedPosition(API, '', 'top-left')
   assert.equal(getCachedBranding(API)?.position, 'top-left')
   assert.equal(getCachedBranding(API)?.buttonLabel, 'Ayuda')
   assert.equal(getCachedBranding(API)?.projectName, 'Acme')
   assert.equal(notified, 1)
-  setCachedPosition(API, ' TOP-LEFT ')
+  setCachedPosition(API, '', ' TOP-LEFT ')
   assert.equal(notified, 1, 'sin cambio no avisa')
-  setCachedPosition(API, undefined)
+  setCachedPosition(API, '', undefined)
   assert.equal(getCachedBranding(API)?.position, null, 'sin valor vuelve al defecto')
   assert.equal(notified, 2)
   off()
-  setCachedPosition(API, 'top-right')
+  setCachedPosition(API, '', 'top-right')
   assert.equal(notified, 2)
 })
 
 test('guardar la posicion sin marca cacheada para ese apiUrl no crea entradas', () => {
-  setCachedPosition(API, 'top-left')
+  setCachedPosition(API, '', 'top-left')
   assert.equal(getCachedBranding(API), undefined)
 })
 
@@ -290,7 +290,7 @@ test('cableado: Ajustes admin dice "por defecto"; la pantalla personal tiene el 
   assert.equal(personal.includes('settings.save'), false, 'se aplica al instante, sin boton Guardar')
 
   const settings = src('hooks/useProjectSettings.ts')
-  assert.ok(settings.includes('setCachedPosition(apiUrl'))
+  assert.ok(settings.includes('setCachedPosition(apiUrl, brandingKey'))
 })
 
 test('aislamiento f19: la eleccion personal solo toca suportum:position via safeStorage', () => {

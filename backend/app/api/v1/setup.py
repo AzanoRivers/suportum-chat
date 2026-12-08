@@ -5,6 +5,7 @@ import re
 import secrets
 from datetime import datetime, timezone
 from sqlite3 import IntegrityError
+from typing import Optional
 from uuid import uuid4
 
 import aiosqlite
@@ -51,17 +52,29 @@ def _generate_slug(name: str) -> str:
 
 @router.get("/branding")
 async def get_public_branding(
+    api_key: Optional[str] = None,
     db: aiosqlite.Connection = Depends(get_db),
 ) -> dict:
     """
     Endpoint publico: retorna el logo_url, el nombre y la etiqueta del boton de chat (`button_label`, b32) y su posicion por defecto (`position`, b33) y el titulo del inicio por idioma (`home_title`, b36) y el tema por defecto (`theme`, b37) y el estilo por defecto del boton (`button_style`, b38) del
-    proyecto (unico proyecto instalado). Se usa en LoginView/RegisterView y en el boton flotante antes de autenticarse.
+    proyecto. Se usa en LoginView/RegisterView y en el boton flotante antes de autenticarse.
+    b39: acepta la clave publica del proyecto en el parametro `api_key` (el mismo que usan /projects/verify y
+    /projects/maintenance-status). Con una clave valida devuelve SOLO la marca de ese proyecto. Con una clave desconocida o de
+    un proyecto inactivo devuelve la misma forma vacia (todos los campos null), sin distinguir los casos. Sin clave (widgets
+    viejos) conserva el comportamiento anterior pero determinista: el proyecto activo mas antiguo.
     Si no hay proyecto o no hay valor, el campo correspondiente es null.
     """
-    async with db.execute(
-        "SELECT name, settings FROM projects WHERE is_active = 1 LIMIT 1"
-    ) as cur:
-        row = await cur.fetchone()
+    if api_key:
+        async with db.execute(
+            "SELECT name, settings FROM projects WHERE api_key = ? AND is_active = 1",
+            (api_key,),
+        ) as cur:
+            row = await cur.fetchone()
+    else:
+        async with db.execute(
+            "SELECT name, settings FROM projects WHERE is_active = 1 ORDER BY created_at ASC, id ASC LIMIT 1"
+        ) as cur:
+            row = await cur.fetchone()
     if row is None:
         return {"logo_url": None, "project_name": None, "button_label": None, "position": None, "home_title": None, "theme": None, "button_style": None}
     settings_raw = row["settings"]

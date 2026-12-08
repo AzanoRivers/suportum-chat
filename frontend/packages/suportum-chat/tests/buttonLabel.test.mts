@@ -87,8 +87,8 @@ test('parseBranding lee button_label y tolera un backend viejo que no lo manda',
 test('loadBranding: pide /setup/branding una sola vez y cachea (tambien en paralelo)', async () => {
   const calls: string[] = []
   const f = fakeFetch({ logo_url: null, project_name: 'Acme', button_label: 'Ayuda' }, calls)
-  const [a, b] = await Promise.all([loadBranding(API, f), loadBranding(API, f)])
-  const c = await loadBranding(API, f)
+  const [a, b] = await Promise.all([loadBranding(API, '', f), loadBranding(API, '', f)])
+  const c = await loadBranding(API, '', f)
   assert.deepEqual(calls, [`${API}/api/v1/setup/branding`])
   assert.equal(a.buttonLabel, 'Ayuda')
   assert.equal(b, a)
@@ -97,13 +97,13 @@ test('loadBranding: pide /setup/branding una sola vez y cachea (tambien en paral
 })
 
 test('loadBranding: si la peticion falla el resultado es una marca vacia, sin lanzar', async () => {
-  const rejected = await loadBranding(API, () => Promise.reject(new Error('red')))
+  const rejected = await loadBranding(API, '', () => Promise.reject(new Error('red')))
   assert.deepEqual(rejected, { logoUrl: null, projectName: null, buttonLabel: null, position: null, homeTitle: null, theme: null, buttonStyle: null })
   resetBrandingCache()
-  const badJson = await loadBranding(API, () => Promise.resolve({ json: () => Promise.reject(new Error('json')) }))
+  const badJson = await loadBranding(API, '', () => Promise.resolve({ json: () => Promise.reject(new Error('json')) }))
   assert.equal(badJson.buttonLabel, null)
   resetBrandingCache()
-  const sync = await loadBranding(API, () => { throw new Error('sync') })
+  const sync = await loadBranding(API, '', () => { throw new Error('sync') })
   assert.equal(sync.buttonLabel, null)
   // Con la marca vacia el boton usa la prop o el defecto.
   assert.equal(resolveButtonLabel(sync.buttonLabel, 'Prop', DEFAULT), 'Prop')
@@ -111,40 +111,40 @@ test('loadBranding: si la peticion falla el resultado es una marca vacia, sin la
 })
 
 test('loadBranding con un backend viejo sin button_label: usa prop o defecto', async () => {
-  const data = await loadBranding(API, fakeFetch({ logo_url: null, project_name: 'Acme' }))
+  const data = await loadBranding(API, '', fakeFetch({ logo_url: null, project_name: 'Acme' }))
   assert.equal(data.buttonLabel, null)
   assert.equal(resolveButtonLabel(data.buttonLabel, undefined, DEFAULT), DEFAULT)
 })
 
 test('cada apiUrl tiene su propia cache', async () => {
-  await loadBranding(API, fakeFetch({ button_label: 'Uno' }))
-  await loadBranding('https://otro.example.test', fakeFetch({ button_label: 'Dos' }))
+  await loadBranding(API, '', fakeFetch({ button_label: 'Uno' }))
+  await loadBranding('https://otro.example.test', '', fakeFetch({ button_label: 'Dos' }))
   assert.equal(getCachedBranding(API)?.buttonLabel, 'Uno')
   assert.equal(getCachedBranding('https://otro.example.test')?.buttonLabel, 'Dos')
 })
 
 test('guardar la etiqueta actualiza la cache y avisa a los suscritos (sin recargar)', async () => {
-  await loadBranding(API, fakeFetch({ logo_url: null, project_name: 'Acme', button_label: 'Vieja' }))
+  await loadBranding(API, '', fakeFetch({ logo_url: null, project_name: 'Acme', button_label: 'Vieja' }))
   let notified = 0
   const off = subscribeBranding(() => { notified++ })
-  setCachedButtonLabel(API, '  Nueva  ')
+  setCachedButtonLabel(API, '', '  Nueva  ')
   assert.equal(getCachedBranding(API)?.buttonLabel, 'Nueva')
   assert.equal(getCachedBranding(API)?.projectName, 'Acme')
   assert.equal(notified, 1)
-  setCachedButtonLabel(API, 'Nueva')
+  setCachedButtonLabel(API, '', 'Nueva')
   assert.equal(notified, 1, 'sin cambio no avisa')
-  setCachedButtonLabel(API, '')
+  setCachedButtonLabel(API, '', '')
   assert.equal(getCachedBranding(API)?.buttonLabel, null, 'vaciar vuelve al defecto')
   assert.equal(notified, 2)
-  setCachedButtonLabel(API, undefined)
+  setCachedButtonLabel(API, '', undefined)
   assert.equal(notified, 2)
   off()
-  setCachedButtonLabel(API, 'Otra')
+  setCachedButtonLabel(API, '', 'Otra')
   assert.equal(notified, 2, 'tras retirar el aviso no llega nada')
 })
 
 test('guardar sin marca cacheada para ese apiUrl no crea entradas', () => {
-  setCachedButtonLabel(API, 'Algo')
+  setCachedButtonLabel(API, '', 'Algo')
   assert.equal(getCachedBranding(API), undefined)
 })
 
@@ -173,7 +173,7 @@ test('cableado: el boton usa la precedencia, Ajustes muestra el defecto y al gua
   assert.equal(field.includes('widget.support'), false)
 
   const settings = src('hooks/useProjectSettings.ts')
-  assert.ok(settings.includes('setCachedButtonLabel(apiUrl'))
+  assert.ok(settings.includes('setCachedButtonLabel(apiUrl, brandingKey'))
 
   const hook = src('hooks/useProjectBrandingPublic.ts')
   assert.ok(hook.includes('buttonLabel'))
@@ -183,5 +183,5 @@ test('cableado: el boton usa la precedencia, Ajustes muestra el defecto y al gua
 test('aislamiento f19: la marca solo pide al apiUrl del widget, sin cookies ni almacenamiento', () => {
   const store = src('lib/brandingStore.ts')
   assert.equal(/localStorage|sessionStorage|document\.cookie|credentials/.test(store), false)
-  assert.ok(store.includes('`${apiUrl}/api/v1/setup/branding`'))
+  assert.ok(store.includes('`${apiUrl}/api/v1/setup/branding${apiKey ?'))
 })

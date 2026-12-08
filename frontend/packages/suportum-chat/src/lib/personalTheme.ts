@@ -3,6 +3,15 @@
 // hidratacion de la cuenta mientras hay un guardado en curso. Nunca lanza.
 import { parseTheme, type ThemeId } from './themes.ts'
 
+/**
+ * Origen de una eleccion en el selector: `preview` (flechas, Inicio, Fin) se ve al instante pero se guarda en la cuenta con espera;
+ * `commit` (clic, toque, Enter, espacio) se guarda sin esperar.
+ */
+export type ThemeChangeMode = 'preview' | 'commit'
+
+/** Espera sin nuevas flechas antes de guardar la ultima eleccion en la cuenta (el limite del servidor es de 30 guardados por minuto). */
+export const PREFERENCE_SAVE_DEBOUNCE_MS = 400
+
 export type PersonalThemeResult = { ok: true } | { ok: false; code: string; reverted: boolean }
 
 /**
@@ -21,6 +30,12 @@ export function parseAccountTheme(data: unknown): { theme: ThemeId | null } | nu
 let confirmed: ThemeId | null | undefined
 let latest = 0
 let pending = 0
+// Version de la eleccion local: sube con cada guardado local (y al reiniciar). Una lectura de `/auth/me` que empezo con otra version
+// es mas vieja que lo que el usuario hizo despues y no debe pisarlo.
+let version = 0
+// Generacion de la sesion: sube al cerrar sesion o cambiar de usuario. Un guardado que termina en otra generacion es de un usuario
+// anterior y no toca el estado del actual.
+let epoch = 0
 
 /** La cuenta dijo que su tema es este (lectura de `/auth/me` o guardado correcto). */
 export function noteAccountTheme(theme: ThemeId | null): void {
@@ -30,6 +45,19 @@ export function noteAccountTheme(theme: ThemeId | null): void {
 /** Hay un cambio de tema en vuelo: no se debe pisar la eleccion con una lectura mas vieja de la cuenta. */
 export function isPersonalThemeWriting(): boolean {
   return pending > 0
+}
+
+/** Version actual de la eleccion local: quien lee la cuenta la anota antes de pedir y la compara al recibir. */
+export function personalThemeVersion(): number {
+  return version
+}
+
+/**
+ * Una lectura de la cuenta que empezo con la version `startedAt` puede aplicarse solo si no hay un guardado en curso y no hubo ningun
+ * guardado local (ni reinicio) desde que empezo. Si no, es una lectura vieja: se descarta la parte de preferencias.
+ */
+export function canApplyAccountTheme(startedAt: number): boolean {
+  return pending === 0 && version === startedAt
 }
 
 /**
@@ -44,7 +72,9 @@ export async function savePersonalTheme(
   send: (value: ThemeId | null) => Promise<{ ok: true } | { ok: false; code: string }>,
 ): Promise<PersonalThemeResult> {
   latest += 1
+  version += 1
   const mine = latest
+  const generation = epoch
   pending += 1
   apply(next)
   let result: { ok: true } | { ok: false; code: string }
@@ -53,6 +83,8 @@ export async function savePersonalTheme(
   } catch {
     result = { ok: false, code: 'INTERNAL_ERROR' }
   }
+  // La sesion cambio mientras se guardaba (logout u otro usuario): el estado ya es de otro, no se toca ni se revierte nada.
+  if (generation !== epoch) return result.ok ? { ok: true } : { ok: false, code: result.code, reverted: false }
   pending -= 1
   if (result.ok) {
     confirmed = next
@@ -63,9 +95,15 @@ export async function savePersonalTheme(
   return { ok: false, code: result.code, reverted: isLatest }
 }
 
-/** Olvida el estado de modulo (solo para pruebas). */
+/**
+ * Olvida el estado de modulo al cerrar sesion o cambiar de usuario: el ultimo valor guardado, los guardados en curso y la version no
+ * pueden pasar de una cuenta a otra. Sube la generacion y la version (nunca las baja) para que ni un guardado ni una lectura de
+ * `/auth/me` que venian de antes puedan pisar a la sesion nueva.
+ */
 export function resetPersonalThemeSync(): void {
   confirmed = undefined
   latest = 0
   pending = 0
+  epoch += 1
+  version += 1
 }

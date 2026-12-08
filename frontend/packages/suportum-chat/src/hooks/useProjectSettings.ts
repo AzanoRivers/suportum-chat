@@ -4,6 +4,7 @@ import { runRotate, type RotateResult } from '../lib/projectKey'
 import { readEnforceDomain, runOptimisticToggle, type ToggleResult } from '../lib/domainGuard'
 import { parseProjectResponse, type Project, type ProjectSettings } from '../lib/projectResponse'
 import { useActiveKeyStore } from '../store/activeKeyStore'
+import { useBrandingKey } from '../providers/BrandingKeyContext'
 import { setCachedButtonLabel, setCachedButtonStyle, setCachedHomeTitle, setCachedLogoUrl, setCachedPosition, setCachedTheme } from '../lib/brandingStore'
 
 export type { Project, ProjectSettings }
@@ -15,6 +16,8 @@ const PROJECT_PATH = '/api/v1/projects/me'
  * si no se puede leer o la peticion falla, `loadFailed` queda activo y `reload` reintenta (nada falla en silencio).
  */
 export function useProjectSettings(apiUrl: string) {
+  // Misma clave que usa la marca publica de este widget: los `setCachedX` caen en la entrada correcta de la cache.
+  const brandingKey = useBrandingKey()
   const [project, setProject] = useState<Project | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [loadFailed, setLoadFailed] = useState(false)
@@ -37,9 +40,9 @@ export function useProjectSettings(apiUrl: string) {
         }
         setProject(parsed)
         // Tema global del proyecto (f46): solo la cache de marca. No se toca la eleccion personal de nadie, ni la del propio admin.
-        setCachedTheme(apiUrl, parsed.settings?.theme)
+        setCachedTheme(apiUrl, brandingKey, parsed.settings?.theme)
         // Estilo del boton (f47): igual que el tema, solo la cache de marca (la eleccion personal vive en el dispositivo).
-        setCachedButtonStyle(apiUrl, parsed.settings?.button_style)
+        setCachedButtonStyle(apiUrl, brandingKey, parsed.settings?.button_style)
       })
       .catch(() => {
         if (!cancelled) setLoadFailed(true)
@@ -66,27 +69,27 @@ export function useProjectSettings(apiUrl: string) {
       if (parsed) setProject(parsed)
       // Tema global: lo ven al instante quienes no tengan eleccion personal (el servidor manda sobre lo enviado). Nunca escribe `suportum:theme`.
       if (data.settings && 'theme' in data.settings) {
-        setCachedTheme(apiUrl, parsed ? parsed.settings?.theme : data.settings.theme)
+        setCachedTheme(apiUrl, brandingKey, parsed ? parsed.settings?.theme : data.settings.theme)
       }
       // Etiqueta del boton: el boton flotante cambia sin recargar la pagina (el servidor manda sobre lo enviado).
       if (data.settings && 'button_label' in data.settings) {
-        setCachedButtonLabel(apiUrl, parsed ? parsed.settings?.button_label : data.settings.button_label)
+        setCachedButtonLabel(apiUrl, brandingKey, parsed ? parsed.settings?.button_label : data.settings.button_label)
       }
       // Posicion por defecto del boton: se mueve en vivo para quien no eligio la suya.
       if (data.settings && 'position' in data.settings) {
-        setCachedPosition(apiUrl, parsed ? parsed.settings?.position : data.settings.position)
+        setCachedPosition(apiUrl, brandingKey, parsed ? parsed.settings?.position : data.settings.position)
       }
       // Estilo por defecto del boton: cambia en vivo para quien no eligio el suyo (el servidor manda sobre lo enviado).
       if (data.settings && 'button_style' in data.settings) {
-        setCachedButtonStyle(apiUrl, parsed ? parsed.settings?.button_style : data.settings.button_style)
+        setCachedButtonStyle(apiUrl, brandingKey, parsed ? parsed.settings?.button_style : data.settings.button_style)
       }
       // Titulo del inicio: la cabecera cambia sin recargar (el servidor manda sobre lo enviado).
       if (data.settings && 'home_title' in data.settings) {
-        setCachedHomeTitle(apiUrl, parsed ? parsed.settings?.home_title : data.settings.home_title)
+        setCachedHomeTitle(apiUrl, brandingKey, parsed ? parsed.settings?.home_title : data.settings.home_title)
       }
       // Logo: la cabecera, la carga y el login lo muestran (o dejan de mostrarlo) sin recargar (el servidor manda sobre lo enviado).
       if (data.settings && 'logo_url' in data.settings) {
-        setCachedLogoUrl(apiUrl, parsed ? parsed.settings?.logo_url : data.settings.logo_url)
+        setCachedLogoUrl(apiUrl, brandingKey, parsed ? parsed.settings?.logo_url : data.settings.logo_url)
       }
       return { ok: true }
     } catch (err) {

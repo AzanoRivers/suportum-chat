@@ -16,9 +16,18 @@ const CHAT_PATH =
 
 // Contenido de un boton con estilo nuevo (f47), compartido por el boton real y por la vista previa del selector. Las capas de efecto
 // (`cbs__fx`) y el color salen de `styles/templates/chat-button-styles.css`; aqui solo hay marcado, sin textos propios.
+// `hex` y `bubble` llevan ademas una capa de sombra ESTATICA (`cbs__halo`): el `filter: drop-shadow` vive en ella y no en el boton, que
+// gira o se balancea (un filtro sobre algo que se anima obliga a Safari a repintarlo en cada cuadro). La capa tiene la silueta fija.
+const HAS_STATIC_HALO: ReadonlySet<ChatButtonFaceProps['variant']> = new Set(['hex', 'bubble'])
+
 export function ChatButtonFace({ variant, label }: ChatButtonFaceProps) {
   return (
     <>
+      {HAS_STATIC_HALO.has(variant) && (
+        <span aria-hidden="true" className="cbs__halo">
+          <span className="cbs__halo-shape" />
+        </span>
+      )}
       <span aria-hidden="true" className="cbs__fx" />
       {variant === 'bubble' ? (
         <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true" className="cbs__icon cbs__icon--dots">

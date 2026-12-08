@@ -10,6 +10,7 @@ import type { Position } from '../lib/projectResponse'
 import type { HomeTitle } from '../lib/homeTitle'
 import type { ThemeId } from '../lib/themes'
 import type { ButtonStyle } from '../lib/buttonStyles'
+import { useBrandingKey } from '../providers/BrandingKeyContext'
 
 interface ProjectBranding {
   logoUrl: string | null
@@ -28,10 +29,12 @@ interface ProjectBranding {
 }
 
 // La cache de modulo y la peticion compartida viven en lib/brandingStore (evita fetches duplicados cuando varias vistas montan
-// a la vez y permite actualizar la etiqueta en vivo al guardar Ajustes).
+// a la vez y permite actualizar la etiqueta en vivo al guardar Ajustes). Se indexa por `apiUrl` y por la clave publica del widget
+// (BrandingKeyContext), asi los hooks y vistas que ya llamaban con `apiUrl` no cambian de firma.
 export function useProjectBrandingPublic(apiUrl: string): ProjectBranding {
-  const [data, setData] = useState<BrandingData>(() => getCachedBranding(apiUrl) ?? EMPTY_BRANDING)
-  const [isLoading, setIsLoading] = useState(!!apiUrl && !getCachedBranding(apiUrl))
+  const apiKey = useBrandingKey()
+  const [data, setData] = useState<BrandingData>(() => getCachedBranding(apiUrl, apiKey) ?? EMPTY_BRANDING)
+  const [isLoading, setIsLoading] = useState(!!apiUrl && !getCachedBranding(apiUrl, apiKey))
 
   useEffect(() => {
     if (!apiUrl) {
@@ -39,13 +42,13 @@ export function useProjectBrandingPublic(apiUrl: string): ProjectBranding {
       return
     }
     let alive = true
-    const cached = getCachedBranding(apiUrl)
+    const cached = getCachedBranding(apiUrl, apiKey)
     if (cached) {
       setData(cached)
       setIsLoading(false)
     } else {
       setIsLoading(true)
-      void loadBranding(apiUrl).then((result) => {
+      void loadBranding(apiUrl, apiKey).then((result) => {
         if (!alive) return
         setData(result)
         setIsLoading(false)
@@ -53,14 +56,14 @@ export function useProjectBrandingPublic(apiUrl: string): ProjectBranding {
     }
     // Cambios posteriores de la cache (p. ej. el admin guarda otra etiqueta en Ajustes).
     const unsubscribe = subscribeBranding(() => {
-      const next = getCachedBranding(apiUrl)
+      const next = getCachedBranding(apiUrl, apiKey)
       if (alive && next) setData(next)
     })
     return () => {
       alive = false
       unsubscribe()
     }
-  }, [apiUrl])
+  }, [apiUrl, apiKey])
 
   return { logoUrl: data.logoUrl, projectName: data.projectName, buttonLabel: data.buttonLabel, position: data.position, homeTitle: data.homeTitle, theme: data.theme, buttonStyle: data.buttonStyle, isLoading }
 }

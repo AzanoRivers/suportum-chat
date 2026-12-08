@@ -90,26 +90,26 @@ test('parseBranding resuelve el logo relativo contra apiUrl y da null si falta',
 })
 
 test('setCachedLogoUrl cambia el logo en vivo (subir) y lo quita (null), avisando a los suscritos', async () => {
-  await loadBranding(API, fakeFetch({ logo_url: null, project_name: 'Acme' }))
+  await loadBranding(API, '', fakeFetch({ logo_url: null, project_name: 'Acme' }))
   assert.equal(getCachedBranding(API)?.logoUrl, null)
   let calls = 0
   const off = subscribeBranding(() => { calls++ })
 
-  setCachedLogoUrl(API, REL)
+  setCachedLogoUrl(API, '', REL)
   assert.equal(getCachedBranding(API)?.logoUrl, `${API}${REL}`)
   assert.equal(getCachedBranding(API)?.projectName, 'Acme')
   assert.equal(calls, 1)
 
   // Mismo valor: sin aviso.
-  setCachedLogoUrl(API, REL)
+  setCachedLogoUrl(API, '', REL)
   assert.equal(calls, 1)
 
   // Logo nuevo con otro nombre (el backend usa uuid): la URL cambia, asi que el navegador no sirve la imagen vieja de su cache.
-  setCachedLogoUrl(API, '/uploads/p1/branding/logo-def.webp')
+  setCachedLogoUrl(API, '', '/uploads/p1/branding/logo-def.webp')
   assert.equal(getCachedBranding(API)?.logoUrl, `${API}/uploads/p1/branding/logo-def.webp`)
   assert.equal(calls, 2)
 
-  setCachedLogoUrl(API, null)
+  setCachedLogoUrl(API, '', null)
   assert.equal(getCachedBranding(API)?.logoUrl, null)
   assert.equal(calls, 3)
   off()
@@ -118,7 +118,7 @@ test('setCachedLogoUrl cambia el logo en vivo (subir) y lo quita (null), avisand
 test('setCachedLogoUrl no hace nada si la marca de ese apiUrl no esta cacheada', () => {
   let calls = 0
   subscribeBranding(() => { calls++ })
-  setCachedLogoUrl(API, REL)
+  setCachedLogoUrl(API, '', REL)
   assert.equal(getCachedBranding(API), undefined)
   assert.equal(calls, 0)
 })

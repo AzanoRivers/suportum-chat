@@ -16,6 +16,7 @@ import { useUserViewStore } from './userViewStore'
 import { useWalletStore } from './walletStore'
 import { useWalletViewStore } from './walletViewStore'
 import { createOwnerTracker, ownerKey, ownerSwitched } from '../lib/sessionOwner'
+import { resetPersonalThemeSync } from '../lib/personalTheme'
 
 const tracker = createOwnerTracker()
 
@@ -42,6 +43,8 @@ function resetStaffStores(): void {
 /** Logout: descarta todas las listas (tickets, pedidos, usuarios, chats de Soporte, Buzon), las vistas de Usuarios, Ordenes y Buzon y olvida al dueno. */
 export function clearListOwner(): void {
   tracker.clear()
+  // El estado del guardado del tema personal (ultimo valor de la cuenta, version, guardados en curso) es de la sesion que cierra.
+  resetPersonalThemeSync()
   useChatStore.getState().reset()
   resetStaffStores()
   useSupportStore.getState().reset(null)
@@ -69,5 +72,9 @@ export function claimListOwner(apiUrl: string): void {
   // El chat se descarta solo en un cambio real de usuario/proyecto, no al completar la identidad de
   // una sesion externa. Corre en el efecto de un hook de lista, antes de que llegue ningun evento de
   // socket del nuevo usuario, asi que no borra historial recien cargado.
-  if (ownerSwitched(prev, next)) useChatStore.getState().reset()
+  if (ownerSwitched(prev, next)) {
+    useChatStore.getState().reset()
+    // Otro usuario: su tema personal no hereda el estado de guardado del anterior.
+    resetPersonalThemeSync()
+  }
 }

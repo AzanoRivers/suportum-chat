@@ -21,6 +21,7 @@ import json
 import logging
 import re
 import secrets
+from pathlib import Path
 from typing import Any, Dict, Optional, Union
 
 import aiosqlite
@@ -97,22 +98,61 @@ def _get_logo_url_from_settings(settings_raw: Optional[str]) -> Optional[str]:
     return None
 
 
-def _delete_logo_file(logo_url: str) -> None:
-    """Elimina el archivo de disco del logo si existe. No rompe en caso de error."""
-    # logo_url es del tipo /uploads/{project_id}/branding/logo-xxx.webp
-    if not logo_url.startswith("/uploads/"):
-        return
-    relative = logo_url[len("/uploads/"):]
-    if not relative:
-        return
-    # Construir path absoluto y validar que este dentro de UPLOAD_DIR
-    base = __import__("pathlib").Path(settings.UPLOAD_DIR).resolve()
-    target = (base / relative).resolve()
+# Nombre de archivo simple de un logo: sin barras, sin puntos al inicio, sin caracteres raros (el `..` se descarta aparte)
+_LOGO_FILENAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$")
+
+
+def _project_logo_file(logo_url: Any, project_id: str) -> Optional[Path]:
+    """
+    Ruta absoluta del archivo de un `logo_url` SOLO si es EXACTAMENTE `/uploads/{project_id}/branding/<nombre simple>` del
+    proyecto dado y queda dentro de `UPLOAD_DIR/{project_id}/branding`. Cualquier otra cosa (otro proyecto, `..`, barras
+    extra, no es texto) devuelve None. No comprueba que el archivo exista.
+    """
+    if not isinstance(logo_url, str) or not project_id:
+        return None
+    prefix = f"/uploads/{project_id}/branding/"
+    if not logo_url.startswith(prefix):
+        return None
+    name = logo_url[len(prefix):]
+    if ".." in name or not _LOGO_FILENAME_RE.match(name):
+        return None
+    base = (Path(settings.UPLOAD_DIR).resolve() / project_id / "branding").resolve()
+    target = (base / name).resolve()
     try:
-        if str(target).startswith(str(base)) and target.is_file():
+        target.relative_to(base)
+    except ValueError:
+        return None
+    return target
+
+
+def _delete_logo_file(logo_url: str, project_id: str) -> None:
+    """Elimina el archivo de disco del logo del proyecto `project_id` si existe. Una ruta de otro proyecto no se borra nunca."""
+    target = _project_logo_file(logo_url, project_id)
+    if target is None:
+        return
+    try:
+        if target.is_file():
             target.unlink()
     except Exception:
         logger.warning("No se pudo eliminar el logo en disco: %s", target)
+
+
+def _logo_url_acceptable(value: Any, current: Any, project_id: str) -> bool:
+    """
+    `settings.logo_url` llegado por `PATCH /projects/me` (distinto de null): solo el valor vigente o la ruta de un archivo que
+    exista en el directorio de marca del proyecto del admin. El logo solo cambia de verdad por `POST /me/logo`.
+    """
+    if not isinstance(value, str):
+        return False
+    target = _project_logo_file(value, project_id)
+    if target is None:
+        return False
+    if value == current:
+        return True
+    try:
+        return target.is_file()
+    except OSError:
+        return False
 
 
 def _set_logo_url(
@@ -568,12 +608,28 @@ async def update_project_me(
         if stripped:
             update_fields["name"] = stripped
 
+    logo_file_to_delete: Optional[str] = None
     if body.settings is not None:
+        # b39: `logo_url` solo se acepta como null (quita el logo y su archivo), el valor vigente o la ruta de un archivo del
+        # directorio de marca de ESTE proyecto. Cualquier otra cosa (ruta de otro proyecto, `..`, no texto) se rechaza
+        # sin guardar nada del PATCH.
+        logo_cleared = False
+        if "logo_url" in body.settings:
+            requested_logo = body.settings["logo_url"]
+            current_logo = project_settings.get("logo_url")
+            if requested_logo is None:
+                logo_cleared = True
+                if isinstance(current_logo, str) and current_logo:
+                    logo_file_to_delete = current_logo
+            elif not _logo_url_acceptable(requested_logo, current_logo, project_id):
+                return error_response("LOGO_URL_INVALID", 422)
         # b28: la moneda por defecto solo se cambia con un valor de la lista cerrada (tambien por esta via)
         if "wallet_currency" in body.settings and not currencies.is_supported(body.settings["wallet_currency"]):
             return currencies.not_supported_response()
         existing = project_settings
         merged = {**existing, **body.settings}
+        if logo_cleared:
+            merged.pop("logo_url", None)
         # b31: los nombres de los roles tambien pasan por la misma validacion por esta via (se normalizan al guardar)
         if roles.SETTINGS_KEY in body.settings:
             checked = _checked_role_names(body.settings[roles.SETTINGS_KEY])
@@ -646,7 +702,31 @@ async def update_project_me(
         )
         logger.info("project_domain_policy_changed project=%s user=%s", project_id, scoped["user_id"])
 
+    if logo_file_to_delete:
+        _delete_logo_file(logo_file_to_delete, project_id)
+
     if names_changed:
+        # b39: la misma auditoria que PUT /projects/role-names (roles e idiomas tocados, nunca los textos)
+        touched_roles, touched_langs = roles.touched(
+            roles.from_settings(project_settings),
+            roles.from_settings(json.loads(update_fields["settings"])),
+        )
+        if touched_roles:
+            await record_event(
+                db,
+                KIND_ROLE_NAMES_CHANGED,
+                "info",
+                {"user_id": scoped["user_id"], "roles": touched_roles, "languages": touched_langs},
+                project_id=project_id,
+                ip=resolve_client_ip(request),
+            )
+            logger.info(
+                "role_names_changed project=%s user=%s roles=%s languages=%s",
+                project_id,
+                scoped["user_id"],
+                ",".join(touched_roles),
+                ",".join(touched_langs),
+            )
         await roles.broadcast_updated(sio, "/" + project["api_key"])
 
     # Retornar estado actualizado
@@ -762,7 +842,7 @@ async def upload_project_logo(
     existing_settings_raw: Optional[str] = row["settings"]
     old_logo_url = _get_logo_url_from_settings(existing_settings_raw)
     if old_logo_url:
-        _delete_logo_file(old_logo_url)
+        _delete_logo_file(old_logo_url, project_id)
 
     # 6. Construir nueva URL publica y mergear en settings
     public_url = f"/uploads/{project_id}/branding/{filename}"
@@ -799,7 +879,7 @@ async def delete_project_logo(
         return error_response("LOGO_NOT_FOUND", 404)
 
     # Eliminar archivo del disco (try/except dentro de helper, no rompe)
-    _delete_logo_file(current_logo_url)
+    _delete_logo_file(current_logo_url, project_id)
 
     # Limpiar campo en settings
     new_settings_json = _set_logo_url(existing_settings_raw, None)

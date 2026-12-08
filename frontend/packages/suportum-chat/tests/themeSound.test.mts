@@ -172,7 +172,7 @@ test('solo el selector dispara el sonido: ni el proveedor, ni el storage, ni el 
   // Toda eleccion (clic, toque, Enter, espacio y flechas) pasa por `choose`: el selector no llama a `onChange` por otro camino
   assert.equal((picker.match(/onChange\(/g) ?? []).length, 1)
   assert.ok(picker.includes('playThemeSound(value, theme)'))
-  assert.ok(picker.includes('choose(THEME_IDS[next])') && picker.includes('onSelect={() => choose(id)}'))
+  assert.ok(picker.includes("choose(THEME_IDS[next], 'preview')") && picker.includes('onSelect={() => choose(id)}'))
 })
 
 test('el Audio se crea solo al sonar y nunca se agrega al DOM', () => {
