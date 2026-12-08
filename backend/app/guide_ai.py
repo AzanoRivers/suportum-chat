@@ -35,6 +35,12 @@ _GUIDE_AI = {
         "access_token_ttl": "15 minutes",
         "refresh_token_ttl": "REFRESH_TOKEN_EXPIRE_MINUTES if set, else REFRESH_TOKEN_EXPIRE_DAYS (env vars, default 1 day). Also the cookie max_age",
         "refresh_mechanism": "POST /api/v1/auth/refresh using refresh_token HttpOnly cookie (cookie path /api/v1/auth)",
+        "refresh_origin_binding": (
+            "The refresh cookie is bound to the site where the session started. Login and register put the normalized Origin of the request (scheme://host[:port], lowercase, default ports removed) in the claim org of the refresh JWT; a request without a valid Origin (script, null origin) issues a cookie with no org. "
+            "POST /auth/refresh and GET /auth/session (the only readers of the cookie) then compare: a request WITHOUT an Origin header (not a browser, or a same-origin read) is accepted; a request WITH an Origin header is accepted only if the token carries org and it equals the normalized request Origin. "
+            "Anything else (another site, null origin, token with no org, text that cannot be normalized) answers 401 AUTH_REFRESH_EXPIRED, the same as an absent or expired cookie, issues no token, does not clear the user's cookie and writes the refresh_origin_mismatch security event. "
+            "It works with enforce_domain on or off. Cookies issued before this rule carry no org: a browser must log in once again. The Bearer access token is not tied to a site."
+        ),
         "session_check": "GET /api/v1/auth/session: cheap check that renews with the cookie when the access token is expired",
         "revocation": (
             "Env var SESSIONS_VALID_AFTER (epoch seconds, default 0 = off). Every token (access and refresh) with iat "
@@ -150,7 +156,7 @@ _GUIDE_AI = {
                 "method": "POST",
                 "path": "/api/v1/auth/refresh",
                 "auth": "refresh_token cookie",
-                "description": "Renew access token without re-login.",
+                "description": "Renew access token without re-login. The cookie is bound to the site that started the session: a request with an Origin header that differs from the one stored at login (or a cookie with no stored origin) answers 401 AUTH_REFRESH_EXPIRED, like an absent cookie. A request without Origin (not a browser) is accepted.",
                 "response": {
                     "access_token": "string",
                     "role": "string",
@@ -162,7 +168,7 @@ _GUIDE_AI = {
                 "method": "GET",
                 "path": "/api/v1/auth/session",
                 "auth": "Bearer (optional) + refresh_token cookie",
-                "description": "Cheap session check. Valid access token: no DB query, renewed=false. Missing or expired token and valid cookie: renews like /refresh (renewed=true, access_token included). Otherwise 401 AUTH_TOKEN_EXPIRED, AUTH_REFRESH_EXPIRED or AUTH_SESSION_REVOKED.",
+                "description": "Cheap session check. Valid access token: no DB query, renewed=false. Missing or expired token and valid cookie: renews like /refresh (renewed=true, access_token included). Otherwise 401 AUTH_TOKEN_EXPIRED, AUTH_REFRESH_EXPIRED or AUTH_SESSION_REVOKED. The cookie is only honored from the site that started the session (see refresh_origin_binding): from another Origin it answers 401 AUTH_REFRESH_EXPIRED.",
                 "response": {
                     "valid": True,
                     "renewed": "boolean",
@@ -1199,6 +1205,8 @@ _GUIDE_AI = {
             {"kind": "CAPTCHA_ABUSE", "severity": "warning", "when": "An IP reached the captcha failure limit.", "payload": "scope (captcha_fails), hits, limit, window_seconds", "aggregated": True},
             {"kind": "domain_mismatch", "severity": "warning", "when": "Login, register or the socket handshake with enforce_domain on from a domain that is not the project's (scope is the surface: login, register or socket).",
              "payload": "scope, hits, project_id. Never the received domain", "aggregated": True},
+            {"kind": "refresh_origin_mismatch", "severity": "warning", "when": "POST /auth/refresh or GET /auth/session with the refresh cookie from an Origin that is not the one that started the session, or with a cookie that has no stored origin. The request is answered 401 AUTH_REFRESH_EXPIRED. At most one row per user and received origin every 5 minutes.",
+             "payload": "user_id, origin (the received Origin header, truncated to 100 characters). The row also carries project_id and ip. Never the token", "aggregated": False},
             {"kind": "server_key_invalid", "severity": "warning", "when": "A request to the order intake with a missing, malformed or unknown server key (scope invalid).",
              "payload": "scope, hits, key_prefix (the first 12 characters sent when well formed, else null)", "aggregated": True},
             {"kind": "server_key_ip_denied", "severity": "warning", "when": "A valid server key used from an IP that is not in its allowed list (scope is the key id).",
@@ -1241,7 +1249,7 @@ _GUIDE_AI = {
         "data_locations": "Defaults resolved in app/config.py: backend/data/suportum.db and backend/uploads/. Override with DATABASE_URL and UPLOAD_DIR. They are never in the operating system temp folder. Uploads are stored per project under UPLOAD_DIR/<project id>/ (chat images and branding) and served at /uploads.",
         "runtime": "One gunicorn worker with UvicornWorker and --timeout 0 on 127.0.0.1:8001 behind Nginx. Do not raise the worker count: rate limits and Socket.IO state are in memory.",
         "branding_api_key": "GET /api/v1/setup/branding?api_key=<public key> returns only that project's branding (an unknown or inactive key answers every field null). Without the parameter it answers the oldest active project, so every widget should send it.",
-        "cors": "The server answers CORS by reflecting the Origin of the request with credentials allowed (app/core/cors.py), for every route except /api/v1/integrations/orders, which never gets CORS headers. CORS_ORIGINS in .env is declared but not read. Which site may use a project is decided by enforce_domain and the bound domain (login, register, verify and the socket handshake), not by CORS.",
+        "cors": "The server answers CORS by reflecting the Origin of the request with credentials allowed (app/core/cors.py), for every route except /api/v1/integrations/orders, which never gets CORS headers. CORS_ORIGINS in .env is declared but not read. Which site may use a project is decided by enforce_domain and the bound domain (login, register, verify and the socket handshake), not by CORS. CORS does not protect the refresh cookie either: that is done by binding the cookie to the site that started the session (POST /auth/refresh and GET /auth/session answer 401 AUTH_REFRESH_EXPIRED to a request from another Origin before any token is issued, so another site cannot read a session), see authentication.refresh_origin_binding.",
         "widget_network_needs": "The widget opens fetch requests and one WebSocket to the API origin, loads the project logo and chat images from the same origin, plays two sounds embedded in the bundle (data: URLs) and adds its CSS as a style element inside its shadow root. A host page with a Content-Security-Policy must allow them; see the README of the suportum-chat package, section Network and CSP requirements.",
         "environment": {
             "required": ["SECRET_KEY"],
@@ -1262,7 +1270,7 @@ _GUIDE_AI = {
         "AUTH_MISSING_TOKEN":         {"http": 401, "trigger": "Authorization header absent"},
         "AUTH_TOKEN_INVALID":         {"http": 401, "trigger": "JWT signature invalid or malformed"},
         "AUTH_TOKEN_EXPIRED":         {"http": 401, "trigger": "Access token past expiry (also on an open socket: renew with auth:refresh)"},
-        "AUTH_REFRESH_EXPIRED":       {"http": 401, "trigger": "Refresh cookie absent or expired"},
+        "AUTH_REFRESH_EXPIRED":       {"http": 401, "trigger": "Refresh cookie absent or expired, or used from an Origin different from the site that started the session (the answer is the same on purpose)"},
         "AUTH_SESSION_REVOKED":       {"http": 401, "trigger": "Token issued before SESSIONS_VALID_AFTER (all sessions revoked)"},
         "AUTH_SESSION_EXPIRED":       {"http": 401, "trigger": "Non admin token issued before the project maintenance cut (sessions_valid_after), or without iat once a cut exists", "solution": "Log in again"},
         "MAINTENANCE":                {"http": 503, "trigger": "The project is in maintenance mode and the caller is a client or agent (login, register, refresh, session, REST, socket handshake). The body carries the optional admin message", "solution": "Show the maintenance page and poll GET /api/v1/projects/maintenance-status"},

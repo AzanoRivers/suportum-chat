@@ -59,6 +59,9 @@ KIND_ROLE_NAMES_RESET = "role_names_reset"
 KIND_DATA_EXPORTED = "data_exported"
 # b23 T5: login, registro o socket con `enforce_domain = 1` desde un dominio que no es el del proyecto (agregado por IP, superficie y hora).
 KIND_DOMAIN_MISMATCH = "domain_mismatch"
+# b41: la cookie de refresh se uso desde un sitio distinto al que inicio la sesion (o el token no lleva origen). Warning, una fila
+# como maximo por (usuario, origen) cada ORIGIN_MISMATCH_THROTTLE_SECONDS; payload con el usuario y el origen recibido truncado.
+KIND_REFRESH_ORIGIN_MISMATCH = "refresh_origin_mismatch"
 
 AGG_WINDOW_SECONDS = 3600
 FLUSH_EVERY = 10
@@ -67,6 +70,9 @@ PRUNE_SECONDS = 60
 MAX_AGG_ENTRIES = 5000
 MAX_NEW_AGG_ROWS_PER_HOUR = 200
 SUPPRESSED_LOG_EVERY = 100
+ORIGIN_MISMATCH_THROTTLE_SECONDS = 300
+ORIGIN_MISMATCH_MAX_KEYS = 2000
+ORIGIN_MISMATCH_MAX_ORIGIN_CHARS = 100
 
 
 @dataclass
@@ -86,11 +92,14 @@ _last_prune = 0.0
 _rows_window_start = 0.0
 _rows_in_window = 0
 _suppressed = 0
+# b41: ultimo registro de refresh_origin_mismatch por (usuario, origen), en orden de insercion (el mas viejo primero).
+_origin_seen: "OrderedDict[Tuple[str, str], float]" = OrderedDict()
 
 
 def reset() -> None:
     global _last_prune, _rows_window_start, _rows_in_window, _suppressed
     _agg.clear()
+    _origin_seen.clear()
     _last_prune = 0.0
     _rows_window_start = 0.0
     _rows_in_window = 0
@@ -271,6 +280,46 @@ async def record_aggregated(
             await _flush(db, st)
     except Exception as exc:
         logger.warning("security_event aggregate failed kind=%s error=%s", kind, type(exc).__name__)
+
+
+def _origin_mismatch_due(user_id: str, origin: str, mono: float) -> bool:
+    """True (y lo anota) si pasaron ORIGIN_MISMATCH_THROTTLE_SECONDS desde el ultimo evento de este (usuario, origen). Memoria acotada."""
+    while _origin_seen:
+        oldest_key = next(iter(_origin_seen))
+        if mono - _origin_seen[oldest_key] < ORIGIN_MISMATCH_THROTTLE_SECONDS:
+            break
+        del _origin_seen[oldest_key]
+    key = (user_id, origin)
+    last = _origin_seen.get(key)
+    if last is not None and mono - last < ORIGIN_MISMATCH_THROTTLE_SECONDS:
+        return False
+    _origin_seen.pop(key, None)
+    _origin_seen[key] = mono
+    while len(_origin_seen) > ORIGIN_MISMATCH_MAX_KEYS:
+        _origin_seen.popitem(last=False)
+    return True
+
+
+async def record_refresh_origin_mismatch(
+    db: aiosqlite.Connection,
+    user_id: str,
+    project_id: str,
+    origin: Optional[str],
+    ip: Optional[str],
+) -> bool:
+    """
+    b41: registra `refresh_origin_mismatch` (warning) con el usuario del token, el origen recibido truncado y la IP. Como mucho una
+    fila por (usuario, origen) cada ORIGIN_MISMATCH_THROTTLE_SECONDS. True si escribio una fila nueva. Nunca lanza.
+    """
+    try:
+        received = (origin or "")[:ORIGIN_MISMATCH_MAX_ORIGIN_CHARS]
+        if not _origin_mismatch_due(user_id, received, time.monotonic()):
+            return False
+        payload: Dict[str, Any] = {"user_id": user_id, "origin": received}
+        return await record_event(db, KIND_REFRESH_ORIGIN_MISMATCH, "warning", payload, project_id=project_id or None, ip=ip) is not None
+    except Exception as exc:
+        logger.warning("security_event origin mismatch failed error=%s", type(exc).__name__)
+        return False
 
 
 def _count_suppressed(kind: str, ip: Optional[str]) -> None:

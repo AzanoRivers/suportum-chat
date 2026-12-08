@@ -69,6 +69,11 @@ def _payload(user_id: str, project_id: str) -> Dict[str, str]:
     return {"sub": user_id, "project_id": project_id, "role": "admin"}
 
 
+def _bound_refresh(user_id: str, project_id: str) -> str:
+    """Refresh como el que emite el login desde el cliente de prueba (Origin http://localhost:5173): lleva el claim `org`."""
+    return create_refresh_token({**_payload(user_id, project_id), "org": "http://localhost:5173"})
+
+
 def _expired_refresh(uid: str, pid: str) -> str:
     return _build_token(_payload(uid, pid), timedelta(minutes=-1))
 
@@ -141,7 +146,7 @@ async def test_rest_rejects_revoked_access_token(app_env, monkeypatch):
 
 async def test_refresh_rejects_revoked_cookie(app_env, monkeypatch):
     login = await _login(app_env["app"], app_env["api_key"])
-    refresh_tok = create_refresh_token(_payload(login["body"]["user_id"], app_env["project_id"]))
+    refresh_tok = _bound_refresh(login["body"]["user_id"], app_env["project_id"])
     ok = await _call(app_env["app"], "/api/v1/auth/refresh", cookie=refresh_tok, post=True)
     assert ok.status_code == 200
     monkeypatch.setattr(settings, "SESSIONS_VALID_AFTER", int(time.time()) + 100)
@@ -164,7 +169,7 @@ async def test_session_renews_when_access_expired(app_env):
     login = await _login(app_env["app"], app_env["api_key"])
     uid = login["body"]["user_id"]
     expired = create_access_token(_payload(uid, app_env["project_id"]), -1)
-    refresh_tok = create_refresh_token(_payload(uid, app_env["project_id"]))
+    refresh_tok = _bound_refresh(uid, app_env["project_id"])
     resp = await _call(app_env["app"], "/api/v1/auth/session", bearer=expired, cookie=refresh_tok)
     assert resp.status_code == 200
     data = resp.json()
@@ -174,7 +179,7 @@ async def test_session_renews_when_access_expired(app_env):
 
 async def test_session_renews_without_bearer(app_env):
     login = await _login(app_env["app"], app_env["api_key"])
-    refresh_tok = create_refresh_token(_payload(login["body"]["user_id"], app_env["project_id"]))
+    refresh_tok = _bound_refresh(login["body"]["user_id"], app_env["project_id"])
     resp = await _call(app_env["app"], "/api/v1/auth/session", cookie=refresh_tok)
     assert resp.status_code == 200 and resp.json()["renewed"] is True
 
@@ -200,7 +205,7 @@ async def test_session_revoked_is_401_and_does_not_renew(app_env, monkeypatch):
     login = await _login(app_env["app"], app_env["api_key"])
     uid = login["body"]["user_id"]
     access = login["body"]["access_token"]
-    refresh_tok = create_refresh_token(_payload(uid, app_env["project_id"]))
+    refresh_tok = _bound_refresh(uid, app_env["project_id"])
     monkeypatch.setattr(settings, "SESSIONS_VALID_AFTER", int(time.time()) + 100)
     resp = await _call(app_env["app"], "/api/v1/auth/session", bearer=access, cookie=refresh_tok)
     assert resp.status_code == 401

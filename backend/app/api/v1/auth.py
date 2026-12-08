@@ -22,6 +22,8 @@ from app.core.auth import (
 from app.core.errors import error_response
 from app.core.guards import get_scoped_project, get_scoped_project_even_if_banned
 from app.core import captcha, maintenance, signup_guard, theme
+from app.core import origin as origin_binding
+from app.core import security_events
 from app.core.client_ip import client_ip as resolve_client_ip
 from app.core.domain import enforce_project_domain, extract_request_domain
 from app.core.rate_limit import check_rate_limit, is_rate_limited, record_attempt
@@ -131,7 +133,8 @@ async def login(
         "role": user["role"],
     }
     access_token = create_access_token(payload, settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    refresh_token = create_refresh_token(payload)
+    # b41: el refresh queda ligado al sitio donde se inicio la sesion (sin `org` si la peticion no trae un Origin valido)
+    refresh_token = create_refresh_token({**payload, **origin_binding.refresh_claims(request.headers.get("origin"))})
 
     _set_refresh_cookie(response, refresh_token)
 
@@ -235,7 +238,8 @@ async def register(
 
     payload = {"sub": user_id, "project_id": project_id, "role": "client"}
     access_token = create_access_token(payload, settings.ACCESS_TOKEN_EXPIRE_MINUTES)
-    refresh_token = create_refresh_token(payload)
+    # b41: igual que en el login, el refresh queda ligado al sitio donde se creo la cuenta
+    refresh_token = create_refresh_token({**payload, **origin_binding.refresh_claims(request.headers.get("origin"))})
 
     _set_refresh_cookie(response, refresh_token)
 
@@ -257,6 +261,15 @@ async def _renew_from_cookie(request: Request, db: aiosqlite.Connection) -> Logi
 
     user_id: str = payload.get("sub", "")
     project_id: str = payload.get("project_id", "")
+
+    # b41: una peticion de navegador (con Origin) solo puede usar la cookie desde el sitio donde se inicio la sesion. Rechazo
+    # identico a una cookie ausente o vencida, sin emitir token y sin borrar la cookie del usuario legitimo.
+    request_origin: Optional[str] = request.headers.get("origin")
+    if not origin_binding.cookie_origin_allowed(payload.get(origin_binding.CLAIM), request_origin):
+        await security_events.record_refresh_origin_mismatch(
+            db, str(user_id), str(project_id), request_origin, _extract_client_ip(request)
+        )
+        raise HTTPException(status_code=401, detail="AUTH_REFRESH_EXPIRED")
 
     async with db.execute(
         "SELECT id, role FROM users WHERE id = ? AND project_id = ? AND is_active = 1",

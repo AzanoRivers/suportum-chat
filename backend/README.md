@@ -77,7 +77,7 @@ UPLOAD_DIR=/home/opc/suportum-data/uploads
 | `SECRET_KEY` | Secret for JWT signing (min 64 hex chars) |
 | `DATABASE_URL` | SQLite file path. Leave blank for `backend/data/suportum.db` |
 | `UPLOAD_DIR` | Directory for uploaded images. Leave blank for `backend/uploads/` |
-| `CORS_ORIGINS` | Declared in `app/config.py` but NOT read by any code. CORS is answered by `app/core/cors.py`, which reflects the request `Origin`. Which site may use a project is decided by `enforce_domain` and the bound domain |
+| `CORS_ORIGINS` | Declared in `app/config.py` but NOT read by any code. CORS is answered by `app/core/cors.py`, which reflects the request `Origin`. Which site may use a project is decided by `enforce_domain` and the bound domain. CORS does not protect the refresh cookie: the cookie is bound to its site (see Session Control) |
 | `PORT` | Declared but NOT read. The port is the one you pass to uvicorn or gunicorn (`--bind`) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime in minutes (default: 15) |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh token lifetime in days (default: 1) |
@@ -141,6 +141,7 @@ date +%s
 - **Status endpoint:** `GET /api/v1/auth/session` reports whether the session is still valid and renews the access token if needed. The widget calls it when the chat opens, maximizes or restores, and when the tab becomes visible again.
 - **Open socket:** the server emits `session:expired` when the session ends and disconnects after `SOCKET_AUTH_GRACE_SECONDS` if no valid token arrives through `auth:refresh`.
 - **Refresh cookie:** its path is `/api/v1/auth`. New logins delete the cookie from the old path (`/api/v1/auth/refresh`).
+- **Refresh cookie bound to its site (b41):** login and register store the normalized `Origin` of the request (`scheme://host[:port]`, lowercase, default ports removed) in the claim `org` of the refresh JWT (no claim when the request has no valid `Origin`, for example a script or a `null` origin). `POST /auth/refresh` and `GET /auth/session`, the only readers of the cookie, accept a request with no `Origin` header (not a browser, or a same-origin read) and, when it carries one, only if the token has `org` and it equals the request origin. Anything else answers `401 AUTH_REFRESH_EXPIRED`, the same as an absent or expired cookie: no token, the user's cookie is not cleared, and the security event `refresh_origin_mismatch` is written (at most one per user and origin every 5 minutes). Without this, any site could call `/auth/refresh` with `credentials: 'include'` from a visitor's browser, read the answer (CORS allows it) and keep an access token. It works with `enforce_domain` on or off. Cookies issued before this change carry no `org`: a browser logs in once again. The Bearer access token is not tied to a site.
 
 ### Production Deployment
 
@@ -459,6 +460,7 @@ Spec: `features/40-feature-docs-refresh.md`. The full versions are served by the
 | `REGISTRATION_CIRCUIT_OPEN` | critical | Accounts created in the last 60 min reached `REGISTER_GLOBAL_MAX_PER_HOUR`. Closes by itself |
 | `REGISTRATION_RATE_LIMITED`, `CAPTCHA_ABUSE` | warning, aggregated | A sign-up was blocked by the per IP limit, or an IP reached the captcha failure limit |
 | `domain_mismatch` | warning, aggregated | Login, register or the socket handshake with `enforce_domain` on from a domain that is not the project's |
+| `refresh_origin_mismatch` | warning | The refresh cookie was used from an `Origin` that is not the one that started the session (or the cookie has no stored origin). At most one row per user and origin every 5 minutes |
 | `server_key_invalid`, `server_key_ip_denied` | warning, aggregated | A bad server key, or one used from an IP outside its allow list |
 | `order_claim_failed` | warning, aggregated | A buyer failed to claim an order. The reference and the payment id are never stored |
 | `project_domain_policy_changed` | warning | `enforce_domain` was really changed |
@@ -506,7 +508,7 @@ No `message` field is ever included. The frontend resolves the code to a localiz
 | `AUTH_MISSING_TOKEN` | 401 | Authorization header absent or malformed |
 | `AUTH_TOKEN_INVALID` | 401 | JWT signature invalid or payload malformed |
 | `AUTH_TOKEN_EXPIRED` | 401 | Access token past its expiry timestamp |
-| `AUTH_REFRESH_EXPIRED` | 401 | Refresh token cookie absent or expired |
+| `AUTH_REFRESH_EXPIRED` | 401 | Refresh token cookie absent or expired, or used from an `Origin` other than the site that started the session (same answer on purpose) |
 | `AUTH_SESSION_REVOKED` | 401 | Token issued before `SESSIONS_VALID_AFTER` (all sessions revoked) |
 | `AUTH_SESSION_EXPIRED` | 401 | Non admin token issued before the project `sessions_valid_after` (maintenance cut), or without `iat` once a cut exists |
 | `MAINTENANCE` | 503 | The project is in maintenance mode and the caller is a client or agent (login, register, refresh, session, REST, socket handshake). The body also carries the optional admin `message` |
@@ -679,7 +681,7 @@ UPLOAD_DIR=/home/opc/suportum-data/uploads
 | `SECRET_KEY` | Secreto para firma JWT (minimo 64 caracteres hex) |
 | `DATABASE_URL` | Ruta del archivo SQLite. Dejar vacio para `backend/data/suportum.db` |
 | `UPLOAD_DIR` | Directorio de imagenes. Dejar vacio para `backend/uploads/` |
-| `CORS_ORIGINS` | Declarada en `app/config.py` pero NINGUN codigo la lee. El CORS lo responde `app/core/cors.py`, que refleja el `Origin` de la peticion. Que sitio puede usar un proyecto lo deciden `enforce_domain` y el dominio vinculado |
+| `CORS_ORIGINS` | Declarada en `app/config.py` pero NINGUN codigo la lee. El CORS lo responde `app/core/cors.py`, que refleja el `Origin` de la peticion. Que sitio puede usar un proyecto lo deciden `enforce_domain` y el dominio vinculado. CORS no protege la cookie de refresh: la cookie está ligada a su sitio (ver Control de Sesión) |
 | `PORT` | Declarada pero NO se lee. El puerto es el que pasas a uvicorn o gunicorn (`--bind`) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Duracion del access token en minutos (default: 15) |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | Duracion del refresh token en dias (default: 1) |
@@ -743,6 +745,7 @@ date +%s
 - **Endpoint de estado:** `GET /api/v1/auth/session` dice si la sesión sigue válida y renueva el access token si hace falta. El widget lo consulta al abrir, maximizar o restaurar el chat y al volver a la pestaña.
 - **Socket abierto:** el servidor avisa con el evento `session:expired` al vencer la sesión y desconecta tras `SOCKET_AUTH_GRACE_SECONDS` si no llega un token válido por `auth:refresh`.
 - **Cookie de refresh:** su path es `/api/v1/auth`. Los logins nuevos borran la cookie del path anterior (`/api/v1/auth/refresh`).
+- **Cookie de refresh ligada a su sitio (b41):** el login y el registro guardan el `Origin` normalizado de la petición (`esquema://host[:puerto]`, en minúsculas, sin puertos por defecto) en el claim `org` del JWT de refresh (sin claim si la petición no trae un `Origin` válido, por ejemplo un script o un origen `null`). `POST /auth/refresh` y `GET /auth/session`, los únicos que leen la cookie, aceptan una petición sin cabecera `Origin` (que no es un navegador, o una lectura del mismo origen) y, cuando la trae, solo si el token tiene `org` y es igual al origen de la petición. Cualquier otro caso responde `401 AUTH_REFRESH_EXPIRED`, igual que una cookie ausente o vencida: sin token, sin borrar la cookie del usuario y con el evento de seguridad `refresh_origin_mismatch` (como máximo uno por usuario y origen cada 5 minutos). Sin esto, cualquier sitio podía llamar a `/auth/refresh` con `credentials: 'include'` desde el navegador de un visitante, leer la respuesta (CORS lo permite) y quedarse con un access token. Funciona con `enforce_domain` activo o apagado. Las cookies emitidas antes de este cambio no tienen `org`: el navegador inicia sesión una vez más. El access token Bearer no está ligado a un sitio.
 
 ### Despliegue en Producción
 
@@ -1061,6 +1064,7 @@ Especificación: `features/40-feature-docs-refresh.md`. Las versiones completas 
 | `REGISTRATION_CIRCUIT_OPEN` | crítica | Las cuentas creadas en los últimos 60 min llegaron a `REGISTER_GLOBAL_MAX_PER_HOUR`. Se cierra solo |
 | `REGISTRATION_RATE_LIMITED`, `CAPTCHA_ABUSE` | aviso, agregado | Un registro fue bloqueado por el límite por IP, o una IP llegó al límite de fallos de captcha |
 | `domain_mismatch` | aviso, agregado | Login, registro o handshake del socket con `enforce_domain` activo desde un dominio que no es el del proyecto |
+| `refresh_origin_mismatch` | aviso | La cookie de refresh se usó desde un `Origin` que no es el que inició la sesión (o la cookie no tiene origen guardado). Como máximo una fila por usuario y origen cada 5 minutos |
 | `server_key_invalid`, `server_key_ip_denied` | aviso, agregado | Una clave de servidor mala, o usada desde una IP fuera de su lista |
 | `order_claim_failed` | aviso, agregado | Un comprador falló al reclamar una orden. La referencia y el id de pago nunca se guardan |
 | `project_domain_policy_changed` | aviso | `enforce_domain` cambió de verdad |
@@ -1108,7 +1112,7 @@ Nunca se incluye campo `message`. El frontend resuelve el código a un texto loc
 | `AUTH_MISSING_TOKEN` | 401 | Header Authorization ausente o malformado |
 | `AUTH_TOKEN_INVALID` | 401 | Firma JWT inválida o payload malformado |
 | `AUTH_TOKEN_EXPIRED` | 401 | Access token vencido |
-| `AUTH_REFRESH_EXPIRED` | 401 | Cookie de refresh token ausente o vencida |
+| `AUTH_REFRESH_EXPIRED` | 401 | Cookie de refresh token ausente o vencida, o usada desde un `Origin` distinto al del sitio que inició la sesión (misma respuesta a propósito) |
 | `AUTH_SESSION_REVOKED` | 401 | Token emitido antes de `SESSIONS_VALID_AFTER` (todas las sesiones revocadas) |
 | `AUTH_SESSION_EXPIRED` | 401 | Token de no admin emitido antes del `sessions_valid_after` del proyecto (corte por mantenimiento), o sin `iat` una vez que existe un corte |
 | `MAINTENANCE` | 503 | El proyecto está en modo mantenimiento y quien llama es client o agent (login, registro, refresh, sesión, REST, handshake de socket). El cuerpo también lleva el `message` opcional del admin |
