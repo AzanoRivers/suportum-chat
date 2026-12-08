@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-## [0.4.0] - 2026-12-08
+## [1.0.0] - 2026-12-08
 
 - **Documentacion al dia (b40, solo textos).** README del paquete y del frontend corregidos y ampliados, sin cambios de codigo ni de comportamiento.
   - Corregido: la ventana abierta del chat sigue la esquina elegida en escritorio (el README decia que quedaba abajo a la derecha), la prop `persist` lista sus seis claves `suportum:*` (faltaban `sound`, `position` y `button-style`), los temas son 10 (no "oscuro y claro"), los estilos ya no se "inyectan" (viven dentro del Shadow DOM) y la tabla de props del README del frontend ahora tiene las diez props reales.
