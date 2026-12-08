@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-08
+
 - **Documentacion al dia (b40, solo textos).** README del paquete y del frontend corregidos y ampliados, sin cambios de codigo ni de comportamiento.
   - Corregido: la ventana abierta del chat sigue la esquina elegida en escritorio (el README decia que quedaba abajo a la derecha), la prop `persist` lista sus seis claves `suportum:*` (faltaban `sound`, `position` y `button-style`), los temas son 10 (no "oscuro y claro"), los estilos ya no se "inyectan" (viven dentro del Shadow DOM) y la tabla de props del README del frontend ahora tiene las diez props reales.
   - Nuevo en el README del paquete (EN y ES): "Who controls what" (precedencia verificada en `src/lib` y `src/i18n`), "Network and CSP requirements" (derivado del codigo y de `dist/index.mjs`, no probado contra una CSP real), "Privacy" y "Bundle weight" (`dist/index.mjs` 1,100,307 bytes, 331,655 con gzip).
