@@ -123,6 +123,14 @@ _PURPOSE = {
                "Consulta tu saldo y tus movimientos, paga órdenes (admin) y mueve dinero entre cuentas (admin)."),
     "socketio": ("Receive messages, tickets and orders in real time and send events from the client.",
                  "Recibe mensajes, tickets y órdenes en tiempo real y envía eventos desde el cliente."),
+    "settings": ("Every option an admin can set on a project: type, limits, error code, who sees it and how it combines with the widget props.",
+                 "Cada opción que un admin puede fijar en un proyecto: tipo, límites, código de error, quién la ve y cómo se combina con las props del widget."),
+    "rate-limits": ("Know how many requests each endpoint allows, per what, and what you get when you go over.",
+                    "Conoce cuántas peticiones permite cada endpoint, por qué clave y qué recibes al pasarte."),
+    "security-events": ("What the security log records, how serious each event is, when it is written and what its payload carries.",
+                        "Qué registra el log de seguridad, qué tan grave es cada evento, cuándo se escribe y qué datos lleva."),
+    "operations": ("Update the server: automatic migrations, restart, new dependencies, backup of the data and the public branding by key.",
+                   "Actualiza el servidor: migraciones automáticas, reinicio, dependencias nuevas, copia de los datos y el branding público por clave."),
     "errors": ("Look up what an error code means.", "Consulta qué significa un código de error."),
 }
 

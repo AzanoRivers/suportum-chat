@@ -10,7 +10,7 @@ Real-time support widget for web applications built with React, Socket.IO and Zu
 - Ticket management and order tracking
 - Direct chat between agents and clients
 - Minimizable floating widget with animations
-- Dark and light themes
+- 10 built-in themes, with a default chosen by the project admin and a personal choice for each user
 - English and Spanish UI, auto-detected from the visitor's browser
 - Optional custom logo per project
 - Mobile-friendly (iOS Safari safe)
@@ -62,14 +62,33 @@ The widget mounts a floating button fixed to the screen. When clicked it opens a
 |------|------|---------|----------|-------------|
 | `apiUrl` | `string` | - | Yes | Base URL of your Suportum backend (e.g. `https://chat.azanolabs.com`) |
 | `apiKey` | `string` | - | Yes | Project API key from the Suportum dashboard |
-| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Screen corner of the floating button. The default position the admin saves in Settings (Style, "Default Chat Button Position") takes precedence over this prop, and each user can pick their own corner on their device (saved only under `suportum:position`, off with `persist={false}`), which takes precedence over both. Order: the user's own choice on this device, then the project position, then this prop, then `bottom-right`. The minimized bar follows the same corner. The open chat window stays at the bottom right on desktop |
+| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Screen corner of the floating button. The default position the admin saves in Settings (Style, "Default Chat Button Position") takes precedence over this prop, and each user can pick their own corner on their device (saved only under `suportum:position`, off with `persist={false}`), which takes precedence over both. Order: the user's own choice on this device, then the project position, then this prop, then `bottom-right`. The minimized bar and, on desktop, the open chat window follow the same corner (on mobile the window fills the screen) |
 | `theme` | `'crew-dragon' \| 'light-clean' \| 'dark' \| 'cyber-soft' \| 'dusk' \| 'matrix' \| 'cyber-human' \| 'stranger-things' \| 'light' \| 'le-art'` (`'dark-dragon'` is a deprecated alias of `'crew-dragon'`) | `'crew-dragon'` | No | Visual theme, the lowest layer: the project theme and each user's own theme take precedence over it. See [Themes](#themes) |
 | `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` force that language. `'auto'` (or omitting the prop) detects the visitor's browser language, falling back to English if it's not Spanish. Manual language switches from the widget's own EN/ES toggle are remembered in `localStorage` (key `suportum:locale`) across reloads, unless `persist={false}` |
 | `buttonLabel` | `string` | `'Chat - Suportum'` | No | Label of the floating button. The label the admin saves in Settings (Style, "Chat Button Label") takes precedence over this prop. Order: project label, then this prop, then the default `Chat - Suportum`. Leaving the admin field empty falls back to the prop or the default |
 | `userToken` | `string` | - | No | Pre-load an existing JWT to skip the login screen |
-| `persist` | `boolean` | `true` | No | When `true` the widget remembers theme, language and list page size in the page's `localStorage`, using only its own `suportum:*` keys (`suportum:theme`, `suportum:locale`, `suportum:pageSize`). When `false` it never reads or writes the page's storage. Tokens are never stored: the access token lives in memory and the refresh token in an httpOnly cookie |
+| `persist` | `boolean` | `true` | No | When `true` the widget remembers theme, language and list page size in the page's `localStorage`, using only its own `suportum:*` keys (`suportum:theme`, `suportum:locale`, `suportum:pageSize`, `suportum:sound`, `suportum:position`, `suportum:button-style`, see [Storage](#storage-and-the-persist-prop)). When `false` it never reads or writes the page's storage. Tokens are never stored: the access token lives in memory and the refresh token in an httpOnly cookie |
 | `onSetupComplete` | `(apiKey: string) => void` | - | No | Callback fired after first-time project setup is completed |
 | `onProjectReset` | `() => void` | - | No | Callback fired when there's no `apiKey` to work with. Use it to clear any key your app may have stored (e.g. in `localStorage`), so the next load starts clean |
+
+---
+
+## Who controls what
+
+Several options can be set in three places: your page (a prop), the project admin (Settings, saved on the server and sent to every visitor by the public `GET /api/v1/setup/branding?api_key=...`) and each person. When more than one is set, the first one in the list wins. An empty value, an invalid one or one that is not text counts as "not set". The values the admin can save, with their limits and error codes, are in the "Project settings" section of `/guide` on your backend.
+
+| Option | Order, highest first | Prop |
+|---|---|---|
+| Theme | the person's own theme (saved in their account), the project theme, the `theme` prop, `crew-dragon` | `theme` |
+| Button corner | the person's own corner on this device (`suportum:position`), the project corner, the `position` prop, `bottom-right` | `position` |
+| Button style | the person's own style on this device (`suportum:button-style`), the project style, `beacon` | none |
+| Button label | the project label, the `buttonLabel` prop, the default text `Chat - Suportum` | `buttonLabel` |
+| Home title | the project text for the active language, the default title | none |
+| Role names | the project name for the active language, the default name | none |
+| Interface language | the `locale` prop when it is `en` or `es`, the person's own choice on this device (`suportum:locale`), the browser language, `en` | `locale` |
+| Logo and maintenance mode | the project only | none |
+
+The project language setting (`settings.language`) is not applied to visitors. Where "this device" appears, the choice lives in the page's `localStorage` and only exists with `persist` on. Source of each rule: `src/lib/themes.ts` (`resolveTheme`), `buttonPosition.ts`, `buttonStyles.ts`, `buttonLabel.ts`, `homeTitle.ts` and `src/i18n/index.tsx`.
 
 ---
 
@@ -230,10 +249,65 @@ By default (`persist={true}`) the widget remembers its preferences in the page's
 | `suportum:theme` | Local copy of the user's own theme (the account is the source of truth): one of the ten theme ids (`crew-dragon`, `light-clean`, `dark`, `cyber-soft`, `dusk`, `matrix`, `cyber-human`, `stranger-things`, `light`, `le-art`), written when the user changes the theme or the account preference loads, and deleted when the account has none (a stored `dark-dragon` is still read as `crew-dragon`) |
 | `suportum:locale` | `en` or `es`, written when the user changes the language |
 | `suportum:pageSize` | list page size per device |
+| `suportum:sound` | whether the message alert sound is on or off, written when the user toggles it in their settings |
 | `suportum:position` | corner of the chat button chosen by the user on this device, written only when the user changes it (removed by "Use the project default") |
 | `suportum:button-style` | style of the chat button (`beacon`, `dot`, `outline`, `pill`, `neon`, `glass`, `hex`, `radar` or `bubble`) chosen by the user on this device, written only when the user changes it (removed by "Use the project default") |
 
 Keys from earlier versions (`suportum-theme`, `suportum-locale`) are migrated once to the new names and removed. With `persist={false}` the widget never reads or writes the page's storage. It never stores tokens: the access token lives in memory and the refresh token in an httpOnly cookie set by the backend. Two widgets on one page with different `persist` values: theme and language follow each widget's own `persist`, the shared page size preference follows the last one mounted.
+
+---
+
+## Network and CSP requirements
+
+What follows is read from the code of this package (`src/`) and from the built `dist/index.mjs`. It has NOT been tested on a page with a real Content-Security-Policy, so treat the directives as derived, not verified.
+
+| What the widget does | Where | CSP directive it needs |
+|---|---|---|
+| `fetch` to `<apiUrl>/api/v1/...` (login, session, branding, tickets, orders and the rest), with `credentials: 'include'` | the API origin (`apiUrl`) | `connect-src` with that origin |
+| One Socket.IO WebSocket to `<apiUrl>/<apiKey>`, WebSocket transport only (no HTTP long polling) | the API origin | `connect-src` with the `wss:` form of that origin |
+| Project logo and chat images, as `<img>` pointing at `<apiUrl>/uploads/...` | the API origin | `img-src` with that origin |
+| Preview of the image you are about to send and of a logo you are uploading (`URL.createObjectURL`) | the page, from a `blob:` URL | `img-src blob:` |
+| Download of an image: `fetch` of the image URL, then a `blob:` link. If that fails it opens the image in a new tab | the API origin | `connect-src` with that origin |
+| Two sounds (message alert, Stranger Things theme), embedded in the bundle as `data:` URLs and played with `new Audio` | inside the bundle | `media-src data:` |
+| The widget CSS, one `<style>` element inside the shadow root, without a nonce | inside the bundle | `style-src 'unsafe-inline'` (or the page cannot style the widget) |
+
+- On page load, before the chat is opened, the widget asks the API for the public branding (`GET /api/v1/setup/branding?api_key=<apiKey>`, no cookies) and tries to restore a session with `POST /api/v1/auth/refresh` (with the refresh cookie).
+- No `eval`, no `new Function`, no inline `<script>`, no external script, no worker, no `<iframe>`, no `innerHTML` and no `sendBeacon` in the built bundle. No web fonts (`font-src` is not needed): it only uses system font keywords. No third party requests.
+- The footer has one link to `https://azanolabs.com` (`target="_blank"`, `rel="noopener noreferrer"`). It is only a link: nothing is requested until the visitor clicks it.
+- `ShadowHost` sets a few styles on the host element through the CSSOM (`style.setProperty`), not through `style` attributes in markup. This is the one allowed inline style exception of the package.
+- Refresh cookie: the API sets it as `HttpOnly; Secure; SameSite=None` with path `/api/v1/auth`. When your page and the API are on different sites it is a third party cookie: the API must be served over HTTPS, and a browser that blocks third party cookies cannot restore the session after a reload (the visitor logs in again). Not verified in Safari, iOS Safari or Firefox.
+- CORS: the API answers with the request `Origin` reflected and credentials allowed. Which site may use a project is decided by the project (`enforce_domain` and the bound domain), not by CORS.
+
+A starting point for a policy (derived, not tested), for a backend at `https://chat.azanolabs.com`:
+
+```text
+connect-src 'self' https://chat.azanolabs.com wss://chat.azanolabs.com;
+img-src 'self' https://chat.azanolabs.com blob:;
+media-src data:;
+style-src 'self' 'unsafe-inline';
+```
+
+---
+
+## Privacy
+
+- **In the visitor's browser:** only the `suportum:*` keys in `localStorage` (see [Storage](#storage-and-the-persist-prop)), and none at all with `persist={false}`. Tokens are never stored: the access token lives in memory and the refresh token is an `HttpOnly` cookie of the API.
+- **Sent to the API:** what the visitor types and does in the chat (messages, images, tickets, orders), their login data, and the public `apiKey` of the project. The page where the widget runs is identified by the browser `Origin` header, which the API checks against the domain bound to the project when `enforce_domain` is on.
+- **Not sent anywhere else:** the widget has no analytics, no tracking and no third party request. It does not read your page content, cookies or storage. It does not touch your page history, title or body classes.
+
+---
+
+## Bundle weight
+
+Measured on the built `dist/index.mjs` of this version (minified, tree-shaken):
+
+| | Size |
+|---|---|
+| `dist/index.mjs` | 1,100,307 bytes (about 1.05 MiB), 331,655 bytes gzip (about 324 KiB) |
+| of which the compiled CSS, as one string | about 327 KB, about 30 % |
+| of which the two embedded sounds | about 194 KB, about 18 % |
+
+`react`, `react-dom`, `socket.io-client`, `zustand` and `lucide-react` are NOT in that file: they are dependencies that your bundler adds (only the Lucide icons the widget imports end up in your build). The size above is the widget itself. Numbers change with every release: measure again with `pnpm build` and look at `dist/index.mjs`.
 
 ---
 
@@ -326,7 +400,7 @@ Widget de soporte en tiempo real para aplicaciones web, construido con React, So
 - Gestión de tickets y seguimiento de órdenes
 - Chat directo entre agentes y clientes
 - Widget flotante minimizable con animaciones
-- Temas oscuro y claro
+- 10 temas incluidos, con uno por defecto elegido por el admin del proyecto y una elección personal de cada usuario
 - UI en inglés y español, auto-detectado del navegador del visitante
 - Logo personalizado opcional por proyecto
 - Compatible con mobile (iOS Safari)
@@ -378,14 +452,33 @@ El widget monta un botón flotante fijo en la pantalla. Al hacer click abre un p
 |------|------|---------|-----------|-------------|
 | `apiUrl` | `string` | - | Si | URL base del backend Suportum (ej. `https://chat.azanolabs.com`) |
 | `apiKey` | `string` | - | Si | API key del proyecto desde el panel de Suportum |
-| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Esquina en pantalla del botón flotante. La posición por defecto que el admin guarda en Ajustes (Estilo, "Posición por Defecto del Botón de Chat") manda sobre esta prop, y cada usuario puede elegir su propia esquina en su dispositivo (se guarda solo en `suportum:position`, apagable con `persist={false}`), que manda sobre ambas. Orden: la elección personal de este dispositivo, luego la posición del proyecto, luego esta prop, luego `bottom-right`. La barra minimizada sigue la misma esquina. La ventana abierta del chat queda abajo a la derecha en escritorio |
+| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | `'bottom-right'` | No | Esquina en pantalla del botón flotante. La posición por defecto que el admin guarda en Ajustes (Estilo, "Posición por Defecto del Botón de Chat") manda sobre esta prop, y cada usuario puede elegir su propia esquina en su dispositivo (se guarda solo en `suportum:position`, apagable con `persist={false}`), que manda sobre ambas. Orden: la elección personal de este dispositivo, luego la posición del proyecto, luego esta prop, luego `bottom-right`. La barra minimizada y, en escritorio, la ventana abierta del chat siguen la misma esquina (en móvil la ventana ocupa toda la pantalla) |
 | `theme` | `'crew-dragon' \| 'light-clean' \| 'dark' \| 'cyber-soft' \| 'dusk' \| 'matrix' \| 'cyber-human' \| 'stranger-things' \| 'light' \| 'le-art'` (`'dark-dragon'` es un alias obsoleto de `'crew-dragon'`) | `'crew-dragon'` | No | Tema visual, la capa más baja: el tema del proyecto y el tema propio de cada usuario mandan sobre él. Ver [Temas](#temas) |
 | `locale` | `'en' \| 'es' \| 'auto'` | `'auto'` | No | `'en'`/`'es'` fuerzan ese idioma. `'auto'` (o no pasar el prop) detecta el idioma del navegador del visitante, y cae a inglés si no es español. El toggle EN/ES propio del widget se recuerda en `localStorage` (clave `suportum:locale`) entre recargas, salvo con `persist={false}` |
 | `buttonLabel` | `string` | `'Chat - Suportum'` | No | Etiqueta del botón flotante. La etiqueta que el admin guarda en Ajustes (Estilo, "Etiqueta del Botón de Chat") manda sobre esta prop. Orden: etiqueta del proyecto, luego esta prop, luego el defecto `Chat - Suportum`. Si el campo del admin queda vacío se usa la prop o el defecto |
 | `userToken` | `string` | - | No | JWT pre-cargado para saltear la pantalla de login |
-| `persist` | `boolean` | `true` | No | Con `true` el widget recuerda tema, idioma y tamaño de página en el `localStorage` de la página, solo con claves propias `suportum:*` (`suportum:theme`, `suportum:locale`, `suportum:pageSize`). Con `false` no lee ni escribe nada en el storage de la página. Los tokens nunca se guardan: el access token vive en memoria y el refresh en una cookie httpOnly |
+| `persist` | `boolean` | `true` | No | Con `true` el widget recuerda tema, idioma y tamaño de página en el `localStorage` de la página, solo con claves propias `suportum:*` (`suportum:theme`, `suportum:locale`, `suportum:pageSize`, `suportum:sound`, `suportum:position`, `suportum:button-style`, ver [Almacenamiento](#almacenamiento-y-el-prop-persist)). Con `false` no lee ni escribe nada en el storage de la página. Los tokens nunca se guardan: el access token vive en memoria y el refresh en una cookie httpOnly |
 | `onSetupComplete` | `(apiKey: string) => void` | - | No | Callback que se dispara al completar la configuración inicial del proyecto |
 | `onProjectReset` | `() => void` | - | No | Callback que se dispara cuando no hay ningún `apiKey` para trabajar. Usalo para limpiar cualquier clave que tu app haya guardado (ej. en `localStorage`), así la próxima carga arranca limpia |
+
+---
+
+## Quién controla qué
+
+Varias opciones se pueden fijar en tres lugares: tu página (una prop), el admin del proyecto (Ajustes, se guarda en el servidor y llega a todo visitante por el público `GET /api/v1/setup/branding?api_key=...`) y cada persona. Cuando hay más de una, gana la primera de la lista. Un valor vacío, inválido o que no es texto cuenta como "no definido". Los valores que el admin puede guardar, con sus límites y códigos de error, están en la sección "Ajustes del proyecto" de `/guide` en tu backend.
+
+| Opción | Orden, de mayor a menor | Prop |
+|---|---|---|
+| Tema | el tema propio de la persona (guardado en su cuenta), el tema del proyecto, la prop `theme`, `crew-dragon` | `theme` |
+| Esquina del botón | la esquina propia de la persona en este dispositivo (`suportum:position`), la esquina del proyecto, la prop `position`, `bottom-right` | `position` |
+| Estilo del botón | el estilo propio de la persona en este dispositivo (`suportum:button-style`), el estilo del proyecto, `beacon` | ninguna |
+| Etiqueta del botón | la etiqueta del proyecto, la prop `buttonLabel`, el texto por defecto `Chat - Suportum` | `buttonLabel` |
+| Título del inicio | el texto del proyecto para el idioma activo, el título por defecto | ninguna |
+| Nombres de los roles | el nombre del proyecto para el idioma activo, el nombre por defecto | ninguna |
+| Idioma de la interfaz | la prop `locale` cuando es `en` o `es`, la elección propia de la persona en este dispositivo (`suportum:locale`), el idioma del navegador, `en` | `locale` |
+| Logo y modo mantenimiento | solo el proyecto | ninguna |
+
+El ajuste de idioma del proyecto (`settings.language`) no se aplica a los visitantes. Donde dice "este dispositivo", la elección vive en el `localStorage` de la página y solo existe con `persist` activo. Fuente de cada regla: `src/lib/themes.ts` (`resolveTheme`), `buttonPosition.ts`, `buttonStyles.ts`, `buttonLabel.ts`, `homeTitle.ts` y `src/i18n/index.tsx`.
 
 ---
 
@@ -546,10 +639,65 @@ Por defecto (`persist={true}`) el widget recuerda sus preferencias en el `localS
 | `suportum:theme` | Copia local del tema propio del usuario (la cuenta es la fuente de verdad): uno de los diez ids de tema (`crew-dragon`, `light-clean`, `dark`, `cyber-soft`, `dusk`, `matrix`, `cyber-human`, `stranger-things`, `light`, `le-art`), se escribe cuando el usuario cambia el tema o se carga la preferencia de la cuenta, y se borra si la cuenta no tiene ninguna (un `dark-dragon` guardado se sigue leyendo como `crew-dragon`) |
 | `suportum:locale` | `en` o `es`, se escribe cuando el usuario cambia el idioma |
 | `suportum:pageSize` | tamano de pagina de las listas por dispositivo |
+| `suportum:sound` | si el sonido de aviso de mensajes esta activo o apagado, se escribe cuando el usuario lo cambia en sus ajustes |
 | `suportum:position` | esquina del boton de chat elegida por el usuario en este dispositivo, se escribe solo cuando el usuario la cambia (la borra "Usar la del proyecto") |
 | `suportum:button-style` | estilo del boton de chat (`beacon`, `dot`, `outline`, `pill`, `neon`, `glass`, `hex`, `radar` o `bubble`) elegido por el usuario en este dispositivo, se escribe solo cuando el usuario lo cambia (lo borra "Usar el del proyecto") |
 
 Las claves de versiones anteriores (`suportum-theme`, `suportum-locale`) se migran una vez a los nombres nuevos y se borran. Con `persist={false}` el widget nunca lee ni escribe el storage de la pagina. Nunca guarda tokens: el access token vive en memoria y el refresh en una cookie httpOnly que pone el backend. Dos widgets en una misma pagina con distinto `persist`: el tema y el idioma siguen el `persist` de cada widget, la preferencia compartida de tamano de pagina sigue al ultimo montado.
+
+---
+
+## Red y requisitos de CSP
+
+Lo que sigue sale del código de este paquete (`src/`) y del `dist/index.mjs` compilado. NO se probó en una página con una Content-Security-Policy real, así que toma las directivas como derivadas, no verificadas.
+
+| Qué hace el widget | Dónde | Directiva de CSP que necesita |
+|---|---|---|
+| `fetch` a `<apiUrl>/api/v1/...` (login, sesión, marca, tickets, órdenes y el resto), con `credentials: 'include'` | el origen de la API (`apiUrl`) | `connect-src` con ese origen |
+| Un WebSocket de Socket.IO a `<apiUrl>/<apiKey>`, solo transporte WebSocket (sin long polling HTTP) | el origen de la API | `connect-src` con la forma `wss:` de ese origen |
+| Logo del proyecto e imágenes del chat, como `<img>` hacia `<apiUrl>/uploads/...` | el origen de la API | `img-src` con ese origen |
+| Vista previa de la imagen que vas a enviar y del logo que subes (`URL.createObjectURL`) | la página, desde una URL `blob:` | `img-src blob:` |
+| Descarga de una imagen: `fetch` de la URL de la imagen y luego un enlace `blob:`. Si falla abre la imagen en otra pestaña | el origen de la API | `connect-src` con ese origen |
+| Dos sonidos (aviso de mensaje, tema Stranger Things), embebidos en el bundle como URLs `data:` y reproducidos con `new Audio` | dentro del bundle | `media-src data:` |
+| El CSS del widget, un elemento `<style>` dentro del shadow root, sin nonce | dentro del bundle | `style-src 'unsafe-inline'` (si no, la página no puede dar estilo al widget) |
+
+- Al cargar la página, antes de abrir el chat, el widget pide a la API la marca pública (`GET /api/v1/setup/branding?api_key=<apiKey>`, sin cookies) e intenta restaurar la sesión con `POST /api/v1/auth/refresh` (con la cookie de refresh).
+- Sin `eval`, sin `new Function`, sin `<script>` en línea, sin script externo, sin worker, sin `<iframe>`, sin `innerHTML` y sin `sendBeacon` en el bundle compilado. Sin fuentes web (no hace falta `font-src`): solo usa palabras clave de fuentes del sistema. Sin peticiones a terceros.
+- El pie tiene un enlace a `https://azanolabs.com` (`target="_blank"`, `rel="noopener noreferrer"`). Es solo un enlace: no se pide nada hasta que el visitante hace clic.
+- `ShadowHost` aplica unos pocos estilos al elemento host por el CSSOM (`style.setProperty`), no por atributos `style` en el marcado. Es la única excepción de estilo en línea permitida del paquete.
+- Cookie de refresh: la API la fija como `HttpOnly; Secure; SameSite=None` con path `/api/v1/auth`. Cuando tu página y la API están en sitios distintos es una cookie de terceros: la API debe servirse por HTTPS, y un navegador que bloquea cookies de terceros no puede restaurar la sesión tras recargar (el visitante vuelve a iniciar sesión). No verificado en Safari, iOS Safari ni Firefox.
+- CORS: la API responde reflejando el `Origin` de la petición, con credenciales permitidas. Qué sitio puede usar un proyecto lo decide el proyecto (`enforce_domain` y el dominio vinculado), no el CORS.
+
+Un punto de partida para una política (derivada, no probada), para un backend en `https://chat.azanolabs.com`:
+
+```text
+connect-src 'self' https://chat.azanolabs.com wss://chat.azanolabs.com;
+img-src 'self' https://chat.azanolabs.com blob:;
+media-src data:;
+style-src 'self' 'unsafe-inline';
+```
+
+---
+
+## Privacidad
+
+- **En el navegador del visitante:** solo las claves `suportum:*` en `localStorage` (ver [Almacenamiento](#almacenamiento-y-el-prop-persist)), y ninguna con `persist={false}`. Los tokens nunca se guardan: el access token vive en memoria y el refresh token es una cookie `HttpOnly` de la API.
+- **Se envía a la API:** lo que el visitante escribe y hace en el chat (mensajes, imágenes, tickets, órdenes), sus datos de login y la `apiKey` pública del proyecto. La página donde corre el widget se identifica por la cabecera `Origin` del navegador, que la API compara con el dominio vinculado al proyecto cuando `enforce_domain` está activo.
+- **No se envía a ningún otro lado:** el widget no tiene analítica, ni rastreo, ni peticiones a terceros. No lee el contenido, las cookies ni el storage de tu página. No toca el historial, el título ni las clases del body de tu página.
+
+---
+
+## Peso del bundle
+
+Medido sobre el `dist/index.mjs` compilado de esta versión (minificado, con tree-shaking):
+
+| | Tamaño |
+|---|---|
+| `dist/index.mjs` | 1.100.307 bytes (cerca de 1,05 MiB), 331.655 bytes con gzip (cerca de 324 KiB) |
+| de ellos el CSS compilado, en un solo string | cerca de 327 KB, cerca del 30 % |
+| de ellos los dos sonidos embebidos | cerca de 194 KB, cerca del 18 % |
+
+`react`, `react-dom`, `socket.io-client`, `zustand` y `lucide-react` NO están en ese archivo: son dependencias que agrega tu bundler (solo los iconos de Lucide que el widget importa llegan a tu build). El tamaño de arriba es el del widget en sí. Las cifras cambian con cada versión: vuelve a medir con `pnpm build` y mira `dist/index.mjs`.
 
 ---
 

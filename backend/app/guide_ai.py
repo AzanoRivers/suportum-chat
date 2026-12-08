@@ -11,7 +11,7 @@ _GUIDE_AI = {
         "description": (
             "Multi-tenant real-time support platform. "
             "One backend process serves multiple independent projects. "
-            "Authentication: JWT Bearer token (15 min expiry) + refresh_token HttpOnly cookie (7 days). "
+            "Authentication: JWT Bearer token (15 min expiry) + refresh_token HttpOnly cookie (REFRESH_TOKEN_EXPIRE_DAYS, default 1 day, or REFRESH_TOKEN_EXPIRE_MINUTES when set). "
             "All data is scoped to a project_id derived from the api_key."
         ),
         "guide_html": "https://chat.azanolabs.com/guide",
@@ -20,6 +20,12 @@ _GUIDE_AI = {
         "roles": ["client", "agent", "admin"],
         "error_shape": {"error": {"code": "ERROR_CODE"}},
         "socket_error_shape": {"code": "ERROR_CODE"},
+        "catalogs": {
+            "project_settings": "What an admin can configure per project: type, validation, error code, public or admin only, endpoint that changes it",
+            "rate_limits": "Every request limit: key, cap, window, scope and answer",
+            "security_events": "Every audit event kind: severity, when it is written and its payload",
+            "operations": "Migrations, update steps, backups, data folders, CORS and the widget network needs",
+        },
     },
 
     "authentication": {
@@ -27,7 +33,7 @@ _GUIDE_AI = {
         "obtain": "POST /api/v1/auth/login or POST /api/v1/auth/register",
         "header": "Authorization: Bearer <access_token>",
         "access_token_ttl": "15 minutes",
-        "refresh_token_ttl": "REFRESH_TOKEN_EXPIRE_MINUTES if set, else REFRESH_TOKEN_EXPIRE_DAYS (env vars). Also the cookie max_age",
+        "refresh_token_ttl": "REFRESH_TOKEN_EXPIRE_MINUTES if set, else REFRESH_TOKEN_EXPIRE_DAYS (env vars, default 1 day). Also the cookie max_age",
         "refresh_mechanism": "POST /api/v1/auth/refresh using refresh_token HttpOnly cookie (cookie path /api/v1/auth)",
         "session_check": "GET /api/v1/auth/session: cheap check that renews with the cookie when the access token is expired",
         "revocation": (
@@ -75,7 +81,7 @@ _GUIDE_AI = {
                 "path": "/api/v1/setup/health",
                 "auth": "public",
                 "description": "API liveness check.",
-                "response": {"status": "ok", "version": "1.0.0"},
+                "response": {"status": "ok", "name": "string", "version": "1.0.0", "author": "string", "uptime": "string", "uptime_seconds": "integer"},
             },
             {
                 "method": "GET",
@@ -313,30 +319,78 @@ _GUIDE_AI = {
                 "method": "GET",
                 "path": "/api/v1/tickets",
                 "auth": "Bearer",
-                "description": "List tickets. Clients see only their own; agents see assigned; admins see all.",
-                "query_params": {"status": "string", "priority": "string", "page": "int", "limit": "int"},
+                "description": "List Support chats (a ticket is a Support chat with its own room ticket:{id}). A client sees only their own. An admin sees all of the project. An agent sees the ones assigned to them plus the unassigned ones. mine=true returns only the chats the caller created, for every role. Most recent message first.",
+                "query_params": {"mine": "boolean, optional, default false"},
+                "response": {"tickets": "Ticket[]", "limits": "{ active, max_active } the caller's active chats and the cap (SUPPORT_MAX_ACTIVE_CHATS, default 3)"},
+                "Ticket": {
+                    "id": "string", "project_id": "string", "title": "string", "status": "see status_machine",
+                    "client_id": "string", "client_name": "string", "agent_id": "string | null", "agent_name": "string | null",
+                    "created_at": "ISO 8601", "updated_at": "ISO 8601", "staff_replied_at": "ISO 8601 | null", "last_message_at": "ISO 8601 | null",
+                },
             },
             {
                 "method": "POST",
                 "path": "/api/v1/tickets",
                 "auth": "Bearer",
+                "content_type": "multipart/form-data",
+                "description": "Creates a Support chat with its first message (text, an image, or an image with text) in one commit, status pending. Emits ticket:updated.",
                 "body": {
-                    "title": "string",
-                    "description": "string",
-                    "priority": "low | normal | high | urgent",
+                    "title": "string (required, 1 to 100 characters after trimming)",
+                    "first_message": "string (optional, up to 4000 characters; may be empty when a file is sent)",
+                    "file": "image (optional): same rules as POST /upload",
                 },
+                "response_code": 201,
+                "response": {"ticket": "Ticket"},
+                "errors": [
+                    "VALIDATION_ERROR (400, no title, title too long, or neither text nor image)", "MESSAGE_TOO_LONG (400)",
+                    "USER_BANNED (403)", "SUPPORT_LIMIT_REACHED (409, the caller already has SUPPORT_MAX_ACTIVE_CHATS active chats)",
+                    "UPLOAD_TOO_LARGE / UPLOAD_TYPE_NOT_SUPPORTED / UPLOAD_CORRUPT", "DB_ERROR (500)",
+                ],
+            },
+            {
+                "method": "GET",
+                "path": "/api/v1/tickets/assignees",
+                "auth": "Bearer (admin only)",
+                "description": "Who a ticket can be assigned to with /assign: active admins and agents of the project, without agents that have an active ban, admins first and then by name.",
+                "response": {"assignees": "[{ id, username, role }]"},
+                "errors": ["FORBIDDEN (403)"],
             },
             {
                 "method": "GET",
                 "path": "/api/v1/tickets/{ticket_id}",
                 "auth": "Bearer",
+                "description": "One ticket. The owner or staff; an agent only sees a ticket assigned to them or unassigned. Anyone else gets 404 NOT_FOUND (never 403, so other people's chats are not revealed).",
+                "response": {"ticket": "Ticket"},
+                "errors": ["NOT_FOUND (404)"],
             },
             {
                 "method": "PATCH",
                 "path": "/api/v1/tickets/{ticket_id}",
                 "auth": "Bearer (agent or admin)",
-                "description": "Update status, priority, or assigned agent.",
-                "status_machine": "open → in_progress → resolved → closed",
+                "description": "Staff changes the status and/or assigns an agent. Body { status?, agent_id? }, at least one (else 400 VALIDATION_ERROR). Assigning applies the rules of /assign: an agent can only assign themselves, the target must be an active admin or agent, not banned, not the ticket owner, and not already the assigned agent, and the ticket must not be final. With both fields both are validated before anything is written. It cannot unassign (use DELETE /tickets/{ticket_id}/agent). Emits ticket:updated, and a system message when the status changes.",
+                "body": {"status": "string (optional), one of the settable statuses", "agent_id": "string (optional)"},
+                "response": {"ticket": "Ticket"},
+                "errors": [
+                    "FORBIDDEN (403)", "NOT_FOUND (404)", "VALIDATION_ERROR (400)", "USER_NOT_FOUND (404)", "TARGET_BANNED (403)",
+                    "IS_TICKET_OWNER (409)", "TICKET_FINAL (409)", "ALREADY_ASSIGNED (409)",
+                ],
+                "status_machine": "statuses pending, open, processing, priority, error, refund, resolved, closed. Staff can set every one except pending. Final (owner cannot write, no assign or unassign): refund, resolved, closed. pending is set on creation and becomes open with the first staff reply. Source of truth: app/core/machines/ticket_machine.py",
+            },
+            {
+                "method": "DELETE",
+                "path": "/api/v1/tickets/{ticket_id}/agent",
+                "auth": "Bearer (admin, or the assigned agent)",
+                "description": "Unassigns the ticket (agent_id becomes null). Does not change the status or add messages. Emits ticket:updated once.",
+                "response": {"ticket": "Ticket"},
+                "errors": ["FORBIDDEN (403)", "NOT_FOUND (404)", "NOT_ASSIGNED (409)", "TICKET_FINAL (409)", "TICKET_CHANGED (409)"],
+            },
+            {
+                "method": "DELETE",
+                "path": "/api/v1/tickets/{ticket_id}",
+                "auth": "Bearer (admin only)",
+                "description": "Deletes the ticket. Answers 204 with no body.",
+                "response_code": 204,
+                "errors": ["FORBIDDEN (403)", "NOT_FOUND (404)"],
             },
         ],
 
@@ -346,6 +400,14 @@ _GUIDE_AI = {
             "extra_details": "array of { label, value }, always present (empty if none). The place for additional data; details stays locked for api orders.",
         },
         "orders": [
+            {
+                "method": "GET",
+                "path": "/api/v1/orders/{order_id}",
+                "auth": "Bearer",
+                "description": "One order. A client only gets their own (another person's order is 404 NOT_FOUND, never 403). Agents and admins get any order of the project. payment_state is included only for agent and admin.",
+                "response": {"order": "order"},
+                "errors": ["NOT_FOUND (404)"],
+            },
             {
                 "method": "GET",
                 "path": "/api/v1/orders",
@@ -376,10 +438,12 @@ _GUIDE_AI = {
             },
             {
                 "method": "PATCH",
-                "path": "/api/v1/orders/{id}",
-                "auth": "Bearer",
+                "path": "/api/v1/orders/{order_id}",
+                "auth": "Bearer (field rules below: status and agent_id are agent or admin only, a client gets 403)",
+                "status_machine": "pending → active → taken → completed → settled (admin only, only through POST /api/v1/orders/{order_id}/payment; PATCH status settled is 400 VALIDATION_ERROR) | cancelled. Terminal: settled and cancelled. Completing an order whose payment_state is already paid leaves it in settled.",
+                "errors": ["INVALID_TRANSITION (400, transition not allowed by the state machine)", "FORBIDDEN (403)", "NOT_FOUND (404)", "USER_NOT_FOUND (404, agent_id is not an active agent of the project)", "VALIDATION_ERROR (400)", "PAYMENT_ENDPOINT_REQUIRED (409, payment_state voided on an order with live wallet movements, or held while a paid payment is live)"],
                 "description": (
-                    "Update an order. Besides status, agent_id and details (details stays locked for api orders), b25 adds three fields. "
+                    "Update an order. status and agent_id are for agent and admin (an agent can only assign themselves). On an order with source api a client cannot change details (403 FORBIDDEN) and, for agents and admins, the details keys reference, amount, currency, payment and items keep their original value. Notes, priority and the merchant's own keys can be edited. Besides status, agent_id and details (details stays locked for api orders), b25 adds three fields. "
                     "estimated_at: ISO 8601 or null, agent and admin only (client gets 403), not before 1 day ago nor after 2 years (400). "
                     "payment_state: admin only (agent and client get 403), only 'voided' or 'held' (anything else, null included, is 400); "
                     "paid, partial, underpaid and overpaid are set by the payment endpoint of b26. "
@@ -429,19 +493,16 @@ _GUIDE_AI = {
                 "method": "POST",
                 "path": "/api/v1/orders",
                 "auth": "Bearer",
+                "description": "Creates a chat order, status pending, owned by the caller. Emits order:updated with action created. details up to 50 KB (413 UPLOAD_TOO_LARGE). payment_state cannot be set here (400 VALIDATION_ERROR, or 403 FORBIDDEN for a client, who also cannot send estimated_at).",
                 "body": {
-                    "type": "string (project-defined)",
-                    "title": "string",
-                    "details": "object (project-defined)",
+                    "type": "string (required, project-defined)",
+                    "title": "string (required)",
+                    "details": "object (optional, project-defined; details.currency must be one of the supported currencies, else 422 CURRENCY_NOT_SUPPORTED)",
+                    "estimated_at": "ISO 8601 (optional, agent and admin only)",
+                    "extra_details": "array of { label, value } (optional)",
                 },
-            },
-            {
-                "method": "PATCH",
-                "path": "/api/v1/orders/{order_id}",
-                "auth": "Bearer (agent or admin)",
-                "status_machine": "pending → active → taken → completed → settled (admin only, only through POST /api/v1/orders/{order_id}/payment; PATCH status settled is 400 VALIDATION_ERROR) | cancelled. Terminal: settled and cancelled. Completing an order whose payment_state is already paid leaves it in settled.",
-                "description": "Update status, agent_id and/or details. On an order with source api a client cannot change details (403 FORBIDDEN) and, for agents and admins, the details keys reference, amount, currency, payment and items keep their original value. Notes, priority and the merchant's own keys can be edited.",
-                "errors": ["INVALID_TRANSITION (400, transition not allowed by the state machine)", "FORBIDDEN (403)", "NOT_FOUND (404)", "VALIDATION_ERROR (400)", "PAYMENT_ENDPOINT_REQUIRED (409, payment_state voided on an order with live wallet movements, or held while a paid payment is live)"],
+                "response_code": 201,
+                "errors": ["VALIDATION_ERROR (400)", "FORBIDDEN (403)", "CURRENCY_NOT_SUPPORTED (422)", "UPLOAD_TOO_LARGE (413)"],
             },
             {
                 "method": "POST",
@@ -494,31 +555,83 @@ _GUIDE_AI = {
             {
                 "method": "GET",
                 "path": "/api/v1/users",
-                "auth": "Bearer (admin only)",
-                "query_params": {"role": "string", "page": "int", "limit": "int"},
+                "auth": "Bearer (admin or agent; a client gets 403 FORBIDDEN)",
+                "description": "Every user of the project, newest first, in one response (no query parameters, no pagination). The ban detail (banned_at, banned_by_username, banned_reason, ban_count) is filled for the admin only; an agent gets null in those fields.",
+                "response": {"users": "User[]"},
+                "User": {
+                    "id": "string", "project_id": "string", "email": "string", "username": "string", "role": "client | agent | admin",
+                    "is_active": "boolean", "created_at": "ISO 8601", "updated_at": "ISO 8601",
+                    "banned": "boolean", "banned_until": "ISO 8601 | null (null with banned true is permanent)",
+                    "banned_at": "admin only", "banned_by_username": "admin only", "banned_reason": "admin only", "ban_count": "admin only, integer",
+                },
+            },
+            {
+                "method": "GET",
+                "path": "/api/v1/users/{user_id}",
+                "auth": "Bearer",
+                "description": "One user. An admin can read anyone in the project. An agent or a client can only read themselves (another id is 403 FORBIDDEN).",
+                "response": {"user": "User"},
+                "errors": ["FORBIDDEN (403)", "USER_NOT_FOUND (404)"],
             },
             {
                 "method": "POST",
                 "path": "/api/v1/users",
                 "auth": "Bearer (admin only)",
+                "description": "Creates a user (and sends the welcome email when email is configured). A role that is not client, agent or admin becomes client without an error.",
                 "body": {
-                    "email": "string",
-                    "username": "string",
-                    "password": "string",
-                    "role": "client | agent | admin",
+                    "email": "string (required)",
+                    "username": "string (required)",
+                    "password": "string (required)",
+                    "role": "client | agent | admin (optional, default client)",
                 },
+                "response_code": 201,
+                "response": {"user": "User"},
+                "errors": ["FORBIDDEN (403)", "VALIDATION_ERROR (400, blank email, username or password)", "EMAIL_TAKEN (409)", "USERNAME_TAKEN (409)"],
             },
             {
                 "method": "PATCH",
                 "path": "/api/v1/users/{user_id}",
-                "auth": "Bearer (admin only)",
-                "body": {"username": "string (optional)", "role": "string (optional)", "active": "boolean (optional)"},
+                "auth": "Bearer",
+                "description": "Updates a user. An admin can edit anyone. An agent or a client can only edit themselves and only username and password (email, role or is_active is 403 FORBIDDEN). An admin cannot demote or deactivate themselves (403). Promoting someone to admin lifts an active ban (recorded as an unban).",
+                "body": {
+                    "username": "string (optional)", "password": "string (optional)", "email": "string (optional, admin only)",
+                    "role": "client | agent | admin (optional, admin only)", "is_active": "boolean (optional, admin only)",
+                },
+                "response": {"user": "User"},
+                "errors": ["FORBIDDEN (403)", "USER_NOT_FOUND (404)", "VALIDATION_ERROR (400, blank value, unknown role or no field)", "EMAIL_TAKEN (409)", "USERNAME_TAKEN (409)"],
             },
             {
                 "method": "DELETE",
                 "path": "/api/v1/users/{user_id}",
                 "auth": "Bearer (admin only)",
-                "description": "Soft-delete (deactivates) the user.",
+                "description": "Soft-delete: deactivates the user (is_active false). An admin cannot do it to themselves. Answers 204 with no body.",
+                "response_code": 204,
+                "errors": ["FORBIDDEN (403)", "USER_NOT_FOUND (404)"],
+            },
+            {
+                "method": "POST",
+                "path": "/api/v1/users/{user_id}/ban",
+                "auth": "Bearer (admin only)",
+                "description": "Bans a person from sending in any chat (they can still read). Without days the ban is permanent. An admin cannot ban another admin. The person receives user:ban in real time and a banned agent is removed from their rooms.",
+                "body": {"days": "integer 1 to 3650 (optional)", "reason": "string, required, up to 200 characters"},
+                "response": {"user": "User"},
+                "errors": ["FORBIDDEN (403)", "VALIDATION_ERROR (400, days out of range)", "REASON_REQUIRED (400)", "REASON_TOO_LONG (400)", "USER_NOT_FOUND (404)", "CANNOT_BAN_ADMIN (403)"],
+            },
+            {
+                "method": "DELETE",
+                "path": "/api/v1/users/{user_id}/ban",
+                "auth": "Bearer (admin only)",
+                "description": "Removes the active ban. The person receives user:ban with banned false.",
+                "response": {"user": "User"},
+                "errors": ["FORBIDDEN (403)", "USER_NOT_FOUND (404)", "NOT_BANNED (409)"],
+            },
+            {
+                "method": "GET",
+                "path": "/api/v1/users/{user_id}/bans",
+                "auth": "Bearer (admin only)",
+                "description": "Ban and unban history of a person, newest first (max 200 events).",
+                "response": {"bans": "[{ action: ban | unban, until, username, actor_username, source: command | users_screen, created_at, reason }]"},
+                "errors": ["FORBIDDEN (403)", "USER_NOT_FOUND (404)"],
             },
         ],
 
@@ -549,15 +662,80 @@ _GUIDE_AI = {
         "projects": [
             {
                 "method": "GET",
+                "path": "/api/v1/projects/verify",
+                "auth": "public",
+                "query_params": {"api_key": "string (required)"},
+                "description": "State of an api_key before a session exists, so the widget picks its first screen. With enforce_domain on (default) the first request that resolves a domain binds it to the project; later requests must come from that hostname. Nothing about the project is revealed besides the status. 30 per minute per IP (429 RATE_LIMITED).",
+                "response": {"status": "not_found | ready | domain_mismatch", "maintenance": "boolean (true only with status ready and the project in maintenance)"},
+            },
+            {
+                "method": "GET",
+                "path": "/api/v1/projects/maintenance-status",
+                "auth": "public",
+                "query_params": {"api_key": "string (required)"},
+                "description": "Maintenance state and the optional admin text. An unknown key, an inactive project and a domain that does not match all answer the same as a project without maintenance, so nothing else is revealed. Never binds the domain. 60 per minute per IP (429 RATE_LIMITED).",
+                "response": {"maintenance": "boolean", "message": "string | null (null when maintenance is off)"},
+            },
+            {
+                "method": "PUT",
+                "path": "/api/v1/projects/maintenance",
+                "auth": "Bearer (admin only)",
+                "description": "Turns maintenance on or off. On: stores the optional text (trimmed, up to 200 characters, no control characters), sets sessions_valid_after to now (every client and agent token issued before is expired), and disconnects the connected client and agent sockets after sending maintenance:started. Off: clears the text and notifies connected admins with maintenance:ended. Audited as maintenance_changed (never the text).",
+                "body": {"enabled": "boolean (required, strict)", "message": "string | null (optional, only kept when enabled is true)"},
+                "response": {"maintenance": "boolean", "message": "string | null"},
+                "errors": ["FORBIDDEN (403)", "VALIDATION_ERROR (400, wrong type or unknown field; 422 for a text that is too long or has control characters)"],
+            },
+            {
+                "method": "GET",
+                "path": "/api/v1/projects/currency",
+                "auth": "Bearer (any role)",
+                "description": "Default currency of the project (settings.wallet_currency, USD when unset or outside the list) and the closed list.",
+                "response": {"default": "string", "supported": "string[] (USD, EUR, GBP, MXN, COP, CAD, AUD, BRL, ARS, CLP, PEN)", "decimals": "{ code: integer } minor unit decimals per currency"},
+            },
+            {
+                "method": "PUT",
+                "path": "/api/v1/projects/currency",
+                "auth": "Bearer (admin only)",
+                "description": "Changes the default currency. It does not convert existing orders or balances. Audited as currency_changed (from, to).",
+                "body": {"default": "string, exact uppercase code of the supported list (required)"},
+                "response": {"default": "string", "supported": "string[]", "decimals": "object"},
+                "errors": ["FORBIDDEN (403)", "VALIDATION_ERROR (400, not a string)", "CURRENCY_NOT_SUPPORTED (422, body carries supported)"],
+            },
+            {
+                "method": "GET",
+                "path": "/api/v1/projects/role-names",
+                "auth": "Bearer (any role)",
+                "description": "Display names of the three roles per language. null in a language means the frontend default of that language. A value saved in the old one text per role format counts for every language.",
+                "response": {"role_names": "{ client, agent, admin }, each { es: string | null, en: string | null }"},
+            },
+            {
+                "method": "PUT",
+                "path": "/api/v1/projects/role-names",
+                "auth": "Bearer (admin only)",
+                "description": "Changes role display names per language. Body { client?, agent?, admin? }, each a { es?, en? } object or null. A missing role or language is not touched, a null role clears its languages, a null language clears that language. Each name is trimmed, 1 to 24 plain characters (no control characters, no < or >). Inside one language the three names cannot repeat, ignoring case and accents. No real change: nothing is saved, audited or emitted. A change emits roles:updated to the project namespace and is audited as role_names_changed (roles and languages touched, never the texts).",
+                "body": {"client": "{ es?, en? } | null (optional)", "agent": "{ es?, en? } | null (optional)", "admin": "{ es?, en? } | null (optional)"},
+                "response": {"role_names": "same shape as GET"},
+                "errors": ["FORBIDDEN (403)", "VALIDATION_ERROR (400, not an object, unknown role or language, plain text where an object goes, a value that is not text)", "ROLE_NAME_INVALID (422)", "ROLE_NAME_DUPLICATE (422)"],
+            },
+            {
+                "method": "DELETE",
+                "path": "/api/v1/projects/role-names",
+                "auth": "Bearer (admin only)",
+                "description": "Resets the three names (removes settings.role_names). Answers 204. When there were no custom names nothing is saved, audited or emitted; otherwise it emits roles:updated and is audited as role_names_reset.",
+                "response_code": 204,
+                "errors": ["FORBIDDEN (403)"],
+            },
+            {
+                "method": "GET",
                 "path": "/api/v1/projects/me",
                 "auth": "Bearer (admin only)",
-                "description": "Project metadata: name, slug, settings, plan, timestamps.",
+                "description": "Project metadata: id, name, api_key, slug, settings (the whole JSON, see project_settings), plan, is_active, enforce_domain, created_at, updated_at.",
             },
             {
                 "method": "PATCH",
                 "path": "/api/v1/projects/me",
                 "auth": "Bearer (admin only)",
-                "body": {"name": "string (optional)", "settings": "object (deep-merged). settings.home_title is { es?: string | null, en?: string | null } and replaces the whole map: each text is trimmed, 1 to 30 plain characters (no control characters, line breaks, < or >), and null, empty, only spaces, null or {} removes that language or the whole key (422 HOME_TITLE_INVALID for any other shape, an unknown language key or an invalid text, nothing is saved). settings.theme is the default theme of the project: one of the closed list crew-dragon, light-clean, dark, cyber-soft, dusk, matrix, cyber-human, stranger-things, light, le-art (the obsolete id dark-dragon is saved as crew-dragon), and null, empty or only spaces removes it (422 THEME_INVALID for any other value, nothing is saved). settings.button_style is the default style of the floating chat button: one of the closed list beacon, dot, outline, pill, neon, glass, hex, radar, bubble, and null, empty or only spaces removes it (422 BUTTON_STYLE_INVALID for any other value, nothing is saved)", "enforce_domain": "boolean (optional, strict type, admin only): false turns domain validation off and leaves the api_key as the only protection"},
+                "body": {"name": "string (optional, trimmed, a blank value is ignored, no length check)", "settings": "object (merged at the top level: a key you send replaces that key whole, keys you do not send keep their value; see project_settings for every key and its validation). settings.home_title is { es?: string | null, en?: string | null } and replaces the whole map: each text is trimmed, 1 to 30 plain characters (no control characters, line breaks, < or >), and null, empty, only spaces, null or {} removes that language or the whole key (422 HOME_TITLE_INVALID for any other shape, an unknown language key or an invalid text, nothing is saved). settings.theme is the default theme of the project: one of the closed list crew-dragon, light-clean, dark, cyber-soft, dusk, matrix, cyber-human, stranger-things, light, le-art (the obsolete id dark-dragon is saved as crew-dragon), and null, empty or only spaces removes it (422 THEME_INVALID for any other value, nothing is saved). settings.button_style is the default style of the floating chat button: one of the closed list beacon, dot, outline, pill, neon, glass, hex, radar, bubble, and null, empty or only spaces removes it (422 BUTTON_STYLE_INVALID for any other value, nothing is saved)", "enforce_domain": "boolean (optional, strict type, admin only): false turns domain validation off and leaves the api_key as the only protection"},
                 "notes": "settings.logo_url only accepts null (removes the logo and its file, like DELETE /projects/me/logo), the current value, or the exact path /uploads/<your project id>/branding/<simple file name> of a file that exists in your own project (the one POST /projects/me/logo returned); anything else is 422 LOGO_URL_INVALID and nothing from the PATCH is saved. Changing settings.role_names records the same role_names_changed security event as PUT /projects/role-names.",
             },
             {
@@ -573,13 +751,17 @@ _GUIDE_AI = {
                 "auth": "Bearer (admin only)",
                 "content_type": "multipart/form-data",
                 "field": "file",
-                "response": {"logo_url": "string"},
+                "description": "Uploads the project logo: checked by magic bytes (JPEG, PNG, GIF or WebP), up to MAX_LOGO_SIZE_MB (default 2), scaled to MAX_LOGO_DIMENSION_PX (default 512) and saved as WebP under UPLOAD_DIR/<project id>/branding/. The previous logo file is deleted.",
+                "response": {"logo_url": "string, /uploads/<project id>/branding/<file>.webp (relative to the API server)"},
+                "errors": ["UPLOAD_TOO_LARGE (413)", "UPLOAD_TYPE_NOT_SUPPORTED (415)", "UPLOAD_CORRUPT (422)", "IMAGE_SAVE_ERROR (500)", "FORBIDDEN (403)"],
             },
             {
                 "method": "DELETE",
                 "path": "/api/v1/projects/me/logo",
                 "auth": "Bearer (admin only)",
-                "response_code": 204,
+                "description": "Removes the current logo and its file.",
+                "response": {"logo_url": None},
+                "errors": ["LOGO_NOT_FOUND (404, the project has no logo)", "FORBIDDEN (403)"],
             },
         ],
     },
@@ -673,7 +855,17 @@ _GUIDE_AI = {
             "auth": {"token": "<access_token>"},
             "transports": ["websocket"],
             "note": "Namespace is the api_key. Connection is rejected if token is missing or expired.",
+            "handshake_checks": "In order: token present (AUTH_MISSING_TOKEN), project exists (PROJECT_NOT_FOUND), domain when enforce_domain is on (PROJECT_NOT_FOUND, same as an unknown key), token valid (AUTH_TOKEN_INVALID, AUTH_TOKEN_EXPIRED or AUTH_SESSION_REVOKED), token of this project (FORBIDDEN), maintenance for non admin roles (MAINTENANCE or AUTH_SESSION_EXPIRED). The rejection is sent as an error event before the socket closes.",
         },
+        "rooms": {
+            "general": "Every user of the project. Joined automatically on connect (not for a banned agent).",
+            "user:<user_id>": "Personal room, joined automatically on connect. Carries message:notify, ticket:updated for the owner, direct:updated, direct:removed, wallet:updated and user:ban. Nobody can join another person's room.",
+            "ticket:<ticket_id>": "Support chat. The owner and staff (agent, admin) join it with room:join.",
+            "direct:<uid_a>:<uid_b>": "Direct chat. Only its two participants, and not while the chat is hidden by the reader.",
+            "orders:board": "Order board feed. Only agent and admin join it with room:join. Carries order:updated and ticket:updated.",
+            "denied": "A room the person may not join answers an error event FORBIDDEN_ROOM (DIRECT_HIDDEN for a direct chat they deleted).",
+        },
+        "rate_limits": "message:send 30 per user per 60 s and message:load_more 30 per user per 60 s answer an error event { code: RATE_LIMITED } (see rate_limits at the top level).",
         "client_to_server": [
             {
                 "event": "auth:refresh",
@@ -702,6 +894,11 @@ _GUIDE_AI = {
                     "content_type": "text | image | text+image",
                 },
                 "rate_limit": "30 messages per user per 60 seconds",
+            },
+            {
+                "event": "ban:state",
+                "payload": {},
+                "description": "Ask for the user's own ban state (the widget sends it on connect and after a USER_BANNED). Answered with user:ban to that socket only.",
             },
             {
                 "event": "typing:start",
@@ -769,6 +966,41 @@ _GUIDE_AI = {
                 "trigger": "Sent to user:<id> of whoever deleted the chat for themselves (their other tabs remove it).",
             },
             {
+                "event": "message:notify",
+                "payload": {"room_id": "string"},
+                "trigger": "Sent to the personal room user:<id> of each recipient of a new message who may not have that chat open (direct, Support or General). Carries no content.",
+            },
+            {
+                "event": "user:ban",
+                "payload": {"banned": "boolean", "until": "ISO 8601 | null (null with banned true is permanent)"},
+                "trigger": "Sent to the personal room of a person when an admin bans or unbans them (/ban, /unban or the users screen), and to one socket as the answer to ban:state.",
+            },
+            {
+                "event": "ticket:updated",
+                "payload": {"ticket": "Ticket (see endpoints.tickets)"},
+                "trigger": "A Support chat was created, edited (status, assignment) or unassigned. Sent to the room ticket:<id>, to the personal room of the owner and to orders:board (staff).",
+            },
+            {
+                "event": "order:updated",
+                "payload": {"order": "order (payment_state included: staff only room)", "action": "created | updated"},
+                "trigger": "An order was created, edited, claimed, paid or received through the order intake. Sent ONLY to the room orders:board, which only agent and admin can join. Deleting an order does not emit it.",
+            },
+            {
+                "event": "roles:updated",
+                "payload": {},
+                "trigger": "The role display names changed or were reset. Sent to every socket of the project namespace, with no payload: reload GET /api/v1/projects/role-names.",
+            },
+            {
+                "event": "maintenance:started",
+                "payload": {},
+                "trigger": "Maintenance was turned on. Sent to each connected non admin socket right before the server disconnects it.",
+            },
+            {
+                "event": "maintenance:ended",
+                "payload": {},
+                "trigger": "Maintenance was turned off. Sent only to connected admin sockets.",
+            },
+            {
                 "event": "wallet:updated",
                 "payload": {"user_id": "string", "balances": "Balance[] of that account only"},
                 "trigger": "Sent ONLY to user:<id> of each account whose balance changed (order payment, counter-entry, admin top up, send or withdraw). Nobody else receives it.",
@@ -789,6 +1021,238 @@ _GUIDE_AI = {
                 "description": "See error_codes section",
             },
         ],
+    },
+
+    "project_settings": {
+        "description": (
+            "Everything an admin can configure per project. Most options live in the JSON column projects.settings. The name, "
+            "enforce_domain, maintenance and the api_key are separate columns. The admin reads all of it with GET /api/v1/projects/me. "
+            "The options that are public also leave through GET /api/v1/setup/branding (no login), in the field named in public_field."
+        ),
+        "how_to_change": (
+            "PATCH /api/v1/projects/me { name?, settings?: { <key>: value }, enforce_domain? } (admin only). settings is merged at the top "
+            "level: a key you send replaces that key whole (home_title and role_names replace their whole map), keys you do not send keep "
+            "their value. Every key that has a validator is checked before anything is written: one invalid key rejects the whole PATCH "
+            "with its error code and nothing is saved. A null or an empty text removes the key for button_label, position, button_style, "
+            "theme and home_title. There is one dedicated endpoint for logo_url, role_names, wallet_currency and maintenance."
+        ),
+        "keys": [
+            {
+                "key": "theme", "type": "string id",
+                "format": "One of crew-dragon, light-clean, dark, cyber-soft, dusk, matrix, cyber-human, stranger-things, light, le-art. Trimmed and lowercased. The obsolete dark-dragon is saved as crew-dragon.",
+                "validation": "closed list; null, empty or only spaces removes it", "error": "THEME_INVALID (422)",
+                "visibility": "public", "public_field": "theme", "changed_by": "PATCH /projects/me settings.theme",
+                "default": "null: the widget applies crew-dragon",
+                "notes": "Default theme for everyone without a personal one. The personal theme of an account (PATCH /auth/me/preferences) wins over it.",
+            },
+            {
+                "key": "button_label", "type": "string",
+                "format": "1 to 60 characters after trimming, no control characters or line breaks, no < or >",
+                "validation": "null, empty or only spaces removes it", "error": "BUTTON_LABEL_INVALID (422)",
+                "visibility": "public", "public_field": "button_label", "changed_by": "PATCH /projects/me settings.button_label",
+                "default": "null: the widget shows its own default text",
+                "notes": "The project value wins over the buttonLabel prop of the widget.",
+            },
+            {
+                "key": "position", "type": "string",
+                "format": "bottom-right, bottom-left, top-right or top-left. Trimmed and lowercased.",
+                "validation": "closed list; null, empty or only spaces removes it", "error": "POSITION_INVALID (422)",
+                "visibility": "public", "public_field": "position", "changed_by": "PATCH /projects/me settings.position",
+                "default": "null: the widget uses its position prop, then bottom-right",
+                "notes": "The key is position, not button_position. The project value wins over the position prop. A user can choose their own corner on their device, which wins over both.",
+            },
+            {
+                "key": "button_style", "type": "string id",
+                "format": "One of beacon, dot, outline, pill, neon, glass, hex, radar, bubble. Trimmed and lowercased.",
+                "validation": "closed list; null, empty or only spaces removes it", "error": "BUTTON_STYLE_INVALID (422)",
+                "visibility": "public", "public_field": "button_style", "changed_by": "PATCH /projects/me settings.button_style",
+                "default": "null: the widget applies beacon. The server never writes beacon by itself.",
+                "notes": "A user can choose their own style on their device, which wins over the project value.",
+            },
+            {
+                "key": "home_title", "type": "object { es?: string, en?: string }",
+                "format": "Each text trimmed, 1 to 30 characters, no control characters or line breaks, no < or >. Only the languages es and en.",
+                "validation": "null, {} or all languages empty removes the key. The object replaces the whole map.", "error": "HOME_TITLE_INVALID (422)",
+                "visibility": "public", "public_field": "home_title ({ es, en } with null where a language has no text, or null as a whole)",
+                "changed_by": "PATCH /projects/me settings.home_title",
+                "default": "null: the widget shows its default title of each language",
+                "notes": "A language with no text uses its own default title, even if the other language has one.",
+            },
+            {
+                "key": "role_names", "type": "object { client?, agent?, admin? }, each { es?, en? } | null",
+                "format": "Each name trimmed, 1 to 24 characters, no control characters or line breaks, no < or >. Inside one language the three names cannot repeat (ignoring case and accents); the same text in two languages is fine.",
+                "validation": "PUT merges: a missing role or language is not touched, null clears. PATCH settings.role_names REPLACES everything stored (a missing role or language is cleared) and null resets it.",
+                "error": "ROLE_NAME_INVALID (422, a name); ROLE_NAME_DUPLICATE (422); VALIDATION_ERROR (400, shape: not an object, unknown role or language, plain text where an object goes, a value that is not text)",
+                "visibility": "any authenticated role, not public (not in /setup/branding)", "public_field": None,
+                "changed_by": "PUT /projects/role-names, DELETE /projects/role-names (reset), PATCH /projects/me settings.role_names",
+                "default": "none: the frontend default name of each role and language",
+                "notes": "Display text only: roles, tokens and the API keep client, agent and admin. A real change emits the socket event roles:updated and the security event role_names_changed (role_names_reset for DELETE).",
+            },
+            {
+                "key": "wallet_currency", "type": "string",
+                "format": "Exact uppercase code of the closed list USD, EUR, GBP, MXN, COP, CAD, AUD, BRL, ARS, CLP, PEN.",
+                "validation": "closed list. A null or a lowercase code is rejected too.", "error": "CURRENCY_NOT_SUPPORTED (422, the body carries supported); VALIDATION_ERROR (400) from PUT when it is not a string",
+                "visibility": "any authenticated role, not public", "public_field": None,
+                "changed_by": "PUT /projects/currency { default }, or PATCH /projects/me settings.wallet_currency",
+                "default": "USD (also used when the stored value is outside the list)",
+                "notes": "Does not convert existing orders or balances. Only the PUT writes the security event currency_changed.",
+            },
+            {
+                "key": "logo_url", "type": "string path",
+                "format": "/uploads/<project id>/branding/<file name>, the path POST /projects/me/logo returned. The API server hosts it, so a client must prepend the API base URL.",
+                "validation": "PATCH accepts null (removes the logo and its file), the current value, or the exact path of a file that exists in your own project",
+                "error": "LOGO_URL_INVALID (422). Upload errors: UPLOAD_TOO_LARGE (413), UPLOAD_TYPE_NOT_SUPPORTED (415), UPLOAD_CORRUPT (422), IMAGE_SAVE_ERROR (500). DELETE with no logo: LOGO_NOT_FOUND (404)",
+                "visibility": "public", "public_field": "logo_url",
+                "changed_by": "POST /projects/me/logo (multipart, MAX_LOGO_SIZE_MB 2, scaled to MAX_LOGO_DIMENSION_PX 512, saved as WebP), DELETE /projects/me/logo, or PATCH null",
+                "default": "null",
+                "notes": "POST /setup also accepts logo_data (a base64 data URI) and saves it the same way; a failure there does not abort the setup.",
+            },
+            {
+                "key": "language", "type": "string",
+                "format": "POST /setup accepts only en or es (400 VALIDATION_ERROR otherwise). PATCH /projects/me does NOT validate it: any value is stored.",
+                "validation": "none in PATCH", "error": None,
+                "visibility": "admin only (GET /projects/me), not public", "public_field": None,
+                "changed_by": "POST /setup language, or PATCH /projects/me settings.language",
+                "default": "set at setup (en by default)",
+                "notes": "The backend never reads it. The admin screen shows it as the chosen language of the project; it does not change the language other people see (that follows the locale prop, the person's own choice and the browser).",
+            },
+        ],
+        "not_in_settings": [
+            {"field": "name", "visibility": "public (project_name in /setup/branding)", "changed_by": "PATCH /projects/me name",
+             "validation": "trimmed; a blank value is ignored without an error; no length limit in PATCH (setup requires 2 to 80 characters)"},
+            {"field": "enforce_domain", "visibility": "admin only (GET /projects/me)", "changed_by": "PATCH /projects/me enforce_domain",
+             "validation": "strict boolean, anything else is 400 VALIDATION_ERROR. A real change is audited as project_domain_policy_changed (warning)."},
+            {"field": "maintenance", "visibility": "public: GET /projects/maintenance-status and the maintenance flag of GET /projects/verify",
+             "changed_by": "PUT /projects/maintenance { enabled, message? }", "validation": "enabled strict boolean; message up to 200 characters, no control characters (422 VALIDATION_ERROR)"},
+            {"field": "api_key", "visibility": "admin only (GET /projects/me); it is public by design once in a page", "changed_by": "POST /projects/me/rotate-key (5 per hour per project)",
+             "validation": "generated by the server: sproj_ plus 32 hex"},
+            {"field": "slug, domain, plan, is_active", "visibility": "admin only (GET /projects/me)", "changed_by": "not editable through the API",
+             "validation": "slug is generated by the server; domain is bound by /projects/verify or /setup"},
+        ],
+        "unvalidated": (
+            "PATCH /projects/me accepts any other key inside settings without validating it and stores it as sent (only the keys above are checked). "
+            "language is the one known key with no validator. An unknown key is kept in settings and returned by GET /projects/me, "
+            "but nothing reads it and it never reaches /setup/branding."
+        ),
+        "precedence_with_widget_props": (
+            "The value saved by the admin wins over the prop of the same name in the widget. Button label: project, then the buttonLabel prop, then the default text. "
+            "Position: the person's own choice on that device, then the project, then the position prop, then bottom-right. Theme: the person's own theme (saved in the "
+            "account), then the project, then the theme prop, then crew-dragon. Button style: the person's own choice on that device, then the project, then beacon. "
+            "Home title: the project text of the active language, else the default title. Role names: the project name of the active language, else the default name. "
+            "Language of the interface: the locale prop when it is en or es, else the person's own choice (device), else the browser language, else en; the project "
+            "language setting is not applied to visitors."
+        ),
+    },
+
+    "rate_limits": {
+        "description": (
+            "Request limits, from the code. A blocked request answers 429 RATE_LIMITED (an error event with the same code on sockets). "
+            "Counters live in memory of the single worker, so they reset when the service restarts and are not shared between processes. "
+            "Idle counters are also cleaned every 60 seconds, so a window longer than 60 seconds is an upper bound, not a guarantee: "
+            "a client that stops for a minute or two can get a fresh counter earlier than the window says. "
+            "Retry-After is sent only where the table says so; the CORS layer exposes it to browsers."
+        ),
+        "limits": [
+            {"key": "login_ip", "applies_to": "POST /api/v1/auth/login", "cap": "30 requests (every attempt counts)", "window_seconds": 300, "scope": "client IP", "config": "LOGIN_IP_RATE_LIMIT_MAX, LOGIN_IP_RATE_LIMIT_WINDOW", "retry_after": False},
+            {"key": "login_account", "applies_to": "POST /api/v1/auth/login", "cap": "5 FAILED attempts (a success does not count)", "window_seconds": 300, "scope": "email and project", "config": "LOGIN_RATE_LIMIT_MAX, LOGIN_RATE_LIMIT_WINDOW", "retry_after": False},
+            {"key": "register", "applies_to": "POST /api/v1/auth/register", "cap": "2 accounts per minute per IP, 10 per hour per IP, 30 per minute for everyone, and a circuit breaker at 1000 accounts in 60 minutes", "window_seconds": "60 or 3600", "scope": "IP and global", "config": "REGISTER_IP_MAX_PER_MINUTE, REGISTER_IP_MAX_PER_HOUR, REGISTER_GLOBAL_MAX_PER_MINUTE, REGISTER_GLOBAL_MAX_PER_HOUR", "retry_after": "30 to 300 seconds, in steps of 30, the same answer for every cause"},
+            {"key": "captcha_generation", "applies_to": "GET /api/v1/auth/captcha", "cap": "20 challenges", "window_seconds": 60, "scope": "client IP", "config": "CAPTCHA_MAX_PER_MINUTE", "retry_after": "30 to 300 seconds, coarse"},
+            {"key": "captcha_failures", "applies_to": "POST /api/v1/auth/register", "cap": "10 wrong or reused captchas", "window_seconds": 600, "scope": "client IP", "config": "CAPTCHA_MAX_FAILS_PER_10MIN", "retry_after": "30 to 300 seconds, coarse"},
+            {"key": "setup", "applies_to": "POST /api/v1/setup", "cap": "3 project creations", "window_seconds": 86400, "scope": "client IP", "config": "fixed in code", "retry_after": False},
+            {"key": "verify", "applies_to": "GET /api/v1/projects/verify", "cap": "30 requests", "window_seconds": 60, "scope": "client IP", "config": "fixed in code", "retry_after": False},
+            {"key": "maintenance_status", "applies_to": "GET /api/v1/projects/maintenance-status", "cap": "60 requests", "window_seconds": 60, "scope": "client IP", "config": "fixed in code", "retry_after": False},
+            {"key": "rotate_key", "applies_to": "POST /api/v1/projects/me/rotate-key", "cap": "5 rotations", "window_seconds": 3600, "scope": "project", "config": "fixed in code", "retry_after": "3600"},
+            {"key": "preferences", "applies_to": "PATCH /api/v1/auth/me/preferences", "cap": "30 saves", "window_seconds": 60, "scope": "user", "config": "fixed in code", "retry_after": "60"},
+            {"key": "notes_write", "applies_to": "POST, PATCH and DELETE /api/v1/notes, PUT /api/v1/notes/order", "cap": "120 writes", "window_seconds": 60, "scope": "user", "config": "fixed in code", "retry_after": "60"},
+            {"key": "order_claim", "applies_to": "POST /api/v1/orders/claim", "cap": "5 failed claims per user and 20 per IP (an attempt is counted and given back when it succeeds)", "window_seconds": 3600, "scope": "user and client IP", "config": "fixed in code", "retry_after": "3600"},
+            {"key": "export", "applies_to": "GET /api/v1/orders/export, GET /api/v1/wallet/entries/export, GET /api/v1/wallet/accounts/export", "cap": "10 exports, shared by the three endpoints", "window_seconds": 60, "scope": "user", "config": "fixed in code", "retry_after": "60"},
+            {"key": "wallet_transfer", "applies_to": "POST /api/v1/wallet/transfer", "cap": "60 operations", "window_seconds": 60, "scope": "admin", "config": "fixed in code", "retry_after": "60"},
+            {"key": "direct_list", "applies_to": "GET /api/v1/direct-chats", "cap": "60 requests", "window_seconds": 60, "scope": "user", "config": "fixed in code", "retry_after": False},
+            {"key": "direct_open", "applies_to": "POST /api/v1/direct-chats", "cap": "20 requests", "window_seconds": 60, "scope": "user", "config": "fixed in code", "retry_after": False},
+            {"key": "direct_search", "applies_to": "GET /api/v1/direct-chats/search-users", "cap": "30 requests", "window_seconds": 10, "scope": "user", "config": "fixed in code", "retry_after": False},
+            {"key": "direct_action", "applies_to": "POST /direct-chats/{id}/close, /reopen and /read, DELETE /direct-chats/{id}", "cap": "60 requests, shared by the four", "window_seconds": 60, "scope": "user", "config": "fixed in code", "retry_after": False},
+            {"key": "server_key_ip_total", "applies_to": "/api/v1/integrations/orders (server key)", "cap": "240 requests, valid or not", "window_seconds": 60, "scope": "client IP", "config": "fixed in code", "retry_after": "60"},
+            {"key": "server_key_ip_failures", "applies_to": "/api/v1/integrations/orders (server key)", "cap": "20 failed key checks", "window_seconds": 60, "scope": "client IP", "config": "fixed in code", "retry_after": "60"},
+            {"key": "server_key", "applies_to": "/api/v1/integrations/orders (server key)", "cap": "60 requests", "window_seconds": 60, "scope": "server key", "config": "fixed in code", "retry_after": "60"},
+            {"key": "socket_message_send", "applies_to": "Socket.IO message:send", "cap": "30 messages", "window_seconds": 60, "scope": "user", "config": "SOCKET_MSG_RATE_MAX, SOCKET_MSG_RATE_WINDOW", "retry_after": "error event RATE_LIMITED, no header"},
+            {"key": "socket_load_more", "applies_to": "Socket.IO message:load_more", "cap": "30 requests", "window_seconds": 60, "scope": "user", "config": "fixed in code", "retry_after": "error event RATE_LIMITED, no header"},
+        ],
+        "answer": {"http": 429, "body": {"error": {"code": "RATE_LIMITED"}}, "socket": {"code": "RATE_LIMITED"}, "header": "Retry-After (seconds) only where retry_after is set"},
+    },
+
+    "security_events": {
+        "description": (
+            "Audit rows in the table security_events. There is no HTTP endpoint to read them yet: read them with app.core.security_events.list_events "
+            "or with SQL on the table. Columns: id, kind, severity (info, warning or critical), project_id (null for global events), ip, payload (JSON), created_at, resolved_at. "
+            "Payloads never carry free text, passwords, tokens, full keys, filters, message content or a domain received from outside. "
+            "Rows are purged after SECURITY_EVENTS_RETENTION_DAYS (default 180); an open circuit event is never purged."
+        ),
+        "aggregation": (
+            "The kinds marked aggregated write one row per (kind, ip, scope) and hour, with a hits counter that is flushed every 10 hits or 60 seconds. "
+            "At most 200 new aggregated rows are created per hour: beyond that the hit is only counted in memory and logged."
+        ),
+        "kinds": [
+            {"kind": "REGISTRATION_CIRCUIT_OPEN", "severity": "critical", "when": "Accounts created in the last 60 minutes reached REGISTER_GLOBAL_MAX_PER_HOUR. Closed by itself when the window drops (resolved_at is set).",
+             "payload": "triggered_at, window_seconds, limit, count_in_window, top_ips [{ ip, count }], top_projects [{ project_id, count }], per_minute_peak, settings_snapshot, server_started_at, blocked_attempts; on close also closed_at and duration_seconds", "aggregated": False},
+            {"kind": "REGISTRATION_RATE_LIMITED", "severity": "warning", "when": "A sign-up was blocked by the per IP limit (scope ip_minute or ip_hour). The global per minute block is only logged.",
+             "payload": "scope, hits, limit, window_seconds", "aggregated": True},
+            {"kind": "CAPTCHA_ABUSE", "severity": "warning", "when": "An IP reached the captcha failure limit.", "payload": "scope (captcha_fails), hits, limit, window_seconds", "aggregated": True},
+            {"kind": "domain_mismatch", "severity": "warning", "when": "Login, register or the socket handshake with enforce_domain on from a domain that is not the project's (scope is the surface: login, register or socket).",
+             "payload": "scope, hits, project_id. Never the received domain", "aggregated": True},
+            {"kind": "server_key_invalid", "severity": "warning", "when": "A request to the order intake with a missing, malformed or unknown server key (scope invalid).",
+             "payload": "scope, hits, key_prefix (the first 12 characters sent when well formed, else null)", "aggregated": True},
+            {"kind": "server_key_ip_denied", "severity": "warning", "when": "A valid server key used from an IP that is not in its allowed list (scope is the key id).",
+             "payload": "scope, hits, key_prefix, key_id", "aggregated": True},
+            {"kind": "order_claim_failed", "severity": "warning", "when": "A buyer failed to claim an order (scope is the user id). The reference and the payment id are never stored.",
+             "payload": "scope, hits, user_id, project_id", "aggregated": True},
+            {"kind": "server_key_created", "severity": "info", "when": "An admin created a server key.", "payload": "key_prefix, key_id, actor_id (the full key never)", "aggregated": False},
+            {"kind": "server_key_revoked", "severity": "info", "when": "An admin revoked a server key.", "payload": "key_prefix, key_id, actor_id", "aggregated": False},
+            {"kind": "order_claim_success", "severity": "info", "when": "A buyer linked a guest order to their account.", "payload": "user_id, order_id", "aggregated": False},
+            {"kind": "project_key_rotated", "severity": "info", "when": "An admin rotated the public api_key.", "payload": "user_id (never the key)", "aggregated": False},
+            {"kind": "project_domain_policy_changed", "severity": "warning", "when": "An admin turned enforce_domain on or off (only when the value really changed).", "payload": "user_id, enforce_domain", "aggregated": False},
+            {"kind": "wallet_transfer", "severity": "info", "when": "An admin topped up, sent or withdrew money (not an idempotent replay).", "payload": "actor_id, operation, amount, currency, counterparty_id (never the concept)", "aggregated": False},
+            {"kind": "maintenance_changed", "severity": "info", "when": "An admin turned maintenance on or off.", "payload": "user_id, enabled (never the text)", "aggregated": False},
+            {"kind": "currency_changed", "severity": "info", "when": "An admin changed the default currency with PUT /projects/currency (PATCH settings.wallet_currency writes none).", "payload": "user_id, from, to", "aggregated": False},
+            {"kind": "role_names_changed", "severity": "info", "when": "Role display names really changed, through PUT /projects/role-names or PATCH settings.role_names.", "payload": "user_id, roles, languages (never the texts)", "aggregated": False},
+            {"kind": "role_names_reset", "severity": "info", "when": "DELETE /projects/role-names with custom names that were cleared.", "payload": "user_id, roles", "aggregated": False},
+            {"kind": "data_exported", "severity": "info", "when": "Staff downloaded an Excel file (one row per generated file).", "payload": "user_id, resource (orders, wallet_entries or wallet_accounts), rows. Never the filters or the content", "aggregated": False},
+        ],
+    },
+
+    "operations": {
+        "migrations": {
+            "how": "Automatic. On every start the backend runs every migrations/*.sql in file name order (app/database.py run_migrations), after creating the database folder and UPLOAD_DIR when missing. There is no manual step and no command.",
+            "idempotency": "Each script is safe to run again: it uses IF NOT EXISTS, or it carries one or more lines '-- skip-if: <SELECT>'. When the SELECT returns a row, that block is already applied and is skipped. Since b39 a script can carry several skip-if lines: each opens its own block, run on its own, so a start that was cut in the middle of a script finishes it on the next start. The errors duplicate column name and already exists are treated as already applied. Any other SQL error stops the start.",
+            "recent": {
+                "019_note_color.sql": "adds notes.color",
+                "020_wallet_operations.sql": "adds wallet_entries.operation, transfer_id and counterparty_id plus an index (four skip-if blocks)",
+                "021_user_preferences.sql": "adds users.preferences (JSON, default {}), the personal theme",
+            },
+            "rule": "Never edit an applied migration. A change of schema is a new numbered file.",
+        },
+        "update_steps": [
+            "Back up backend/data first (see backup).",
+            "git pull in the repository on the server.",
+            "pip install -r requirements.txt inside the backend virtualenv (today it adds xlsxwriter for the Excel exports). scripts/linux/deploy.sh does the pull, the install only when requirements changed or newer releases exist, a rollback when the install or the import fails, and the restart.",
+            "sudo systemctl restart suportum (gunicorn does not reload by itself). The migrations run in that start.",
+            "Check: GET /api/v1/setup/health answers status ok, and journalctl -u suportum -n 50 shows no error.",
+        ],
+        "backup": "Before updating copy backend/data (the SQLite file suportum.db and its -wal and -shm files) and backend/uploads. For a consistent copy stop the service first, or use the sqlite3 .backup command when the tool is installed. Keep the copy outside the repository.",
+        "data_locations": "Defaults resolved in app/config.py: backend/data/suportum.db and backend/uploads/. Override with DATABASE_URL and UPLOAD_DIR. They are never in the operating system temp folder. Uploads are stored per project under UPLOAD_DIR/<project id>/ (chat images and branding) and served at /uploads.",
+        "runtime": "One gunicorn worker with UvicornWorker and --timeout 0 on 127.0.0.1:8001 behind Nginx. Do not raise the worker count: rate limits and Socket.IO state are in memory.",
+        "branding_api_key": "GET /api/v1/setup/branding?api_key=<public key> returns only that project's branding (an unknown or inactive key answers every field null). Without the parameter it answers the oldest active project, so every widget should send it.",
+        "cors": "The server answers CORS by reflecting the Origin of the request with credentials allowed (app/core/cors.py), for every route except /api/v1/integrations/orders, which never gets CORS headers. CORS_ORIGINS in .env is declared but not read. Which site may use a project is decided by enforce_domain and the bound domain (login, register, verify and the socket handshake), not by CORS.",
+        "widget_network_needs": "The widget opens fetch requests and one WebSocket to the API origin, loads the project logo and chat images from the same origin, plays two sounds embedded in the bundle (data: URLs) and adds its CSS as a style element inside its shadow root. A host page with a Content-Security-Policy must allow them; see the README of the suportum-chat package, section Network and CSP requirements.",
+        "environment": {
+            "required": ["SECRET_KEY"],
+            "paths": ["DATABASE_URL", "UPLOAD_DIR"],
+            "sessions": ["ACCESS_TOKEN_EXPIRE_MINUTES (15)", "REFRESH_TOKEN_EXPIRE_DAYS (1)", "REFRESH_TOKEN_EXPIRE_MINUTES (optional, wins over days)", "SESSIONS_VALID_AFTER (0 = off)", "SOCKET_AUTH_GRACE_SECONDS (30)"],
+            "limits": ["LOGIN_RATE_LIMIT_MAX", "LOGIN_RATE_LIMIT_WINDOW", "LOGIN_IP_RATE_LIMIT_MAX", "LOGIN_IP_RATE_LIMIT_WINDOW", "SOCKET_MSG_RATE_MAX", "SOCKET_MSG_RATE_WINDOW", "REGISTER_* and CAPTCHA_* (see rate_limits)", "SUPPORT_MAX_ACTIVE_CHATS (3)"],
+            "retention": ["MESSAGE_RETENTION_DAYS (60)", "ACCOUNT_CREATIONS_RETENTION_DAYS (7)", "SECURITY_EVENTS_RETENTION_DAYS (180)"],
+            "network": ["TRUSTED_PROXY_CIDRS (empty = loopback and private ranges)"],
+            "uploads": ["MAX_IMAGE_SIZE_MB (10)", "MAX_IMAGE_DIMENSION_PX (1920)", "MAX_LOGO_SIZE_MB (2)", "MAX_LOGO_DIMENSION_PX (512)"],
+            "other": ["ENVIRONMENT (production hides /docs)", "LOG_LEVEL", "AWS_SES_* (optional, welcome emails)", "PORT and CORS_ORIGINS are declared but not read"],
+        },
     },
 
     "payments_integration": PAYMENTS_INTEGRATION,

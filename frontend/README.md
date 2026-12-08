@@ -23,7 +23,7 @@ frontend/                          <-- (1) Monorepo root
 │
 ├── packages/
 │   └── suportum-chat/             <-- (2) THE npm package (what gets published)
-│       ├── package.json               name: "suportum-chat", version: "0.1.0"
+│       ├── package.json               name: "suportum-chat", version: "0.3.0"
 │       └── src/                       This is what users install with: pnpm add suportum-chat
 │
 └── apps/
@@ -66,8 +66,8 @@ No configuration changes needed after updating. Styles, logic, and components ar
 If no `apiKey` is provided, the widget displays a built-in Setup Wizard that creates the project and generates the key.
 
 ```tsx
-// First run: omit apiKey to trigger the Setup Wizard
-<SuportumChat apiUrl="https://your-backend.example.com" />
+// First run: an empty apiKey triggers the Setup Wizard (the prop is typed as required)
+<SuportumChat apiUrl="https://your-backend.example.com" apiKey="" />
 
 // After setup: pass the key you received from the wizard
 <SuportumChat
@@ -108,7 +108,7 @@ export default function App() {
 }
 ```
 
-> No CSS import needed. Styles are injected automatically when the widget mounts.
+> No CSS import needed and no Tailwind needed on your page. The widget renders inside a Shadow DOM with its own CSS, so nothing is added to `document.head` and your page CSS does not change how it looks.
 
 The widget renders a floating button. When opened, users sign in and the UI adapts to their role: `client` sees the chat, `agent` sees tickets and direct messages, `admin` sees full management panels.
 
@@ -119,23 +119,23 @@ The widget renders a floating button. When opened, users sign in and the UI adap
 | Prop | Type | Required | Default | Description |
 |---|---|---|---|---|
 | `apiUrl` | `string` | Yes | | Base URL of the Suportum backend |
-| `apiKey` | `string` | No | | Project API key. Omit to show the first-time Setup Wizard |
-| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | No | `'bottom-right'` | Widget button position |
-| `theme` | `'crew-dragon' \| 'light-clean' \| 'dark' \| 'cyber-soft' \| 'dusk' \| 'matrix' \| 'cyber-human' \| 'stranger-things' \| 'light' \| 'le-art'` (`'dark-dragon'` is a deprecated alias of `'crew-dragon'`) | No | `'crew-dragon'` | Visual theme |
-| `locale` | `'en' \| 'es'` | No | `'en'` | Language for the widget interface |
+| `apiKey` | `string` | Yes | | Project API key. An empty value shows the first-time Setup Wizard |
+| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | No | `'bottom-right'` | Corner of the floating button. The person's own choice and the project corner win over it |
+| `theme` | `'crew-dragon' \| 'light-clean' \| 'dark' \| 'cyber-soft' \| 'dusk' \| 'matrix' \| 'cyber-human' \| 'stranger-things' \| 'light' \| 'le-art'` (`'dark-dragon'` is a deprecated alias of `'crew-dragon'`) | No | `'crew-dragon'` | Visual theme, the lowest layer: the person's own theme and the project theme win over it |
+| `locale` | `'en' \| 'es' \| 'auto'` | No | `'auto'` | Interface language. `'auto'` uses the language remembered on the device, then the browser language, then `en` |
+| `buttonLabel` | `string` | No | `'Chat - Suportum'` | Label of the floating button. The project label wins over it |
+| `userToken` | `string` | No | | Pre-load an existing JWT to skip the login screen |
+| `persist` | `boolean` | No | `true` | `false`: the widget never reads or writes the page `localStorage` (its only keys are `suportum:*`) |
+| `onSetupComplete` | `(apiKey: string) => void` | No | | Called after the first-time setup finishes |
+| `onProjectReset` | `() => void` | No | | Called when there is no `apiKey` to work with, to clear a key your app stored |
+
+Who wins when the same option is set by your page, by the project admin and by each person (theme, corner, button style, label, language), the network and CSP requirements, privacy and the bundle weight are documented in the package README: `packages/suportum-chat/README.md` (sections "Who controls what", "Network and CSP requirements", "Privacy" and "Bundle weight").
 
 ---
 
 ### Theming
 
-Override any design token via CSS custom properties:
-
-```css
-:root {
-  --color-accent: #ff6b35;
-  --color-bg-base: #ffffff;
-}
-```
+There are 10 built-in themes. The project admin picks a default in Settings, each person can pick their own, and the `theme` prop is the fallback. Your page CSS does not reach inside the widget (Shadow DOM), so overriding design tokens from `:root` does not work: choose a theme instead. To add a theme, see "Adding a theme (contributors)" in `packages/suportum-chat/README.md`.
 
 ---
 
@@ -241,7 +241,7 @@ frontend/                          <-- (1) Raiz del monorepo
 │
 ├── packages/
 │   └── suportum-chat/             <-- (2) EL paquete npm (lo que se publica)
-│       ├── package.json               name: "suportum-chat", version: "0.1.0"
+│       ├── package.json               name: "suportum-chat", version: "0.3.0"
 │       └── src/                       Esto es lo que instalan los usuarios: pnpm add suportum-chat
 │
 └── apps/
@@ -284,8 +284,8 @@ No hacen falta cambios de configuracion al actualizar. Estilos, logica y compone
 Si no se pasa `apiKey`, el widget muestra un Setup Wizard integrado que crea el proyecto y genera la clave.
 
 ```tsx
-// Primer uso: omitir apiKey para mostrar el Setup Wizard
-<SuportumChat apiUrl="https://tu-backend.ejemplo.com" />
+// Primer uso: una apiKey vacia muestra el Setup Wizard (la prop esta tipada como requerida)
+<SuportumChat apiUrl="https://tu-backend.ejemplo.com" apiKey="" />
 
 // Despues del setup: pasar la clave que recibiste del wizard
 <SuportumChat
@@ -326,7 +326,7 @@ export default function App() {
 }
 ```
 
-> No hace falta importar CSS. Los estilos se inyectan automaticamente cuando el widget monta.
+> No hace falta importar CSS ni tener Tailwind en tu pagina. El widget se dibuja dentro de un Shadow DOM con su propio CSS, asi que no se agrega nada a `document.head` y el CSS de tu pagina no cambia su aspecto.
 
 ---
 
@@ -335,10 +335,23 @@ export default function App() {
 | Prop | Tipo | Requerido | Por defecto | Descripcion |
 |---|---|---|---|---|
 | `apiUrl` | `string` | Si | | URL base del backend Suportum |
-| `apiKey` | `string` | No | | Clave de API del proyecto. Omitir para mostrar el Setup Wizard |
-| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | No | `'bottom-right'` | Posicion del boton flotante |
-| `theme` | `'crew-dragon' \| 'light-clean' \| 'dark' \| 'cyber-soft' \| 'dusk' \| 'matrix' \| 'cyber-human' \| 'stranger-things' \| 'light' \| 'le-art'` (`'dark-dragon'` es un alias obsoleto de `'crew-dragon'`) | No | `'crew-dragon'` | Tema visual |
-| `locale` | `'en' \| 'es'` | No | `'en'` | Idioma de la interfaz |
+| `apiKey` | `string` | Si | | Clave de API del proyecto. Un valor vacio muestra el Setup Wizard de la primera vez |
+| `position` | `'bottom-right' \| 'bottom-left' \| 'top-right' \| 'top-left'` | No | `'bottom-right'` | Esquina del boton flotante. La eleccion propia de la persona y la esquina del proyecto mandan sobre ella |
+| `theme` | `'crew-dragon' \| 'light-clean' \| 'dark' \| 'cyber-soft' \| 'dusk' \| 'matrix' \| 'cyber-human' \| 'stranger-things' \| 'light' \| 'le-art'` (`'dark-dragon'` es un alias obsoleto de `'crew-dragon'`) | No | `'crew-dragon'` | Tema visual, la capa mas baja: el tema propio de la persona y el del proyecto mandan sobre ella |
+| `locale` | `'en' \| 'es' \| 'auto'` | No | `'auto'` | Idioma de la interfaz. `'auto'` usa el idioma recordado en el dispositivo, luego el del navegador, luego `en` |
+| `buttonLabel` | `string` | No | `'Chat - Suportum'` | Etiqueta del boton flotante. La etiqueta del proyecto manda sobre ella |
+| `userToken` | `string` | No | | JWT pre-cargado para saltear la pantalla de login |
+| `persist` | `boolean` | No | `true` | `false`: el widget nunca lee ni escribe el `localStorage` de la pagina (sus unicas claves son `suportum:*`) |
+| `onSetupComplete` | `(apiKey: string) => void` | No | | Se llama al terminar la configuracion inicial |
+| `onProjectReset` | `() => void` | No | | Se llama cuando no hay ninguna `apiKey` con la que trabajar, para limpiar una clave que tu app guardo |
+
+Quien manda cuando la misma opcion la fijan tu pagina, el admin del proyecto y cada persona (tema, esquina, estilo del boton, etiqueta, idioma), los requisitos de red y CSP, la privacidad y el peso del bundle estan documentados en el README del paquete: `packages/suportum-chat/README.md` (secciones "Quién controla qué", "Red y requisitos de CSP", "Privacidad" y "Peso del bundle").
+
+---
+
+### Temas
+
+Hay 10 temas incluidos. El admin del proyecto elige uno por defecto en Ajustes, cada persona puede elegir el suyo, y la prop `theme` es el respaldo. El CSS de tu pagina no entra al widget (Shadow DOM), asi que sobrescribir tokens de diseno desde `:root` no funciona: elige un tema. Para agregar un tema, ver "Agregar un tema (contribuidores)" en `packages/suportum-chat/README.md`.
 
 ---
 

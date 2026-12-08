@@ -145,14 +145,14 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
       </div>
       <div class="note">Real-time messages are delivered via Socket.IO <code>message:new</code> events, not by polling this endpoint.</div>"""),
         ("tickets", """      <h2>Tickets</h2>
-      <p>Clients see only their own tickets. Agents see tickets assigned to them. Admins see all tickets.</p>
+      <p>A ticket is a Support chat with its own room <code>ticket:{id}</code>. Clients see only their own. Agents see the ones assigned to them plus the unassigned ones. Admins see all of the project.</p>
       <div class="endpoint">
         <div class="endpoint-header">
           <span class="method get">GET</span>
           <span class="path">/api/v1/tickets</span>
           <span class="auth-badge required">Bearer</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">List tickets. Query params: <code>status</code>, <code>priority</code>, <code>page</code>, <code>limit</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">List Support chats, most recent message first. Query param <code>mine=true</code> returns only the chats the caller created, for every role. Returns <code>{ tickets, limits }</code>, where <code>limits</code> is <code>{ active, max_active }</code>: the active chats of the caller and the cap (<code>SUPPORT_MAX_ACTIVE_CHATS</code>, default 3).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -160,8 +160,8 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/tickets</span>
           <span class="auth-badge required">Bearer</span>
         </div>
-        <pre><code>{ "title": "...", "description": "...", "priority": "normal" }</code></pre>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Priority: <code>low</code> | <code>normal</code> | <code>high</code> | <code>urgent</code>. Returns the created ticket.</p>
+        <pre><code>multipart/form-data: title, first_message?, file?</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Creates a Support chat with its first message in one commit, status <code>pending</code>. <code>title</code> is required (1 to 100 characters after trimming). <code>first_message</code> is optional (up to 4000 characters) and may be empty when a <code>file</code> (an image, same rules as <code>POST /upload</code>) is sent. Answers <code>201 { ticket }</code> and emits <code>ticket:updated</code>. Errors: <code>VALIDATION_ERROR</code> (400, no title, title too long, or neither text nor image), <code>MESSAGE_TOO_LONG</code> (400), <code>USER_BANNED</code> (403), <code>SUPPORT_LIMIT_REACHED</code> (409), <code>UPLOAD_TOO_LARGE</code>, <code>UPLOAD_TYPE_NOT_SUPPORTED</code>, <code>UPLOAD_CORRUPT</code>, <code>DB_ERROR</code> (500).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -169,7 +169,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/tickets/{ticket_id}</span>
           <span class="auth-badge required">Bearer</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Get a single ticket by ID.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">One ticket. The owner or staff can read it, and an agent only if it is assigned to them or unassigned. Anyone else gets <code>404 NOT_FOUND</code>, never 403, so other people's chats are not revealed. Returns <code>{ ticket }</code>.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -195,6 +195,14 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         </div>
         <p style="margin-top:0.5rem;font-size:0.85rem">Unassign a ticket (<code>agent_id</code> becomes null). Admins can unassign anyone, an agent only their own tickets. Returns <code>{ ticket }</code>, emits <code>ticket:updated</code> once, does not change the status or add messages. Errors, first failure wins: <code>FORBIDDEN</code> (403, client), <code>NOT_FOUND</code> (404, missing or not visible to the agent), <code>NOT_ASSIGNED</code> (409), <code>FORBIDDEN</code> (403, an agent and it is assigned to someone else), <code>TICKET_FINAL</code> (409). <code>PATCH</code> cannot unassign.</p>
       </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/tickets/{ticket_id}</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Deletes the ticket. Admin only. Answers <code>204</code> with no body. Errors: <code>FORBIDDEN</code> (403), <code>NOT_FOUND</code> (404).</p>
+      </div>
       __GUIDE_MACHINES_EN__"""),
         ("orders", """      <h2>Orders</h2>
       <p>Clients see only their own orders. Agents and admins see all orders for the project. Orders created from a merchant site (see "Receive payments") carry <code>source: "api"</code>, <code>reference</code> (<code>ORD-XXXXXXXX</code>), <code>payment_id</code>, <code>external_order_id</code> and <code>customer_email</code>, and may have <code>client_id: null</code> (guest order), visible only to agents and admins until the buyer claims it (see <code>POST /api/v1/orders/claim</code>). Orders made from the chat have <code>source: "chat"</code>.</p>
@@ -204,7 +212,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/orders</span>
           <span class="auth-badge required">Bearer</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">List orders, newest first.List orders. The server filters, searches, sorts and paginates; every parameter is optional and an invalid one answers <code>400 VALIDATION_ERROR</code>. <code>status</code> and <code>type</code> (comma separated, <code>type</code> up to 20), <code>priority</code> (<code>low</code>, <code>normal</code>, <code>high</code>, <code>urgent</code>; no priority counts as <code>normal</code>), <code>assignment</code> (<code>all</code>, <code>mine</code>, <code>unassigned</code>) and <code>source</code> (<code>chat</code>, <code>api</code>) for agents and admins, <code>agent_id</code> (<code>me</code> means yourself) and <code>client_id</code> for agents and admins, <code>q</code> (up to 100 characters, ignores case and accents: title, reference with or without <code>ORD-</code>, type, client and agent name, email, payment id, external order id), <code>sort</code> (<code>activity</code> by last update, the default, <code>created</code>, <code>amount</code>, <code>priority</code>), <code>dir</code> (<code>asc</code> or <code>desc</code>, default <code>desc</code>), <code>limit</code> (default 500; with <code>offset</code> or <code>sort</code> at most 200) and <code>offset</code> (default 0). Orders without a value go last and <code>id</code> breaks ties. A client only ever sees their own orders, whatever parameters are sent. The answer is <code>{ orders, total, limit, offset, counts, types }</code>: <code>total</code> counts every match, <code>counts</code> is <code>{ pending, active, taken, completed, settled, cancelled }</code> with every filter except <code>status</code>, and <code>types</code> lists the distinct types (alphabetical, up to 50) with every filter except <code>type</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">List orders, newest first. The server filters, searches, sorts and paginates; every parameter is optional and an invalid one answers <code>400 VALIDATION_ERROR</code>. <code>status</code> and <code>type</code> (comma separated, <code>type</code> up to 20), <code>priority</code> (<code>low</code>, <code>normal</code>, <code>high</code>, <code>urgent</code>; no priority counts as <code>normal</code>), <code>assignment</code> (<code>all</code>, <code>mine</code>, <code>unassigned</code>) and <code>source</code> (<code>chat</code>, <code>api</code>) for agents and admins, <code>agent_id</code> (<code>me</code> means yourself) and <code>client_id</code> for agents and admins, <code>q</code> (up to 100 characters, ignores case and accents: title, reference with or without <code>ORD-</code>, type, client and agent name, email, payment id, external order id), <code>sort</code> (<code>activity</code> by last update, the default, <code>created</code>, <code>amount</code>, <code>priority</code>), <code>dir</code> (<code>asc</code> or <code>desc</code>, default <code>desc</code>), <code>limit</code> (default 500; with <code>offset</code> or <code>sort</code> at most 200) and <code>offset</code> (default 0). Orders without a value go last and <code>id</code> breaks ties. A client only ever sees their own orders, whatever parameters are sent. The answer is <code>{ orders, total, limit, offset, counts, types }</code>: <code>total</code> counts every match, <code>counts</code> is <code>{ pending, active, taken, completed, settled, cancelled }</code> with every filter except <code>status</code>, and <code>types</code> lists the distinct types (alphabetical, up to 50) with every filter except <code>type</code>.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -251,6 +259,14 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/orders/{order_id}</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">One order. A client only gets their own: another person's order is <code>404 NOT_FOUND</code>, never 403. Agents and admins get any order of the project. <code>payment_state</code> is included only for agents and admins. Returns <code>{ order }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
           <span class="method patch">PATCH</span>
           <span class="path">/api/v1/orders/{order_id}</span>
           <span class="auth-badge admin">agent | admin</span>
@@ -267,14 +283,22 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         <p style="margin-top:0.5rem;font-size:0.85rem">Delete an order. Admin only. Answers <code>204</code> with no body. Its <code>Idempotency-Key</code>, if it had one, becomes free again.</p>
       </div>"""),
         ("users", """      <h2>Users</h2>
-      <span class="auth-badge admin" style="font-size:0.8rem;padding:0.2rem 0.6rem;border-radius:8px;border:1px solid #f0883e66;color:#f0883e">Admin only</span>
-      <div class="endpoint" style="margin-top:1rem">
+      <p>An admin manages the users of the project. An agent can list users and read or edit only themselves. A client can read or edit only themselves.</p>
+      <div class="endpoint">
         <div class="endpoint-header">
           <span class="method get">GET</span>
           <span class="path">/api/v1/users</span>
-          <span class="auth-badge admin">admin</span>
+          <span class="auth-badge admin">admin | agent</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">List all users in the project. Query params: <code>role</code>, <code>page</code>, <code>limit</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Every user of the project, newest first, in one response (no query parameters, no pagination). A client gets <code>403 FORBIDDEN</code>. The ban detail (<code>banned_at</code>, <code>banned_by_username</code>, <code>banned_reason</code>, <code>ban_count</code>) is filled for the admin only. An agent gets <code>null</code> in those fields. Returns <code>{ users }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/users/{user_id}</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">One user. An admin can read anyone in the project. An agent or a client can only read themselves: another id is <code>403 FORBIDDEN</code>. Errors: <code>FORBIDDEN</code> (403), <code>USER_NOT_FOUND</code> (404).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -283,14 +307,15 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="auth-badge admin">admin</span>
         </div>
         <pre><code>{ "email": "...", "username": "...", "password": "...", "role": "agent" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Creates a user (and sends the welcome email when email is configured). <code>role</code> is <code>client</code>, <code>agent</code> or <code>admin</code> (default <code>client</code>); any other value becomes <code>client</code> without an error. Answers <code>201 { user }</code>. Errors: <code>FORBIDDEN</code> (403), <code>VALIDATION_ERROR</code> (400, blank email, username or password), <code>EMAIL_TAKEN</code> (409), <code>USERNAME_TAKEN</code> (409).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
           <span class="method patch">PATCH</span>
           <span class="path">/api/v1/users/{user_id}</span>
-          <span class="auth-badge admin">admin</span>
+          <span class="auth-badge required">Bearer</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Update username, role, or active status.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Updates a user. Body fields, all optional: <code>username</code>, <code>password</code>, and for an admin only <code>email</code>, <code>role</code>, <code>is_active</code>. An admin can edit anyone. An agent or a client can only edit themselves and only <code>username</code> and <code>password</code> (<code>email</code>, <code>role</code> or <code>is_active</code> is <code>403 FORBIDDEN</code>). An admin cannot demote or deactivate themselves (403). Promoting someone to admin lifts an active ban, recorded as an unban. Errors: <code>FORBIDDEN</code> (403), <code>USER_NOT_FOUND</code> (404), <code>VALIDATION_ERROR</code> (400, blank value, unknown role or no field), <code>EMAIL_TAKEN</code> (409), <code>USERNAME_TAKEN</code> (409).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -298,7 +323,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/users/{user_id}</span>
           <span class="auth-badge admin">admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Deactivate a user (soft delete).</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Deactivates the user (<code>is_active</code> false, soft delete). An admin cannot do it to themselves. Answers <code>204</code> with no body. Errors: <code>FORBIDDEN</code> (403), <code>USER_NOT_FOUND</code> (404).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -342,7 +367,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/projects/me</span>
           <span class="auth-badge admin">admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Get project metadata: name, slug, settings (theme, language, logo), plan, timestamps.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Project metadata: <code>id</code>, <code>name</code>, <code>api_key</code>, <code>slug</code>, <code>settings</code> (the whole JSON, see "Project settings"), <code>plan</code>, <code>is_active</code>, <code>enforce_domain</code>, <code>created_at</code>, <code>updated_at</code>.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -356,7 +381,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         <p style="margin-top:0.5rem;font-size:0.85rem"><code>settings.button_style</code>: default style of the floating chat button for every user without a personal one (it reaches clients and agents through <code>GET /setup/branding</code>). One of <code>beacon</code>, <code>dot</code>, <code>outline</code>, <code>pill</code>, <code>neon</code>, <code>glass</code>, <code>hex</code>, <code>radar</code>, <code>bubble</code> (case and spaces are normalized). <code>null</code>, empty or only spaces removes it. Any other value is <code>422 BUTTON_STYLE_INVALID</code> and nothing is saved.</p>
         <p style="margin-top:0.5rem;font-size:0.85rem"><code>enforce_domain</code> (boolean, strict, default <code>true</code>, also returned by <code>GET /projects/me</code>): with <code>true</code> the domain is required in <code>/projects/verify</code>, <code>POST /auth/login</code>, <code>POST /auth/register</code> and the Socket.IO handshake (no <code>Origin</code>/<code>Referer</code> is rejected with the same answer as an invalid <code>api_key</code>: <code>401 AUTH_INVALID_CREDENTIALS</code>, or <code>PROJECT_NOT_FOUND</code> in the handshake). With <code>false</code> the domain check is off. Any origin is accepted, even without <code>Origin</code>/<code>Referer</code>, no domain is bound and <code>/projects/verify</code> answers <code>ready</code>. Turning it off leaves the <code>api_key</code> as the only protection. A non boolean value answers <code>400 VALIDATION_ERROR</code>.</p>
         <p style="margin-top:0.5rem;font-size:0.85rem"><code>settings.logo_url</code> only accepts <code>null</code> (removes the logo and its file), the current value, or the exact path <code>/uploads/&lt;your project id&gt;/branding/&lt;file name&gt;</code> of a file that exists in your own project (the one <code>POST /projects/me/logo</code> returned). Anything else is <code>422 LOGO_URL_INVALID</code> and nothing from the PATCH is saved. Changing <code>settings.role_names</code> records the same <code>role_names_changed</code> security event as <code>PUT /projects/role-names</code>.</p>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Update project name or settings. Settings are deep-merged (existing keys not sent are preserved).</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Updates the project name or settings (<code>name</code> is trimmed and a blank value is ignored). <code>settings</code> is merged at the top level: a key you send replaces that key whole (<code>home_title</code> and <code>role_names</code> replace their whole map), and keys you do not send keep their value. Every key that has a validator is checked before anything is written: one invalid key rejects the whole PATCH with its error code and nothing is saved. See "Project settings" for every key.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -372,7 +397,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/projects/me/logo</span>
           <span class="auth-badge admin">admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Upload a project logo. <code>multipart/form-data</code>, field <code>file</code>. Returns <code>{ logo_url }</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Upload a project logo. <code>multipart/form-data</code>, field <code>file</code>. The type is checked by magic bytes (JPEG, PNG, GIF or WebP), up to <code>MAX_LOGO_SIZE_MB</code> (default 2), scaled to <code>MAX_LOGO_DIMENSION_PX</code> (default 512) and saved as WebP under <code>UPLOAD_DIR/&lt;project id&gt;/branding/</code>. The previous logo file is deleted. Returns <code>{ logo_url }</code>, relative to the API server. Errors: <code>UPLOAD_TOO_LARGE</code> (413), <code>UPLOAD_TYPE_NOT_SUPPORTED</code> (415), <code>UPLOAD_CORRUPT</code> (422), <code>IMAGE_SAVE_ERROR</code> (500), <code>FORBIDDEN</code> (403).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -380,8 +405,85 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/projects/me/logo</span>
           <span class="auth-badge admin">admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Remove the current project logo.</p>
-      </div>"""),
+        <p style="margin-top:0.5rem;font-size:0.85rem">Removes the current logo and its file. Returns <code>{ logo_url: null }</code>. Errors: <code>LOGO_NOT_FOUND</code> (404, the project has no logo), <code>FORBIDDEN</code> (403).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/projects/verify</span>
+          <span class="auth-badge">public</span>
+        </div>
+        <p>State of an <code>api_key</code> before a session exists, so the widget picks its first screen. Query: <code>api_key</code>. Response: <code>{ status: "not_found" | "ready" | "domain_mismatch", maintenance }</code> (<code>maintenance</code> is true only with <code>ready</code> and the project in maintenance). With <code>enforce_domain</code> on, the first request that resolves a domain binds it to the project. 30 per minute per IP.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/projects/maintenance-status</span>
+          <span class="auth-badge">public</span>
+        </div>
+        <p>Maintenance state and the optional admin text. Query: <code>api_key</code>. Response: <code>{ maintenance, message }</code>. An unknown key, an inactive project and a domain that does not match all answer as a project without maintenance. Never binds the domain. 60 per minute per IP.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method patch">PUT</span>
+          <span class="path">/api/v1/projects/maintenance</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p>Turns maintenance on or off. Body: <code>{ enabled: boolean, message?: string }</code>. On: stores the text (trimmed, up to 200 characters, no control characters), expires every client and agent token issued before, and disconnects connected client and agent sockets after <code>maintenance:started</code>. Off: clears the text and sends <code>maintenance:ended</code> to connected admins. Audited as <code>maintenance_changed</code>. Errors: <code>FORBIDDEN</code> (403), <code>VALIDATION_ERROR</code> (400 wrong type or unknown field, 422 invalid text).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/projects/currency</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p>Default currency of the project and the closed list. Response: <code>{ default, supported, decimals }</code>. Any signed-in role.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method patch">PUT</span>
+          <span class="path">/api/v1/projects/currency</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p>Changes the default currency. Body: <code>{ default }</code>, an exact uppercase code of the list. It converts nothing. Errors: <code>CURRENCY_NOT_SUPPORTED</code> (422, with <code>supported</code>), <code>VALIDATION_ERROR</code> (400, not a text), <code>FORBIDDEN</code> (403). Audited as <code>currency_changed</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/projects/role-names</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p>Display names of the three roles per language: <code>{ role_names: { client, agent, admin } }</code>, each <code>{ es, en }</code> with <code>null</code> where the default applies. Any signed-in role.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method patch">PUT</span>
+          <span class="path">/api/v1/projects/role-names</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p>Changes role names per language. Body <code>{ client?, agent?, admin? }</code>, each <code>{ es?, en? }</code> or <code>null</code>. A missing role or language is not touched, <code>null</code> clears. Each name is 1 to 24 plain characters and the three names of one language cannot repeat. A real change emits <code>roles:updated</code> and is audited as <code>role_names_changed</code>. Errors: <code>ROLE_NAME_INVALID</code> (422), <code>ROLE_NAME_DUPLICATE</code> (422), <code>VALIDATION_ERROR</code> (400), <code>FORBIDDEN</code> (403).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/projects/role-names</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p>Resets the three names. Answers 204. With no custom names nothing is saved, audited or emitted; otherwise it emits <code>roles:updated</code> and is audited as <code>role_names_reset</code>.</p>
+      </div>
+"""),
+        ("settings", """      <h2>Project settings</h2>
+      <p>What an admin can configure per project, in one place: type and format, validation, error code, who can read it and which endpoint changes it. Read all of it with <code>GET /api/v1/projects/me</code> (admin). The public options also leave through <code>GET /api/v1/setup/branding</code>, with no login.</p>
+      <h3>How to change a setting</h3>
+      <p><code>PATCH /api/v1/projects/me</code> with <code>{ name?, settings?, enforce_domain? }</code> (admin only). <code>settings</code> is merged at the top level: a key you send replaces that key whole (<code>home_title</code> and <code>role_names</code> replace their whole map) and the keys you do not send keep their value. Every key that has a validator is checked before anything is written: one invalid key rejects the whole request with its error code and nothing is saved. For <code>button_label</code>, <code>position</code>, <code>button_style</code>, <code>theme</code> and <code>home_title</code>, <code>null</code> or an empty text removes the key.</p>
+      <h3>Keys of <code>settings</code></h3>
+      <div class="table-wrap"><table><thead><tr><th>Key</th><th>Type and format</th><th>Validation and error</th><th>Visible</th><th>Changed with</th></tr></thead><tbody><tr><td><code>theme</code></td><td>Theme id. One of <code>crew-dragon</code>, <code>light-clean</code>, <code>dark</code>, <code>cyber-soft</code>, <code>dusk</code>, <code>matrix</code>, <code>cyber-human</code>, <code>stranger-things</code>, <code>light</code>, <code>le-art</code>. Trimmed and lowercased; the obsolete <code>dark-dragon</code> is saved as <code>crew-dragon</code>.</td><td>Closed list. <code>null</code>, empty or only spaces removes it. <code>422 THEME_INVALID</code>.</td><td>Public: <code>theme</code> in <code>GET /setup/branding</code></td><td><code>PATCH /projects/me</code> <code>settings.theme</code></td></tr><tr><td><code>button_label</code></td><td>Text, 1 to 60 characters after trimming, no control characters, line breaks, <code>&lt;</code> or <code>&gt;</code>.</td><td><code>null</code> or empty removes it. <code>422 BUTTON_LABEL_INVALID</code>.</td><td>Public: <code>button_label</code></td><td><code>PATCH /projects/me</code> <code>settings.button_label</code></td></tr><tr><td><code>position</code></td><td>One of <code>bottom-right</code>, <code>bottom-left</code>, <code>top-right</code>, <code>top-left</code>. Trimmed and lowercased. The key is <code>position</code>.</td><td>Closed list. <code>null</code> or empty removes it. <code>422 POSITION_INVALID</code>.</td><td>Public: <code>position</code></td><td><code>PATCH /projects/me</code> <code>settings.position</code></td></tr><tr><td><code>button_style</code></td><td>One of <code>beacon</code>, <code>dot</code>, <code>outline</code>, <code>pill</code>, <code>neon</code>, <code>glass</code>, <code>hex</code>, <code>radar</code>, <code>bubble</code>. Trimmed and lowercased.</td><td>Closed list. <code>null</code> or empty removes it. <code>422 BUTTON_STYLE_INVALID</code>.</td><td>Public: <code>button_style</code></td><td><code>PATCH /projects/me</code> <code>settings.button_style</code></td></tr><tr><td><code>home_title</code></td><td>Object <code>{ es?, en? }</code>, each text 1 to 30 characters, same character rules as the label.</td><td>Replaces the whole map. <code>null</code>, <code>{}</code> or all empty removes it. <code>422 HOME_TITLE_INVALID</code> (unknown language, not a text, invalid text).</td><td>Public: <code>home_title</code> (<code>{ es, en }</code> or <code>null</code>)</td><td><code>PATCH /projects/me</code> <code>settings.home_title</code></td></tr><tr><td><code>role_names</code></td><td>Object <code>{ client?, agent?, admin? }</code>, each <code>{ es?, en? }</code> or <code>null</code>. Names 1 to 24 characters, same character rules.</td><td>No repeats inside one language (ignoring case and accents). <code>422 ROLE_NAME_INVALID</code>, <code>422 ROLE_NAME_DUPLICATE</code>, <code>400 VALIDATION_ERROR</code> for a wrong shape. <code>PUT</code> merges; <code>PATCH</code> replaces everything stored.</td><td>Any signed-in role, through <code>GET /projects/role-names</code>. Not public</td><td><code>PUT</code> and <code>DELETE /projects/role-names</code>, or <code>PATCH /projects/me</code> <code>settings.role_names</code></td></tr><tr><td><code>wallet_currency</code></td><td>Exact uppercase code of <code>USD</code>, <code>EUR</code>, <code>GBP</code>, <code>MXN</code>, <code>COP</code>, <code>CAD</code>, <code>AUD</code>, <code>BRL</code>, <code>ARS</code>, <code>CLP</code>, <code>PEN</code>.</td><td>Closed list; <code>null</code> and lowercase are rejected. <code>422 CURRENCY_NOT_SUPPORTED</code> (the body carries <code>supported</code>); <code>400 VALIDATION_ERROR</code> from <code>PUT</code> if it is not a text. Default <code>USD</code>.</td><td>Any signed-in role, through <code>GET /projects/currency</code>. Not public</td><td><code>PUT /projects/currency</code> <code>{ default }</code>, or <code>PATCH /projects/me</code> <code>settings.wallet_currency</code></td></tr><tr><td><code>logo_url</code></td><td>Path <code>/uploads/&lt;project id&gt;/branding/&lt;file&gt;</code> on the API server (prepend the API base URL).</td><td><code>PATCH</code> accepts only <code>null</code> (removes the logo and its file), the current value or an existing file of your own project. <code>422 LOGO_URL_INVALID</code>.</td><td>Public: <code>logo_url</code></td><td><code>POST</code> and <code>DELETE /projects/me/logo</code> (up to 2 MB, scaled to 512 px, saved as WebP)</td></tr><tr><td><code>language</code></td><td><code>en</code> or <code>es</code> at <code>POST /setup</code> (<code>400 VALIDATION_ERROR</code> otherwise).</td><td><strong>Not validated</strong> by <code>PATCH /projects/me</code>: any value is stored. The backend never reads it.</td><td>Admin only (<code>GET /projects/me</code>)</td><td><code>POST /setup</code>, or <code>PATCH /projects/me</code> <code>settings.language</code></td></tr></tbody></table></div>
+      <h3>Fields that are not in <code>settings</code></h3>
+      <div class="table-wrap"><table><thead><tr><th>Field</th><th>Validation</th><th>Visible</th><th>Changed with</th></tr></thead><tbody><tr><td><code>name</code></td><td>Trimmed. A blank value is ignored without an error. No length limit in <code>PATCH</code> (setup asks for 2 to 80).</td><td>Public: <code>project_name</code></td><td><code>PATCH /projects/me</code> <code>name</code></td></tr><tr><td><code>enforce_domain</code></td><td>Strict boolean, else <code>400 VALIDATION_ERROR</code>. A real change is audited as <code>project_domain_policy_changed</code>.</td><td>Admin only</td><td><code>PATCH /projects/me</code> <code>enforce_domain</code></td></tr><tr><td>Maintenance</td><td><code>enabled</code> strict boolean; <code>message</code> up to 200 characters, no control characters (<code>422 VALIDATION_ERROR</code>).</td><td>Public: <code>GET /projects/maintenance-status</code> and the <code>maintenance</code> flag of <code>GET /projects/verify</code></td><td><code>PUT /projects/maintenance</code></td></tr><tr><td><code>api_key</code></td><td>Generated by the server: <code>sproj_</code> plus 32 hex characters. 5 rotations per hour per project.</td><td>Admin only (it is public by design once in a page)</td><td><code>POST /projects/me/rotate-key</code></td></tr><tr><td><code>slug</code>, <code>domain</code>, <code>plan</code>, <code>is_active</code></td><td>Not editable through the API. The slug is generated by the server; the domain is bound by <code>/projects/verify</code> or <code>/setup</code>.</td><td>Admin only</td><td>No endpoint</td></tr></tbody></table></div>
+      <div class="callout important"><strong>Not validated</strong><p><code>PATCH /projects/me</code> accepts any other key inside <code>settings</code> and stores it as sent: only the keys above are checked, and <code>language</code> is the one known key with no validator. An unknown key is kept and returned by <code>GET /projects/me</code>, but nothing reads it and it never reaches <code>/setup/branding</code>.</p></div>
+      <h3>Who wins: project, widget prop and person</h3>
+      <p>The value saved by the admin wins over the prop of the same name in the widget, and a personal choice wins over the project.</p>
+      <ul><li><strong>Button label:</strong> project, then the <code>buttonLabel</code> prop, then the default text.</li><li><strong>Position:</strong> the person's own choice on that device, then the project, then the <code>position</code> prop, then <code>bottom-right</code>.</li><li><strong>Theme:</strong> the person's own theme (saved in their account), then the project, then the <code>theme</code> prop, then <code>crew-dragon</code>.</li><li><strong>Button style:</strong> the person's own choice on that device, then the project, then <code>beacon</code>.</li><li><strong>Home title and role names:</strong> the project text of the active language, else the default of that language.</li><li><strong>Interface language:</strong> the <code>locale</code> prop when it is <code>en</code> or <code>es</code>, else the person's own choice on that device, else the browser language, else <code>en</code>. The project <code>language</code> setting is not applied to visitors.</li></ul>"""),
         ("direct", """      <h2>Direct chats (Inbox)</h2>
       <p>A direct chat is one conversation per pair of users, with the room id <code>direct:{min_id}:{max_id}</code>. Only admins and agents start chats, with anyone in the project; clients see the chats opened with them in their Inbox and answer there. <strong>Only the two participants can read or write in it</strong>: no admin exception. Anyone else gets <code>404 NOT_FOUND</code> from these endpoints and <code>FORBIDDEN_ROOM</code> from the socket and from <code>GET /messages</code> and <code>POST /upload</code>. A closed chat is read only. Closed chats are deleted after the retention period (60 days by default); open ones are never deleted. The rules live in a pure state machine (<code>app/core/machines/direct_machine.py</code>) whose table is shared with the frontend.</p>
       <h3>Apps by role</h3>
@@ -595,9 +697,42 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <tr><td><code>direct:updated</code></td><td><code>{ chat }</code></td><td>Sent to the personal room (<code>user:&lt;id&gt;</code>) of each participant, with the chat as THAT user sees it (same shape as <code>GET /direct-chats</code> items): new message (unread count, last message, the chat reappears if it was deleted), close, reopen, read from another tab. Not sent to someone who deleted the chat</td></tr>
           <tr><td><code>direct:removed</code></td><td><code>{ id, room_id }</code></td><td>Sent to the personal room of the user who deleted the chat for themselves, so their other tabs remove it</td></tr>
           <tr><td><code>wallet:updated</code></td><td><code>{ user_id, balances }</code></td><td>Sent ONLY to the personal room of an account whose balance changed (order payment, counter-entry, admin top up, send or withdraw). Carries only that account balances</td></tr>
-          <tr><td><code>error</code></td><td><code>{ code }</code></td><td>See error codes section</td></tr>
+          <tr><td><code>ticket:updated</code></td><td><code>{ ticket }</code></td><td>A Support chat was created, edited (status, assignment) or unassigned. Sent to the room <code>ticket:&lt;id&gt;</code>, to the personal room of the owner and to <code>orders:board</code> (staff)</td></tr>
+          <tr><td><code>order:updated</code></td><td><code>{ order, action }</code></td><td><code>action</code> is <code>created</code> or <code>updated</code>. An order was created, edited, claimed, paid or received through the order intake. Sent ONLY to the room <code>orders:board</code>, which only agents and admins can join, so <code>payment_state</code> is included. Deleting an order does not emit it</td></tr>
+          <tr><td><code>roles:updated</code></td><td><code>{}</code></td><td>The role display names changed or were reset. Sent to every socket of the project, with no payload: reload <code>GET /projects/role-names</code></td></tr>
+          <tr><td><code>maintenance:started</code></td><td><code>{}</code></td><td>Maintenance was turned on. Sent to each connected non admin socket right before the server disconnects it</td></tr>
+          <tr><td><code>maintenance:ended</code></td><td><code>{}</code></td><td>Maintenance was turned off. Sent only to connected admin sockets</td></tr>
+          <tr><td><code>error</code></td><td><code>{ code, event? }</code></td><td>A rejected event. <code>RATE_LIMITED</code> for <code>message:send</code> and <code>message:load_more</code> (30 per user per 60 s each), <code>FORBIDDEN_ROOM</code>, <code>DIRECT_HIDDEN</code>, <code>AUTH_TOKEN_EXPIRED</code>. See error codes section</td></tr>
         </tbody>
       </table></div>"""),
+        ("rate-limits", """      <h2>Request limits</h2>
+      <p>Every limit the server applies, from the code. A blocked request answers <code>429 RATE_LIMITED</code> with the body <code>{ "error": { "code": "RATE_LIMITED" } }</code>; on a socket the answer is an <code>error</code> event with the same code. <code>Retry-After</code> (seconds) is sent only where the last column says so, and the server exposes it to browsers.</p>
+      <div class="table-wrap"><table><thead><tr><th>Limit</th><th>Applies to</th><th>Cap</th><th>Window</th><th>Scope</th><th>Retry-After</th></tr></thead><tbody><tr><td><code>login_ip</code></td><td><code>POST /auth/login</code></td><td>30 requests, every attempt counts</td><td>300 s</td><td>client IP</td><td>no</td></tr><tr><td><code>login_account</code></td><td><code>POST /auth/login</code></td><td>5 failed attempts (a success does not count)</td><td>300 s</td><td>email and project</td><td>no</td></tr><tr><td><code>register</code></td><td><code>POST /auth/register</code></td><td>2 per minute and 10 per hour per IP, 30 per minute for everyone, circuit breaker at 1000 accounts in 60 minutes</td><td>60 s or 3600 s</td><td>IP and global</td><td>30 to 300 s, in steps of 30, the same for every cause</td></tr><tr><td><code>captcha_generation</code></td><td><code>GET /auth/captcha</code></td><td>20 challenges</td><td>60 s</td><td>client IP</td><td>30 to 300 s</td></tr><tr><td><code>captcha_failures</code></td><td><code>POST /auth/register</code></td><td>10 wrong or reused captchas</td><td>600 s</td><td>client IP</td><td>30 to 300 s</td></tr><tr><td><code>setup</code></td><td><code>POST /setup</code></td><td>3 project creations</td><td>86400 s</td><td>client IP</td><td>no</td></tr><tr><td><code>verify</code></td><td><code>GET /projects/verify</code></td><td>30 requests</td><td>60 s</td><td>client IP</td><td>no</td></tr><tr><td><code>maintenance_status</code></td><td><code>GET /projects/maintenance-status</code></td><td>60 requests</td><td>60 s</td><td>client IP</td><td>no</td></tr><tr><td><code>rotate_key</code></td><td><code>POST /projects/me/rotate-key</code></td><td>5 rotations</td><td>3600 s</td><td>project</td><td>3600</td></tr><tr><td><code>preferences</code></td><td><code>PATCH /auth/me/preferences</code></td><td>30 saves</td><td>60 s</td><td>user</td><td>60</td></tr><tr><td><code>notes_write</code></td><td><code>POST</code>, <code>PATCH</code>, <code>DELETE /notes</code>, <code>PUT /notes/order</code></td><td>120 writes</td><td>60 s</td><td>user</td><td>60</td></tr><tr><td><code>order_claim</code></td><td><code>POST /orders/claim</code></td><td>5 failed claims per user and 20 per IP (an attempt is given back when it succeeds)</td><td>3600 s</td><td>user and IP</td><td>3600</td></tr><tr><td><code>export</code></td><td>The three <code>/export</code> endpoints</td><td>10 exports, shared</td><td>60 s</td><td>user</td><td>60</td></tr><tr><td><code>wallet_transfer</code></td><td><code>POST /wallet/transfer</code></td><td>60 operations</td><td>60 s</td><td>admin</td><td>60</td></tr><tr><td><code>direct_list</code></td><td><code>GET /direct-chats</code></td><td>60 requests</td><td>60 s</td><td>user</td><td>no</td></tr><tr><td><code>direct_open</code></td><td><code>POST /direct-chats</code></td><td>20 requests</td><td>60 s</td><td>user</td><td>no</td></tr><tr><td><code>direct_search</code></td><td><code>GET /direct-chats/search-users</code></td><td>30 requests</td><td>10 s</td><td>user</td><td>no</td></tr><tr><td><code>direct_action</code></td><td><code>close</code>, <code>reopen</code>, <code>read</code> and <code>DELETE</code> of a direct chat</td><td>60 requests, shared</td><td>60 s</td><td>user</td><td>no</td></tr><tr><td><code>server_key_ip_total</code></td><td><code>/integrations/orders</code></td><td>240 requests, valid or not</td><td>60 s</td><td>client IP</td><td>60</td></tr><tr><td><code>server_key_ip_failures</code></td><td><code>/integrations/orders</code></td><td>20 failed key checks</td><td>60 s</td><td>client IP</td><td>60</td></tr><tr><td><code>server_key</code></td><td><code>/integrations/orders</code></td><td>60 requests</td><td>60 s</td><td>server key</td><td>60</td></tr><tr><td><code>socket_message_send</code></td><td>Socket.IO <code>message:send</code></td><td>30 messages</td><td>60 s</td><td>user</td><td>error event, no header</td></tr><tr><td><code>socket_load_more</code></td><td>Socket.IO <code>message:load_more</code></td><td>30 requests</td><td>60 s</td><td>user</td><td>error event, no header</td></tr></tbody></table></div>
+      <div class="callout info"><strong>How the counters work</strong><p>The counters live in the memory of the single worker: they reset when the service restarts and are not shared between processes. Idle counters are also cleaned every 60 seconds, so a window longer than 60 seconds is an upper bound, not a guarantee. The login, sign-up and server key limits can be tuned with environment variables (see <a href="#en-operations">Operations and updates</a>); the rest are fixed in the code.</p></div>"""),
+        ("security-events", """      <h2>Security events</h2>
+      <p>Audit rows in the table <code>security_events</code>. There is no HTTP endpoint to read them yet: use <code>app.core.security_events.list_events</code> or SQL. Columns: <code>id</code>, <code>kind</code>, <code>severity</code> (<code>info</code>, <code>warning</code> or <code>critical</code>), <code>project_id</code> (<code>null</code> for global events), <code>ip</code>, <code>payload</code> (JSON), <code>created_at</code>, <code>resolved_at</code>. Payloads never carry free text, passwords, tokens, full keys, filters, message content or a domain received from outside. Rows are purged after <code>SECURITY_EVENTS_RETENTION_DAYS</code> (default 180).</p>
+      <div class="table-wrap"><table><thead><tr><th>Kind</th><th>Severity</th><th>Written when</th><th>Payload</th></tr></thead><tbody><tr><td><code>REGISTRATION_CIRCUIT_OPEN</code></td><td>critical</td><td>Accounts created in the last 60 minutes reached <code>REGISTER_GLOBAL_MAX_PER_HOUR</code>. It closes by itself and sets <code>resolved_at</code>.</td><td><code>triggered_at</code>, <code>window_seconds</code>, <code>limit</code>, <code>count_in_window</code>, <code>top_ips</code>, <code>top_projects</code>, <code>per_minute_peak</code>, <code>settings_snapshot</code>, <code>server_started_at</code>, <code>blocked_attempts</code>; on close also <code>closed_at</code>, <code>duration_seconds</code></td></tr><tr><td><code>REGISTRATION_RATE_LIMITED</code></td><td>warning</td><td>A sign-up was blocked by the per IP limit (scope <code>ip_minute</code> or <code>ip_hour</code>). <em>Aggregated.</em></td><td><code>scope</code>, <code>hits</code>, <code>limit</code>, <code>window_seconds</code></td></tr><tr><td><code>CAPTCHA_ABUSE</code></td><td>warning</td><td>An IP reached the captcha failure limit. <em>Aggregated.</em></td><td><code>scope</code>, <code>hits</code>, <code>limit</code>, <code>window_seconds</code></td></tr><tr><td><code>domain_mismatch</code></td><td>warning</td><td>Login, register or the socket handshake with <code>enforce_domain</code> on, from a domain that is not the project's (the scope is the surface). <em>Aggregated.</em></td><td><code>scope</code>, <code>hits</code>, <code>project_id</code>. Never the received domain</td></tr><tr><td><code>server_key_invalid</code></td><td>warning</td><td>A request to the order intake with a missing, malformed or unknown server key. <em>Aggregated.</em></td><td><code>scope</code>, <code>hits</code>, <code>key_prefix</code> (the first 12 characters sent, or <code>null</code>)</td></tr><tr><td><code>server_key_ip_denied</code></td><td>warning</td><td>A valid server key used from an IP outside its allowed list. <em>Aggregated.</em></td><td><code>scope</code> (the key id), <code>hits</code>, <code>key_prefix</code>, <code>key_id</code></td></tr><tr><td><code>order_claim_failed</code></td><td>warning</td><td>A buyer failed to claim an order. <em>Aggregated.</em></td><td><code>scope</code> (the user id), <code>hits</code>, <code>user_id</code>, <code>project_id</code>. Never the reference or the payment id</td></tr><tr><td><code>project_domain_policy_changed</code></td><td>warning</td><td>An admin turned <code>enforce_domain</code> on or off (only a real change).</td><td><code>user_id</code>, <code>enforce_domain</code></td></tr><tr><td><code>server_key_created</code></td><td>info</td><td>An admin created a server key.</td><td><code>key_prefix</code>, <code>key_id</code>, <code>actor_id</code>. Never the full key</td></tr><tr><td><code>server_key_revoked</code></td><td>info</td><td>An admin revoked a server key.</td><td><code>key_prefix</code>, <code>key_id</code>, <code>actor_id</code></td></tr><tr><td><code>order_claim_success</code></td><td>info</td><td>A buyer linked a guest order to their account.</td><td><code>user_id</code>, <code>order_id</code></td></tr><tr><td><code>project_key_rotated</code></td><td>info</td><td>An admin rotated the public <code>api_key</code>.</td><td><code>user_id</code>. Never the key</td></tr><tr><td><code>wallet_transfer</code></td><td>info</td><td>An admin topped up, sent or withdrew money (not an idempotent replay).</td><td><code>actor_id</code>, <code>operation</code>, <code>amount</code>, <code>currency</code>, <code>counterparty_id</code>. Never the concept</td></tr><tr><td><code>maintenance_changed</code></td><td>info</td><td>An admin turned maintenance on or off.</td><td><code>user_id</code>, <code>enabled</code>. Never the text</td></tr><tr><td><code>currency_changed</code></td><td>info</td><td>An admin changed the default currency with <code>PUT /projects/currency</code> (the <code>PATCH</code> route writes none).</td><td><code>user_id</code>, <code>from</code>, <code>to</code></td></tr><tr><td><code>role_names_changed</code></td><td>info</td><td>Role names really changed, through <code>PUT /projects/role-names</code> or <code>PATCH</code> <code>settings.role_names</code>.</td><td><code>user_id</code>, <code>roles</code>, <code>languages</code>. Never the texts</td></tr><tr><td><code>role_names_reset</code></td><td>info</td><td><code>DELETE /projects/role-names</code> cleared custom names.</td><td><code>user_id</code>, <code>roles</code></td></tr><tr><td><code>data_exported</code></td><td>info</td><td>Staff downloaded an Excel file (one row per file).</td><td><code>user_id</code>, <code>resource</code> (<code>orders</code>, <code>wallet_entries</code> or <code>wallet_accounts</code>), <code>rows</code>. Never the filters or the content</td></tr></tbody></table></div>
+      <div class="callout info"><strong>Aggregated events</strong><p>An aggregated kind writes one row per kind, IP and scope in each hour, with a <code>hits</code> counter that is flushed every 10 hits or 60 seconds. At most 200 new aggregated rows are created per hour: beyond that the hit is only counted in memory and logged.</p></div>"""),
+        ("operations", """      <h2>Operations and updates</h2>
+      <h3>Migrations</h3>
+      <p>They run by themselves. On every start the backend runs every file of <code>migrations/*.sql</code> in name order, after creating the database folder and the uploads folder if they are missing. There is no manual step.</p>
+      <p>Each script is safe to run again: it uses <code>IF NOT EXISTS</code> or carries one or more lines <code>-- skip-if: &lt;SELECT&gt;</code>. When the query returns a row, that block is already applied and is skipped. A script can carry several of those lines: each one opens its own block, run on its own, so a start that was cut in the middle finishes the script on the next start. The recent ones are <code>019_note_color.sql</code> (<code>notes.color</code>), <code>020_wallet_operations.sql</code> (three <code>wallet_entries</code> columns and an index, four blocks) and <code>021_user_preferences.sql</code> (<code>users.preferences</code>). Never edit an applied migration: a schema change is a new numbered file.</p>
+      <h3>Updating a server</h3>
+      <ol>
+        <li>Back up <code>backend/data</code> first (see below).</li>
+        <li><code>git pull</code> in the repository.</li>
+        <li><code>pip install -r requirements.txt</code> inside the backend virtualenv (today it adds <code>xlsxwriter</code>, used by the Excel exports). <code>scripts/linux/deploy.sh</code> does the pull, installs only when the requirements changed or newer releases exist, rolls back if the install or the import fails, and restarts.</li>
+        <li><code>sudo systemctl restart suportum</code>: gunicorn does not reload by itself. The migrations run in that start.</li>
+        <li>Check that <code>GET /api/v1/setup/health</code> answers <code>status: "ok"</code> and that <code>journalctl -u suportum -n 50</code> shows no error.</li>
+      </ol>
+      <h3>Backups and data folders</h3>
+      <p>The database and the uploads live inside the backend folder by default: <code>backend/data/suportum.db</code> and <code>backend/uploads/</code>. <code>DATABASE_URL</code> and <code>UPLOAD_DIR</code> override them. They are never in the operating system temp folder. Before updating copy <code>backend/data</code> (the SQLite file and its <code>-wal</code> and <code>-shm</code> files) and <code>backend/uploads</code>. For a consistent copy stop the service first, or use the <code>sqlite3</code> <code>.backup</code> command when the tool is installed. Keep the copy outside the repository.</p>
+      <h3>Branding by key</h3>
+      <p><code>GET /api/v1/setup/branding?api_key=&lt;public key&gt;</code> returns only the branding of that project (an unknown or inactive key answers every field <code>null</code>). Without the parameter it answers the oldest active project, so every widget should send it.</p>
+      <h3>CORS and allowed sites</h3>
+      <p>The server answers CORS by reflecting the <code>Origin</code> of the request with credentials allowed, on every route except <code>/api/v1/integrations/orders</code>, which never gets CORS headers. <code>CORS_ORIGINS</code> in <code>.env</code> is declared but not read. Which site may use a project is decided by <code>enforce_domain</code> and the bound domain (login, register, verify and the socket handshake), not by CORS.</p>
+      <h3>Environment variables</h3>
+      <div class="table-wrap"><table><thead><tr><th>Group</th><th>Variables (default)</th></tr></thead><tbody><tr><td>Required</td><td><code>SECRET_KEY</code></td></tr><tr><td>Paths</td><td><code>DATABASE_URL</code>, <code>UPLOAD_DIR</code> (empty means <code>backend/data/suportum.db</code> and <code>backend/uploads/</code>)</td></tr><tr><td>Sessions</td><td><code>ACCESS_TOKEN_EXPIRE_MINUTES</code> (15), <code>REFRESH_TOKEN_EXPIRE_DAYS</code> (1), <code>REFRESH_TOKEN_EXPIRE_MINUTES</code> (optional, wins over days), <code>SESSIONS_VALID_AFTER</code> (0, off), <code>SOCKET_AUTH_GRACE_SECONDS</code> (30)</td></tr><tr><td>Limits</td><td><code>LOGIN_RATE_LIMIT_MAX</code> (5), <code>LOGIN_RATE_LIMIT_WINDOW</code> (300), <code>LOGIN_IP_RATE_LIMIT_MAX</code> (30), <code>LOGIN_IP_RATE_LIMIT_WINDOW</code> (300), <code>SOCKET_MSG_RATE_MAX</code> (30), <code>SOCKET_MSG_RATE_WINDOW</code> (60), <code>REGISTER_*</code> and <code>CAPTCHA_*</code>, <code>SUPPORT_MAX_ACTIVE_CHATS</code> (3)</td></tr><tr><td>Retention</td><td><code>MESSAGE_RETENTION_DAYS</code> (60), <code>ACCOUNT_CREATIONS_RETENTION_DAYS</code> (7), <code>SECURITY_EVENTS_RETENTION_DAYS</code> (180)</td></tr><tr><td>Uploads</td><td><code>MAX_IMAGE_SIZE_MB</code> (10), <code>MAX_IMAGE_DIMENSION_PX</code> (1920), <code>MAX_LOGO_SIZE_MB</code> (2), <code>MAX_LOGO_DIMENSION_PX</code> (512)</td></tr><tr><td>Network</td><td><code>TRUSTED_PROXY_CIDRS</code> (empty means loopback and private ranges)</td></tr><tr><td>Other</td><td><code>ENVIRONMENT</code> (<code>production</code> hides <code>/docs</code>), <code>LOG_LEVEL</code>, <code>AWS_SES_*</code> (optional, welcome emails). <code>PORT</code> and <code>CORS_ORIGINS</code> are declared but not read</td></tr></tbody></table></div>"""),
         ("errors", """      <h2>Error codes</h2>
       <p>All HTTP error responses: <code>{ "error": { "code": "ERROR_CODE" } }</code><br>
       Socket.IO errors: <code>{ "code": "ERROR_CODE" }</code></p>
@@ -804,14 +939,14 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
       </div>
       <div class="note">Los mensajes en tiempo real se entregan por el evento Socket.IO <code>message:new</code>, no por polling de este endpoint.</div>"""),
         ("tickets", """      <h2>Tickets</h2>
-      <p>Los clients ven solo sus tickets. Los agents ven los asignados a ellos. Los admins ven todos.</p>
+      <p>Un ticket es un chat de Soporte con su propia sala <code>ticket:{id}</code>. Los clientes ven solo los suyos. Los agentes ven los asignados a ellos y los que no tienen asignado. Los admins ven todos los del proyecto.</p>
       <div class="endpoint">
         <div class="endpoint-header">
           <span class="method get">GET</span>
           <span class="path">/api/v1/tickets</span>
           <span class="auth-badge required">Bearer</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Listar tickets. Query params: <code>status</code>, <code>priority</code>, <code>page</code>, <code>limit</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Lista los chats de Soporte, con el mensaje m&aacute;s reciente primero. El par&aacute;metro <code>mine=true</code> devuelve solo los chats que cre&oacute; quien consulta, para todos los roles. Responde <code>{ tickets, limits }</code>, donde <code>limits</code> es <code>{ active, max_active }</code>: los chats activos de quien consulta y el tope (<code>SUPPORT_MAX_ACTIVE_CHATS</code>, 3 por defecto).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -819,8 +954,16 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/tickets</span>
           <span class="auth-badge required">Bearer</span>
         </div>
-        <pre><code>{ "title": "...", "description": "...", "priority": "normal" }</code></pre>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Prioridad: <code>low</code> | <code>normal</code> | <code>high</code> | <code>urgent</code>. Retorna el ticket creado.</p>
+        <pre><code>multipart/form-data: title, first_message?, file?</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Crea un chat de Soporte con su primer mensaje en un solo paso, con estado <code>pending</code>. <code>title</code> es obligatorio (de 1 a 100 caracteres recortado). <code>first_message</code> es opcional (hasta 4000 caracteres) y puede ir vac&iacute;o si se env&iacute;a un <code>file</code> (una imagen, mismas reglas que <code>POST /upload</code>). Responde <code>201 { ticket }</code> y emite <code>ticket:updated</code>. Errores: <code>VALIDATION_ERROR</code> (400, sin t&iacute;tulo, t&iacute;tulo largo, o ni texto ni imagen), <code>MESSAGE_TOO_LONG</code> (400), <code>USER_BANNED</code> (403), <code>SUPPORT_LIMIT_REACHED</code> (409), <code>UPLOAD_TOO_LARGE</code>, <code>UPLOAD_TYPE_NOT_SUPPORTED</code>, <code>UPLOAD_CORRUPT</code>, <code>DB_ERROR</code> (500).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/tickets/{ticket_id}</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Un ticket. Lo pueden leer quien lo cre&oacute; y el staff, y un agente solo si est&aacute; asignado a &eacute;l o sin asignar. Cualquier otra persona recibe <code>404 NOT_FOUND</code>, nunca 403, para no revelar chats ajenos. Responde <code>{ ticket }</code>.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -846,6 +989,14 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         </div>
         <p style="margin-top:0.5rem;font-size:0.85rem">Desasigna un ticket (<code>agent_id</code> queda en null). Un admin desasigna a cualquiera, un agente solo sus propios tickets. Retorna <code>{ ticket }</code>, emite <code>ticket:updated</code> una vez, no cambia el estado ni agrega mensajes. Errores, gana el primer fallo: <code>FORBIDDEN</code> (403, cliente), <code>NOT_FOUND</code> (404, no existe o el agente no lo ve), <code>NOT_ASSIGNED</code> (409), <code>FORBIDDEN</code> (403, es agente y est&aacute; asignado a otra persona), <code>TICKET_FINAL</code> (409). <code>PATCH</code> no puede desasignar.</p>
       </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/tickets/{ticket_id}</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Borra el ticket. Solo admin. Responde <code>204</code> sin cuerpo. Errores: <code>FORBIDDEN</code> (403), <code>NOT_FOUND</code> (404).</p>
+      </div>
       __GUIDE_MACHINES_ES__"""),
         ("orders", """      <h2>&Oacute;rdenes</h2>
       <p>Los clients ven solo sus &oacute;rdenes. Agents y admins ven todas las del proyecto. Las &oacute;rdenes creadas desde el sitio de un comercio (ver "Recibir pagos") traen <code>source: "api"</code>, <code>reference</code> (<code>ORD-XXXXXXXX</code>), <code>payment_id</code>, <code>external_order_id</code> y <code>customer_email</code>, y pueden tener <code>client_id: null</code> (invitado), visibles solo para agents y admins hasta que el comprador la reclama (ver <code>POST /api/v1/orders/claim</code>). Las creadas desde el chat tienen <code>source: "chat"</code>.</p>
@@ -855,7 +1006,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/orders</span>
           <span class="auth-badge required">Bearer</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Lista &oacute;rdenes, las m&aacute;s nuevas primero.Lista &oacute;rdenes. El servidor filtra, busca, ordena y pagina; todos los par&aacute;metros son opcionales y uno inv&aacute;lido responde <code>400 VALIDATION_ERROR</code>. <code>status</code> y <code>type</code> (separados por coma, <code>type</code> hasta 20), <code>priority</code> (<code>low</code>, <code>normal</code>, <code>high</code>, <code>urgent</code>; sin prioridad cuenta como <code>normal</code>), <code>assignment</code> (<code>all</code>, <code>mine</code>, <code>unassigned</code>) y <code>source</code> (<code>chat</code>, <code>api</code>) para agents y admins, <code>agent_id</code> (<code>me</code> significa t&uacute;) y <code>client_id</code> para agents y admins, <code>q</code> (hasta 100 caracteres, ignora may&uacute;sculas y acentos: t&iacute;tulo, referencia con o sin <code>ORD-</code>, tipo, nombre del cliente y del agente, correo, id de pago, id externo), <code>sort</code> (<code>activity</code> por &uacute;ltima actualizaci&oacute;n, el valor por defecto, <code>created</code>, <code>amount</code>, <code>priority</code>), <code>dir</code> (<code>asc</code> o <code>desc</code>, por defecto <code>desc</code>), <code>limit</code> (por defecto 500; con <code>offset</code> o <code>sort</code> como m&aacute;ximo 200) y <code>offset</code> (por defecto 0). Las &oacute;rdenes sin valor van al final y <code>id</code> desempata. Un cliente solo ve sus propias &oacute;rdenes, sean cuales sean los par&aacute;metros. La respuesta es <code>{ orders, total, limit, offset, counts, types }</code>: <code>total</code> cuenta todas las coincidencias, <code>counts</code> es <code>{ pending, active, taken, completed, settled, cancelled }</code> con todos los filtros menos <code>status</code>, y <code>types</code> lista los tipos distintos (alfab&eacute;tico, hasta 50) con todos los filtros menos <code>type</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Lista &oacute;rdenes, las m&aacute;s nuevas primero. El servidor filtra, busca, ordena y pagina; todos los par&aacute;metros son opcionales y uno inv&aacute;lido responde <code>400 VALIDATION_ERROR</code>. <code>status</code> y <code>type</code> (separados por coma, <code>type</code> hasta 20), <code>priority</code> (<code>low</code>, <code>normal</code>, <code>high</code>, <code>urgent</code>; sin prioridad cuenta como <code>normal</code>), <code>assignment</code> (<code>all</code>, <code>mine</code>, <code>unassigned</code>) y <code>source</code> (<code>chat</code>, <code>api</code>) para agents y admins, <code>agent_id</code> (<code>me</code> significa t&uacute;) y <code>client_id</code> para agents y admins, <code>q</code> (hasta 100 caracteres, ignora may&uacute;sculas y acentos: t&iacute;tulo, referencia con o sin <code>ORD-</code>, tipo, nombre del cliente y del agente, correo, id de pago, id externo), <code>sort</code> (<code>activity</code> por &uacute;ltima actualizaci&oacute;n, el valor por defecto, <code>created</code>, <code>amount</code>, <code>priority</code>), <code>dir</code> (<code>asc</code> o <code>desc</code>, por defecto <code>desc</code>), <code>limit</code> (por defecto 500; con <code>offset</code> o <code>sort</code> como m&aacute;ximo 200) y <code>offset</code> (por defecto 0). Las &oacute;rdenes sin valor van al final y <code>id</code> desempata. Un cliente solo ve sus propias &oacute;rdenes, sean cuales sean los par&aacute;metros. La respuesta es <code>{ orders, total, limit, offset, counts, types }</code>: <code>total</code> cuenta todas las coincidencias, <code>counts</code> es <code>{ pending, active, taken, completed, settled, cancelled }</code> con todos los filtros menos <code>status</code>, y <code>types</code> lista los tipos distintos (alfab&eacute;tico, hasta 50) con todos los filtros menos <code>type</code>.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -902,6 +1053,14 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/orders/{order_id}</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Una orden. Un cliente solo recibe las suyas: la orden de otra persona es <code>404 NOT_FOUND</code>, nunca 403. Agentes y admins reciben cualquier orden del proyecto. <code>payment_state</code> se incluye solo para agentes y admins. Responde <code>{ order }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
           <span class="method patch">PATCH</span>
           <span class="path">/api/v1/orders/{order_id}</span>
           <span class="auth-badge admin">agent | admin</span>
@@ -918,14 +1077,22 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         <p style="margin-top:0.5rem;font-size:0.85rem">Borra una orden. Solo admin. Responde <code>204</code> sin cuerpo. Su <code>Idempotency-Key</code>, si ten&iacute;a una, queda libre otra vez.</p>
       </div>"""),
         ("users", """      <h2>Usuarios</h2>
-      <span class="auth-badge admin" style="font-size:0.8rem;padding:0.2rem 0.6rem;border-radius:8px;border:1px solid #f0883e66;color:#f0883e">Solo admin</span>
-      <div class="endpoint" style="margin-top:1rem">
+      <p>Un admin gestiona los usuarios del proyecto. Un agente puede listar usuarios y leer o editar solo los suyos. Un cliente puede leer o editar solo los suyos.</p>
+      <div class="endpoint">
         <div class="endpoint-header">
           <span class="method get">GET</span>
           <span class="path">/api/v1/users</span>
-          <span class="auth-badge admin">admin</span>
+          <span class="auth-badge admin">admin | agent</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Lista todos los usuarios del proyecto. Query params: <code>role</code>, <code>page</code>, <code>limit</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Todos los usuarios del proyecto, del m&aacute;s nuevo al m&aacute;s viejo, en una sola respuesta (sin par&aacute;metros ni paginaci&oacute;n). Un cliente recibe <code>403 FORBIDDEN</code>. El detalle del bloqueo (<code>banned_at</code>, <code>banned_by_username</code>, <code>banned_reason</code>, <code>ban_count</code>) se llena solo para el admin. Un agente recibe <code>null</code> en esos campos. Responde <code>{ users }</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/users/{user_id}</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Un usuario. Un admin puede leer a cualquiera del proyecto. Un agente o un cliente solo puede leerse a s&iacute; mismo: otro id es <code>403 FORBIDDEN</code>. Errores: <code>FORBIDDEN</code> (403), <code>USER_NOT_FOUND</code> (404).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -934,14 +1101,15 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="auth-badge admin">admin</span>
         </div>
         <pre><code>{ "email": "...", "username": "...", "password": "...", "role": "agent" }</code></pre>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Crea un usuario (y env&iacute;a el correo de bienvenida si el correo est&aacute; configurado). <code>role</code> es <code>client</code>, <code>agent</code> o <code>admin</code> (por defecto <code>client</code>); cualquier otro valor pasa a <code>client</code> sin error. Responde <code>201 { user }</code>. Errores: <code>FORBIDDEN</code> (403), <code>VALIDATION_ERROR</code> (400, correo, usuario o contrase&ntilde;a vac&iacute;os), <code>EMAIL_TAKEN</code> (409), <code>USERNAME_TAKEN</code> (409).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
           <span class="method patch">PATCH</span>
           <span class="path">/api/v1/users/{user_id}</span>
-          <span class="auth-badge admin">admin</span>
+          <span class="auth-badge required">Bearer</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Actualiza username, rol o estado activo.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Actualiza un usuario. Campos del cuerpo, todos opcionales: <code>username</code>, <code>password</code>, y solo para un admin <code>email</code>, <code>role</code>, <code>is_active</code>. Un admin puede editar a cualquiera. Un agente o un cliente solo puede editarse a s&iacute; mismo y solo <code>username</code> y <code>password</code> (<code>email</code>, <code>role</code> o <code>is_active</code> es <code>403 FORBIDDEN</code>). Un admin no puede degradarse ni desactivarse a s&iacute; mismo (403). Ascender a alguien a admin levanta un bloqueo activo, registrado como desbloqueo. Errores: <code>FORBIDDEN</code> (403), <code>USER_NOT_FOUND</code> (404), <code>VALIDATION_ERROR</code> (400, valor vac&iacute;o, rol desconocido o ning&uacute;n campo), <code>EMAIL_TAKEN</code> (409), <code>USERNAME_TAKEN</code> (409).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -949,7 +1117,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/users/{user_id}</span>
           <span class="auth-badge admin">admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Desactiva un usuario (soft delete).</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Desactiva al usuario (<code>is_active</code> en false, soft delete). Un admin no puede hacerlo a s&iacute; mismo. Responde <code>204</code> sin cuerpo. Errores: <code>FORBIDDEN</code> (403), <code>USER_NOT_FOUND</code> (404).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -993,7 +1161,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/projects/me</span>
           <span class="auth-badge admin">admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Obtiene metadatos del proyecto: nombre, slug, settings (tema, idioma, logo), plan, timestamps.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Metadatos del proyecto: <code>id</code>, <code>name</code>, <code>api_key</code>, <code>slug</code>, <code>settings</code> (todo el JSON, ver "Ajustes del proyecto"), <code>plan</code>, <code>is_active</code>, <code>enforce_domain</code>, <code>created_at</code>, <code>updated_at</code>.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -1007,7 +1175,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
         <p style="margin-top:0.5rem;font-size:0.85rem"><code>settings.button_style</code>: estilo por defecto del bot&oacute;n flotante del chat para todo usuario sin uno personal (llega a clientes y agentes por <code>GET /setup/branding</code>). Uno de <code>beacon</code>, <code>dot</code>, <code>outline</code>, <code>pill</code>, <code>neon</code>, <code>glass</code>, <code>hex</code>, <code>radar</code>, <code>bubble</code> (se normalizan may&uacute;sculas y espacios). <code>null</code>, vac&iacute;o o solo espacios lo quita. Cualquier otro valor es <code>422 BUTTON_STYLE_INVALID</code> y no se guarda nada.</p>
         <p style="margin-top:0.5rem;font-size:0.85rem"><code>enforce_domain</code> (booleano estricto, por defecto <code>true</code>, tambi&eacute;n lo devuelve <code>GET /projects/me</code>): con <code>true</code> el dominio se exige en <code>/projects/verify</code>, <code>POST /auth/login</code>, <code>POST /auth/register</code> y el handshake de Socket.IO (sin <code>Origin</code>/<code>Referer</code> se rechaza con la misma respuesta que una <code>api_key</code> inv&aacute;lida: <code>401 AUTH_INVALID_CREDENTIALS</code>, o <code>PROJECT_NOT_FOUND</code> en el handshake). Con <code>false</code> se apaga la validaci&oacute;n de dominio. Se acepta cualquier origen, incluso sin <code>Origin</code>/<code>Referer</code>, no se enlaza dominio y <code>/projects/verify</code> responde <code>ready</code>. Apagarlo deja la <code>api_key</code> como &uacute;nica protecci&oacute;n. Un valor no booleano responde <code>400 VALIDATION_ERROR</code>.</p>
         <p style="margin-top:0.5rem;font-size:0.85rem"><code>settings.logo_url</code> solo acepta <code>null</code> (quita el logo y su archivo), el valor actual, o la ruta exacta <code>/uploads/&lt;id de tu proyecto&gt;/branding/&lt;nombre de archivo&gt;</code> de un archivo que exista en tu propio proyecto (la que devolvi&oacute; <code>POST /projects/me/logo</code>). Cualquier otra cosa es <code>422 LOGO_URL_INVALID</code> y no se guarda nada del PATCH. Cambiar <code>settings.role_names</code> registra el mismo evento de seguridad <code>role_names_changed</code> que <code>PUT /projects/role-names</code>.</p>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Actualiza nombre o settings. Los settings se fusionan (las claves no enviadas se preservan).</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Actualiza el nombre o los ajustes (<code>name</code> se recorta y un valor vac&iacute;o se ignora). <code>settings</code> se fusiona en el primer nivel: una clave que env&iacute;as reemplaza esa clave completa (<code>home_title</code> y <code>role_names</code> reemplazan todo su mapa), y las claves que no env&iacute;as conservan su valor. Cada clave con validador se revisa antes de escribir: una clave inv&aacute;lida rechaza todo el PATCH con su c&oacute;digo de error y no se guarda nada. Ver "Ajustes del proyecto" para cada clave.</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -1023,7 +1191,7 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/projects/me/logo</span>
           <span class="auth-badge admin">admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Sube el logo del proyecto. <code>multipart/form-data</code>, campo <code>file</code>. Retorna <code>{ logo_url }</code>.</p>
+        <p style="margin-top:0.5rem;font-size:0.85rem">Sube el logo del proyecto. <code>multipart/form-data</code>, campo <code>file</code>. El tipo se valida por bytes m&aacute;gicos (JPEG, PNG, GIF o WebP), hasta <code>MAX_LOGO_SIZE_MB</code> (2 por defecto), se escala a <code>MAX_LOGO_DIMENSION_PX</code> (512 por defecto) y se guarda como WebP en <code>UPLOAD_DIR/&lt;project id&gt;/branding/</code>. El archivo del logo anterior se borra. Retorna <code>{ logo_url }</code>, relativo al servidor de la API. Errores: <code>UPLOAD_TOO_LARGE</code> (413), <code>UPLOAD_TYPE_NOT_SUPPORTED</code> (415), <code>UPLOAD_CORRUPT</code> (422), <code>IMAGE_SAVE_ERROR</code> (500), <code>FORBIDDEN</code> (403).</p>
       </div>
       <div class="endpoint">
         <div class="endpoint-header">
@@ -1031,8 +1199,85 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <span class="path">/api/v1/projects/me/logo</span>
           <span class="auth-badge admin">admin</span>
         </div>
-        <p style="margin-top:0.5rem;font-size:0.85rem">Elimina el logo actual del proyecto.</p>
-      </div>"""),
+        <p style="margin-top:0.5rem;font-size:0.85rem">Elimina el logo actual y su archivo. Responde <code>{ logo_url: null }</code>. Errores: <code>LOGO_NOT_FOUND</code> (404, el proyecto no tiene logo), <code>FORBIDDEN</code> (403).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/projects/verify</span>
+          <span class="auth-badge">public</span>
+        </div>
+        <p>Estado de una <code>api_key</code> antes de que exista una sesi&oacute;n, para que el widget elija su primera pantalla. Query: <code>api_key</code>. Respuesta: <code>{ status: "not_found" | "ready" | "domain_mismatch", maintenance }</code> (<code>maintenance</code> es verdadero solo con <code>ready</code> y el proyecto en mantenimiento). Con <code>enforce_domain</code> activo, la primera petici&oacute;n que resuelve un dominio lo enlaza al proyecto. 30 por minuto por IP.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/projects/maintenance-status</span>
+          <span class="auth-badge">public</span>
+        </div>
+        <p>Estado de mantenimiento y el texto opcional del admin. Query: <code>api_key</code>. Respuesta: <code>{ maintenance, message }</code>. Una clave desconocida, un proyecto inactivo y un dominio que no coincide responden como un proyecto sin mantenimiento. Nunca enlaza el dominio. 60 por minuto por IP.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method patch">PUT</span>
+          <span class="path">/api/v1/projects/maintenance</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p>Activa o apaga el mantenimiento. Cuerpo: <code>{ enabled: boolean, message?: string }</code>. Al activar: guarda el texto (recortado, hasta 200 caracteres, sin caracteres de control), vence todos los tokens de client y agent emitidos antes y desconecta los sockets de client y agent conectados tras <code>maintenance:started</code>. Al apagar: borra el texto y env&iacute;a <code>maintenance:ended</code> a los admin conectados. Se audita como <code>maintenance_changed</code>. Errores: <code>FORBIDDEN</code> (403), <code>VALIDATION_ERROR</code> (400 tipo incorrecto o campo desconocido, 422 texto inv&aacute;lido).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/projects/currency</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p>Moneda por defecto del proyecto y la lista cerrada. Respuesta: <code>{ default, supported, decimals }</code>. Cualquier rol con sesi&oacute;n.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method patch">PUT</span>
+          <span class="path">/api/v1/projects/currency</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p>Cambia la moneda por defecto. Cuerpo: <code>{ default }</code>, un c&oacute;digo exacto en may&uacute;sculas de la lista. No convierte nada. Errores: <code>CURRENCY_NOT_SUPPORTED</code> (422, con <code>supported</code>), <code>VALIDATION_ERROR</code> (400, no es texto), <code>FORBIDDEN</code> (403). Se audita como <code>currency_changed</code>.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method get">GET</span>
+          <span class="path">/api/v1/projects/role-names</span>
+          <span class="auth-badge required">Bearer</span>
+        </div>
+        <p>Nombres mostrados de los tres roles por idioma: <code>{ role_names: { client, agent, admin } }</code>, cada uno <code>{ es, en }</code> con <code>null</code> donde rige el nombre por defecto. Cualquier rol con sesi&oacute;n.</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method patch">PUT</span>
+          <span class="path">/api/v1/projects/role-names</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p>Cambia los nombres de rol por idioma. Cuerpo <code>{ client?, agent?, admin? }</code>, cada uno <code>{ es?, en? }</code> o <code>null</code>. Un rol o idioma ausente no se toca, <code>null</code> borra. Cada nombre tiene de 1 a 24 caracteres simples y los tres nombres de un idioma no pueden repetirse. Un cambio real emite <code>roles:updated</code> y se audita como <code>role_names_changed</code>. Errores: <code>ROLE_NAME_INVALID</code> (422), <code>ROLE_NAME_DUPLICATE</code> (422), <code>VALIDATION_ERROR</code> (400), <code>FORBIDDEN</code> (403).</p>
+      </div>
+      <div class="endpoint">
+        <div class="endpoint-header">
+          <span class="method delete">DELETE</span>
+          <span class="path">/api/v1/projects/role-names</span>
+          <span class="auth-badge admin">admin</span>
+        </div>
+        <p>Restablece los tres nombres. Responde 204. Sin nombres propios no se guarda, ni se audita, ni se avisa; si los hab&iacute;a emite <code>roles:updated</code> y se audita como <code>role_names_reset</code>.</p>
+      </div>
+"""),
+        ("settings", """      <h2>Ajustes del proyecto</h2>
+      <p>Lo que un admin puede configurar por proyecto, en un solo lugar: tipo y formato, validaci&oacute;n, c&oacute;digo de error, qui&eacute;n puede leerlo y qu&eacute; endpoint lo cambia. Todo se lee con <code>GET /api/v1/projects/me</code> (admin). Las opciones p&uacute;blicas tambi&eacute;n salen por <code>GET /api/v1/setup/branding</code>, sin iniciar sesi&oacute;n.</p>
+      <h3>C&oacute;mo cambiar un ajuste</h3>
+      <p><code>PATCH /api/v1/projects/me</code> con <code>{ name?, settings?, enforce_domain? }</code> (solo admin). <code>settings</code> se combina en el primer nivel: una clave que env&iacute;as reemplaza esa clave completa (<code>home_title</code> y <code>role_names</code> reemplazan todo su mapa) y las que no env&iacute;as conservan su valor. Cada clave que tiene validador se comprueba antes de escribir nada: una clave inv&aacute;lida rechaza toda la petici&oacute;n con su c&oacute;digo de error y no se guarda nada. En <code>button_label</code>, <code>position</code>, <code>button_style</code>, <code>theme</code> y <code>home_title</code>, <code>null</code> o un texto vac&iacute;o quita la clave.</p>
+      <h3>Claves de <code>settings</code></h3>
+      <div class="table-wrap"><table><thead><tr><th>Clave</th><th>Tipo y formato</th><th>Validaci&oacute;n y error</th><th>Visible</th><th>Se cambia con</th></tr></thead><tbody><tr><td><code>theme</code></td><td>Id de tema. Uno de <code>crew-dragon</code>, <code>light-clean</code>, <code>dark</code>, <code>cyber-soft</code>, <code>dusk</code>, <code>matrix</code>, <code>cyber-human</code>, <code>stranger-things</code>, <code>light</code>, <code>le-art</code>. Se recorta y pasa a min&uacute;sculas; el obsoleto <code>dark-dragon</code> se guarda como <code>crew-dragon</code>.</td><td>Lista cerrada. <code>null</code>, vac&iacute;o o solo espacios la quita. <code>422 THEME_INVALID</code>.</td><td>P&uacute;blica: <code>theme</code> en <code>GET /setup/branding</code></td><td><code>PATCH /projects/me</code> <code>settings.theme</code></td></tr><tr><td><code>button_label</code></td><td>Texto de 1 a 60 caracteres tras recortar, sin caracteres de control, saltos de l&iacute;nea, <code>&lt;</code> ni <code>&gt;</code>.</td><td><code>null</code> o vac&iacute;o la quita. <code>422 BUTTON_LABEL_INVALID</code>.</td><td>P&uacute;blica: <code>button_label</code></td><td><code>PATCH /projects/me</code> <code>settings.button_label</code></td></tr><tr><td><code>position</code></td><td>Una de <code>bottom-right</code>, <code>bottom-left</code>, <code>top-right</code>, <code>top-left</code>. Se recorta y pasa a min&uacute;sculas. La clave es <code>position</code>.</td><td>Lista cerrada. <code>null</code> o vac&iacute;o la quita. <code>422 POSITION_INVALID</code>.</td><td>P&uacute;blica: <code>position</code></td><td><code>PATCH /projects/me</code> <code>settings.position</code></td></tr><tr><td><code>button_style</code></td><td>Uno de <code>beacon</code>, <code>dot</code>, <code>outline</code>, <code>pill</code>, <code>neon</code>, <code>glass</code>, <code>hex</code>, <code>radar</code>, <code>bubble</code>. Se recorta y pasa a min&uacute;sculas.</td><td>Lista cerrada. <code>null</code> o vac&iacute;o la quita. <code>422 BUTTON_STYLE_INVALID</code>.</td><td>P&uacute;blica: <code>button_style</code></td><td><code>PATCH /projects/me</code> <code>settings.button_style</code></td></tr><tr><td><code>home_title</code></td><td>Objeto <code>{ es?, en? }</code>, cada texto de 1 a 30 caracteres, con las mismas reglas de caracteres que la etiqueta.</td><td>Reemplaza todo el mapa. <code>null</code>, <code>{}</code> o todo vac&iacute;o la quita. <code>422 HOME_TITLE_INVALID</code> (idioma desconocido, no es texto, texto inv&aacute;lido).</td><td>P&uacute;blica: <code>home_title</code> (<code>{ es, en }</code> o <code>null</code>)</td><td><code>PATCH /projects/me</code> <code>settings.home_title</code></td></tr><tr><td><code>role_names</code></td><td>Objeto <code>{ client?, agent?, admin? }</code>, cada uno <code>{ es?, en? }</code> o <code>null</code>. Nombres de 1 a 24 caracteres, con las mismas reglas de caracteres.</td><td>Sin repetidos dentro de un idioma (sin importar may&uacute;sculas ni acentos). <code>422 ROLE_NAME_INVALID</code>, <code>422 ROLE_NAME_DUPLICATE</code>, <code>400 VALIDATION_ERROR</code> si la forma es incorrecta. <code>PUT</code> combina; <code>PATCH</code> reemplaza todo lo guardado.</td><td>Cualquier rol con sesi&oacute;n, con <code>GET /projects/role-names</code>. No es p&uacute;blica</td><td><code>PUT</code> y <code>DELETE /projects/role-names</code>, o <code>PATCH /projects/me</code> <code>settings.role_names</code></td></tr><tr><td><code>wallet_currency</code></td><td>C&oacute;digo exacto en may&uacute;sculas de <code>USD</code>, <code>EUR</code>, <code>GBP</code>, <code>MXN</code>, <code>COP</code>, <code>CAD</code>, <code>AUD</code>, <code>BRL</code>, <code>ARS</code>, <code>CLP</code>, <code>PEN</code>.</td><td>Lista cerrada; <code>null</code> y las min&uacute;sculas se rechazan. <code>422 CURRENCY_NOT_SUPPORTED</code> (el cuerpo trae <code>supported</code>); <code>400 VALIDATION_ERROR</code> desde <code>PUT</code> si no es un texto. Por defecto <code>USD</code>.</td><td>Cualquier rol con sesi&oacute;n, con <code>GET /projects/currency</code>. No es p&uacute;blica</td><td><code>PUT /projects/currency</code> <code>{ default }</code>, o <code>PATCH /projects/me</code> <code>settings.wallet_currency</code></td></tr><tr><td><code>logo_url</code></td><td>Ruta <code>/uploads/&lt;id del proyecto&gt;/branding/&lt;archivo&gt;</code> en el servidor de la API (antepone la URL base de la API).</td><td><code>PATCH</code> solo acepta <code>null</code> (quita el logo y su archivo), el valor actual o un archivo existente de tu propio proyecto. <code>422 LOGO_URL_INVALID</code>.</td><td>P&uacute;blica: <code>logo_url</code></td><td><code>POST</code> y <code>DELETE /projects/me/logo</code> (hasta 2 MB, reducido a 512 px, guardado como WebP)</td></tr><tr><td><code>language</code></td><td><code>en</code> o <code>es</code> en <code>POST /setup</code> (<code>400 VALIDATION_ERROR</code> si no).</td><td><strong>No se valida</strong> en <code>PATCH /projects/me</code>: se guarda cualquier valor. El backend nunca lo lee.</td><td>Solo admin (<code>GET /projects/me</code>)</td><td><code>POST /setup</code>, o <code>PATCH /projects/me</code> <code>settings.language</code></td></tr></tbody></table></div>
+      <h3>Campos que no est&aacute;n en <code>settings</code></h3>
+      <div class="table-wrap"><table><thead><tr><th>Campo</th><th>Validaci&oacute;n</th><th>Visible</th><th>Se cambia con</th></tr></thead><tbody><tr><td><code>name</code></td><td>Se recorta. Un valor en blanco se ignora sin error. Sin l&iacute;mite de largo en <code>PATCH</code> (el setup pide de 2 a 80).</td><td>P&uacute;blico: <code>project_name</code></td><td><code>PATCH /projects/me</code> <code>name</code></td></tr><tr><td><code>enforce_domain</code></td><td>Booleano estricto, si no <code>400 VALIDATION_ERROR</code>. Un cambio real se audita como <code>project_domain_policy_changed</code>.</td><td>Solo admin</td><td><code>PATCH /projects/me</code> <code>enforce_domain</code></td></tr><tr><td>Mantenimiento</td><td><code>enabled</code> booleano estricto; <code>message</code> hasta 200 caracteres, sin caracteres de control (<code>422 VALIDATION_ERROR</code>).</td><td>P&uacute;blico: <code>GET /projects/maintenance-status</code> y el indicador <code>maintenance</code> de <code>GET /projects/verify</code></td><td><code>PUT /projects/maintenance</code></td></tr><tr><td><code>api_key</code></td><td>La genera el servidor: <code>sproj_</code> m&aacute;s 32 caracteres hexadecimales. 5 rotaciones por hora por proyecto.</td><td>Solo admin (es p&uacute;blica por dise&ntilde;o una vez en una p&aacute;gina)</td><td><code>POST /projects/me/rotate-key</code></td></tr><tr><td><code>slug</code>, <code>domain</code>, <code>plan</code>, <code>is_active</code></td><td>No se editan por la API. El slug lo genera el servidor; el dominio lo enlaza <code>/projects/verify</code> o <code>/setup</code>.</td><td>Solo admin</td><td>Sin endpoint</td></tr></tbody></table></div>
+      <div class="callout important"><strong>Sin validar</strong><p><code>PATCH /projects/me</code> acepta cualquier otra clave dentro de <code>settings</code> y la guarda tal cual: solo se comprueban las claves de arriba, y <code>language</code> es la &uacute;nica clave conocida sin validador. Una clave desconocida se conserva y la devuelve <code>GET /projects/me</code>, pero nada la lee y nunca llega a <code>/setup/branding</code>.</p></div>
+      <h3>Qui&eacute;n gana: proyecto, prop del widget y persona</h3>
+      <p>El valor que guarda el admin gana sobre el prop del mismo nombre en el widget, y una elecci&oacute;n personal gana sobre el proyecto.</p>
+      <ul><li><strong>Etiqueta del bot&oacute;n:</strong> el proyecto, luego el prop <code>buttonLabel</code>, luego el texto por defecto.</li><li><strong>Posici&oacute;n:</strong> la elecci&oacute;n de la persona en ese dispositivo, luego el proyecto, luego el prop <code>position</code>, luego <code>bottom-right</code>.</li><li><strong>Tema:</strong> el tema propio de la persona (guardado en su cuenta), luego el proyecto, luego el prop <code>theme</code>, luego <code>crew-dragon</code>.</li><li><strong>Estilo del bot&oacute;n:</strong> la elecci&oacute;n de la persona en ese dispositivo, luego el proyecto, luego <code>beacon</code>.</li><li><strong>T&iacute;tulo del inicio y nombres de rol:</strong> el texto del proyecto en el idioma activo, y si no el de ese idioma por defecto.</li><li><strong>Idioma de la interfaz:</strong> el prop <code>locale</code> si es <code>en</code> o <code>es</code>, si no la elecci&oacute;n de la persona en ese dispositivo, si no el idioma del navegador, si no <code>en</code>. El ajuste <code>language</code> del proyecto no se aplica a los visitantes.</li></ul>"""),
         ("direct", """      <h2>Chats directos (Buz&oacute;n)</h2>
       <p>Un chat directo es una conversaci&oacute;n por pareja de usuarios, con la sala <code>direct:{id_menor}:{id_mayor}</code>. Solo admin y agent inician chats, con cualquiera del proyecto; el client ve en su Buz&oacute;n los chats que le abrieron y responde ah&iacute;. <strong>Solo los dos participantes pueden leer o escribir</strong>: sin excepci&oacute;n para admin. Cualquier otra persona recibe <code>404 NOT_FOUND</code> en estos endpoints y <code>FORBIDDEN_ROOM</code> en el socket, en <code>GET /messages</code> y en <code>POST /upload</code>. Un chat cerrado es de solo lectura. Los chats cerrados se borran pasado el per&iacute;odo de retenci&oacute;n (60 d&iacute;as por defecto); los abiertos nunca se borran. Las reglas viven en una m&aacute;quina de estados pura (<code>app/core/machines/direct_machine.py</code>) cuya tabla se comparte con el frontend.</p>
       <h3>Apps por rol</h3>
@@ -1246,9 +1491,42 @@ REFERENCE: Dict[str, List[Tuple[str, str]]] = {
           <tr><td><code>direct:updated</code></td><td><code>{ chat }</code></td><td>Se env&iacute;a a la sala personal (<code>user:&lt;id&gt;</code>) de cada participante, con el chat tal como lo ve ESE usuario (misma forma que los items de <code>GET /direct-chats</code>): mensaje nuevo (no le&iacute;dos, &uacute;ltimo mensaje, el chat reaparece si estaba borrado), cierre, reapertura, lectura desde otra pesta&ntilde;a. No se env&iacute;a a quien borr&oacute; el chat</td></tr>
           <tr><td><code>direct:removed</code></td><td><code>{ id, room_id }</code></td><td>Se env&iacute;a a la sala personal de quien borr&oacute; el chat para s&iacute;, para que sus otras pesta&ntilde;as lo quiten</td></tr>
           <tr><td><code>wallet:updated</code></td><td><code>{ user_id, balances }</code></td><td>Se env&iacute;a SOLO a la sala personal de una cuenta cuyo saldo cambi&oacute; (pago de orden, contra-movimiento o transferencia del admin). Lleva solo los saldos de esa cuenta</td></tr>
-          <tr><td><code>error</code></td><td><code>{ code }</code></td><td>Ver secci&oacute;n de c&oacute;digos de error</td></tr>
+          <tr><td><code>ticket:updated</code></td><td><code>{ ticket }</code></td><td>Se cre&oacute; o edit&oacute; (estado, asignaci&oacute;n) un chat de Soporte, o se le quit&oacute; la asignaci&oacute;n. Se env&iacute;a a la sala <code>ticket:&lt;id&gt;</code>, a la sala personal de quien lo cre&oacute; y a <code>orders:board</code> (staff)</td></tr>
+          <tr><td><code>order:updated</code></td><td><code>{ order, action }</code></td><td><code>action</code> es <code>created</code> o <code>updated</code>. Se cre&oacute;, edit&oacute;, reclam&oacute;, pag&oacute; o recibi&oacute; una orden por la entrada de &oacute;rdenes. Se env&iacute;a SOLO a la sala <code>orders:board</code>, a la que solo entran agentes y admins, por eso incluye <code>payment_state</code>. Borrar una orden no lo emite</td></tr>
+          <tr><td><code>roles:updated</code></td><td><code>{}</code></td><td>Los nombres de los roles cambiaron o se restablecieron. Se env&iacute;a a todos los sockets del proyecto, sin datos: vuelve a leer <code>GET /projects/role-names</code></td></tr>
+          <tr><td><code>maintenance:started</code></td><td><code>{}</code></td><td>Se activ&oacute; el mantenimiento. Se env&iacute;a a cada socket conectado que no es admin justo antes de que el servidor lo desconecte</td></tr>
+          <tr><td><code>maintenance:ended</code></td><td><code>{}</code></td><td>Se desactiv&oacute; el mantenimiento. Se env&iacute;a solo a los sockets admin conectados</td></tr>
+          <tr><td><code>error</code></td><td><code>{ code, event? }</code></td><td>Un evento rechazado. <code>RATE_LIMITED</code> para <code>message:send</code> y <code>message:load_more</code> (30 por usuario cada 60 s), <code>FORBIDDEN_ROOM</code>, <code>DIRECT_HIDDEN</code>, <code>AUTH_TOKEN_EXPIRED</code>. Ver secci&oacute;n de c&oacute;digos de error</td></tr>
         </tbody>
       </table></div>"""),
+        ("rate-limits", """      <h2>L&iacute;mites de peticiones</h2>
+      <p>Todos los l&iacute;mites que aplica el servidor, sacados del c&oacute;digo. Una petici&oacute;n bloqueada responde <code>429 RATE_LIMITED</code> con el cuerpo <code>{ "error": { "code": "RATE_LIMITED" } }</code>; en un socket la respuesta es un evento <code>error</code> con el mismo c&oacute;digo. <code>Retry-After</code> (segundos) se env&iacute;a solo donde lo indica la &uacute;ltima columna, y el servidor lo expone a los navegadores.</p>
+      <div class="table-wrap"><table><thead><tr><th>L&iacute;mite</th><th>Se aplica a</th><th>Tope</th><th>Ventana</th><th>&Aacute;mbito</th><th>Retry-After</th></tr></thead><tbody><tr><td><code>login_ip</code></td><td><code>POST /auth/login</code></td><td>30 peticiones, cada intento cuenta</td><td>300 s</td><td>IP del cliente</td><td>no</td></tr><tr><td><code>login_account</code></td><td><code>POST /auth/login</code></td><td>5 intentos fallidos (un acierto no cuenta)</td><td>300 s</td><td>correo y proyecto</td><td>no</td></tr><tr><td><code>register</code></td><td><code>POST /auth/register</code></td><td>2 por minuto y 10 por hora por IP, 30 por minuto entre todos, interruptor de circuito a 1000 cuentas en 60 minutos</td><td>60 s o 3600 s</td><td>IP y global</td><td>30 a 300 s, de 30 en 30, igual para cualquier causa</td></tr><tr><td><code>captcha_generation</code></td><td><code>GET /auth/captcha</code></td><td>20 desaf&iacute;os</td><td>60 s</td><td>IP del cliente</td><td>30 a 300 s</td></tr><tr><td><code>captcha_failures</code></td><td><code>POST /auth/register</code></td><td>10 captchas err&oacute;neos o reutilizados</td><td>600 s</td><td>IP del cliente</td><td>30 a 300 s</td></tr><tr><td><code>setup</code></td><td><code>POST /setup</code></td><td>3 creaciones de proyecto</td><td>86400 s</td><td>IP del cliente</td><td>no</td></tr><tr><td><code>verify</code></td><td><code>GET /projects/verify</code></td><td>30 peticiones</td><td>60 s</td><td>IP del cliente</td><td>no</td></tr><tr><td><code>maintenance_status</code></td><td><code>GET /projects/maintenance-status</code></td><td>60 peticiones</td><td>60 s</td><td>IP del cliente</td><td>no</td></tr><tr><td><code>rotate_key</code></td><td><code>POST /projects/me/rotate-key</code></td><td>5 rotaciones</td><td>3600 s</td><td>proyecto</td><td>3600</td></tr><tr><td><code>preferences</code></td><td><code>PATCH /auth/me/preferences</code></td><td>30 guardados</td><td>60 s</td><td>usuario</td><td>60</td></tr><tr><td><code>notes_write</code></td><td><code>POST</code>, <code>PATCH</code>, <code>DELETE /notes</code>, <code>PUT /notes/order</code></td><td>120 escrituras</td><td>60 s</td><td>usuario</td><td>60</td></tr><tr><td><code>order_claim</code></td><td><code>POST /orders/claim</code></td><td>5 reclamos fallidos por usuario y 20 por IP (el intento se devuelve si acierta)</td><td>3600 s</td><td>usuario e IP</td><td>3600</td></tr><tr><td><code>export</code></td><td>Los tres endpoints <code>/export</code></td><td>10 exportaciones, compartidas</td><td>60 s</td><td>usuario</td><td>60</td></tr><tr><td><code>wallet_transfer</code></td><td><code>POST /wallet/transfer</code></td><td>60 operaciones</td><td>60 s</td><td>admin</td><td>60</td></tr><tr><td><code>direct_list</code></td><td><code>GET /direct-chats</code></td><td>60 peticiones</td><td>60 s</td><td>usuario</td><td>no</td></tr><tr><td><code>direct_open</code></td><td><code>POST /direct-chats</code></td><td>20 peticiones</td><td>60 s</td><td>usuario</td><td>no</td></tr><tr><td><code>direct_search</code></td><td><code>GET /direct-chats/search-users</code></td><td>30 peticiones</td><td>10 s</td><td>usuario</td><td>no</td></tr><tr><td><code>direct_action</code></td><td><code>close</code>, <code>reopen</code>, <code>read</code> y <code>DELETE</code> de un chat directo</td><td>60 peticiones, compartidas</td><td>60 s</td><td>usuario</td><td>no</td></tr><tr><td><code>server_key_ip_total</code></td><td><code>/integrations/orders</code></td><td>240 peticiones, v&aacute;lidas o no</td><td>60 s</td><td>IP del cliente</td><td>60</td></tr><tr><td><code>server_key_ip_failures</code></td><td><code>/integrations/orders</code></td><td>20 comprobaciones de clave fallidas</td><td>60 s</td><td>IP del cliente</td><td>60</td></tr><tr><td><code>server_key</code></td><td><code>/integrations/orders</code></td><td>60 peticiones</td><td>60 s</td><td>clave de servidor</td><td>60</td></tr><tr><td><code>socket_message_send</code></td><td>Socket.IO <code>message:send</code></td><td>30 mensajes</td><td>60 s</td><td>usuario</td><td>evento de error, sin cabecera</td></tr><tr><td><code>socket_load_more</code></td><td>Socket.IO <code>message:load_more</code></td><td>30 peticiones</td><td>60 s</td><td>usuario</td><td>evento de error, sin cabecera</td></tr></tbody></table></div>
+      <div class="callout info"><strong>C&oacute;mo funcionan los contadores</strong><p>Los contadores viven en la memoria del &uacute;nico worker: se reinician al reiniciar el servicio y no se comparten entre procesos. Los contadores inactivos tambi&eacute;n se limpian cada 60 segundos, as&iacute; que una ventana mayor a 60 segundos es un m&aacute;ximo, no una garant&iacute;a. Los l&iacute;mites de login, registro y claves de servidor se ajustan con variables de entorno (ver <a href="#es-operations">Operaci&oacute;n y actualizaci&oacute;n</a>); el resto est&aacute;n fijos en el c&oacute;digo.</p></div>"""),
+        ("security-events", """      <h2>Eventos de seguridad</h2>
+      <p>Filas de auditor&iacute;a en la tabla <code>security_events</code>. Todav&iacute;a no hay un endpoint HTTP para leerlas: usa <code>app.core.security_events.list_events</code> o SQL. Columnas: <code>id</code>, <code>kind</code>, <code>severity</code> (<code>info</code>, <code>warning</code> o <code>critical</code>), <code>project_id</code> (<code>null</code> en los eventos globales), <code>ip</code>, <code>payload</code> (JSON), <code>created_at</code>, <code>resolved_at</code>. Los datos nunca llevan texto libre, contrase&ntilde;as, tokens, claves completas, filtros, contenido de mensajes ni un dominio recibido de afuera. Las filas se purgan tras <code>SECURITY_EVENTS_RETENTION_DAYS</code> (180 por defecto).</p>
+      <div class="table-wrap"><table><thead><tr><th>Tipo</th><th>Severidad</th><th>Se escribe cuando</th><th>Datos</th></tr></thead><tbody><tr><td><code>REGISTRATION_CIRCUIT_OPEN</code></td><td>critical</td><td>Las cuentas creadas en los &uacute;ltimos 60 minutos llegaron a <code>REGISTER_GLOBAL_MAX_PER_HOUR</code>. Se cierra solo y pone <code>resolved_at</code>.</td><td><code>triggered_at</code>, <code>window_seconds</code>, <code>limit</code>, <code>count_in_window</code>, <code>top_ips</code>, <code>top_projects</code>, <code>per_minute_peak</code>, <code>settings_snapshot</code>, <code>server_started_at</code>, <code>blocked_attempts</code>; al cerrar tambi&eacute;n <code>closed_at</code>, <code>duration_seconds</code></td></tr><tr><td><code>REGISTRATION_RATE_LIMITED</code></td><td>warning</td><td>Un registro fue bloqueado por el l&iacute;mite por IP (&aacute;mbito <code>ip_minute</code> o <code>ip_hour</code>). <em>Agregado.</em></td><td><code>scope</code>, <code>hits</code>, <code>limit</code>, <code>window_seconds</code></td></tr><tr><td><code>CAPTCHA_ABUSE</code></td><td>warning</td><td>Una IP lleg&oacute; al l&iacute;mite de captchas fallidos. <em>Agregado.</em></td><td><code>scope</code>, <code>hits</code>, <code>limit</code>, <code>window_seconds</code></td></tr><tr><td><code>domain_mismatch</code></td><td>warning</td><td>Login, registro o el handshake del socket con <code>enforce_domain</code> activo, desde un dominio que no es el del proyecto (el &aacute;mbito es la superficie). <em>Agregado.</em></td><td><code>scope</code>, <code>hits</code>, <code>project_id</code>. Nunca el dominio recibido</td></tr><tr><td><code>server_key_invalid</code></td><td>warning</td><td>Una petici&oacute;n al ingreso de &oacute;rdenes con una clave de servidor ausente, mal formada o desconocida. <em>Agregado.</em></td><td><code>scope</code>, <code>hits</code>, <code>key_prefix</code> (los primeros 12 caracteres enviados, o <code>null</code>)</td></tr><tr><td><code>server_key_ip_denied</code></td><td>warning</td><td>Una clave de servidor v&aacute;lida usada desde una IP fuera de su lista permitida. <em>Agregado.</em></td><td><code>scope</code> (el id de la clave), <code>hits</code>, <code>key_prefix</code>, <code>key_id</code></td></tr><tr><td><code>order_claim_failed</code></td><td>warning</td><td>Un comprador fall&oacute; al reclamar una orden. <em>Agregado.</em></td><td><code>scope</code> (el id del usuario), <code>hits</code>, <code>user_id</code>, <code>project_id</code>. Nunca la referencia ni el id de pago</td></tr><tr><td><code>project_domain_policy_changed</code></td><td>warning</td><td>Un admin activ&oacute; o apag&oacute; <code>enforce_domain</code> (solo un cambio real).</td><td><code>user_id</code>, <code>enforce_domain</code></td></tr><tr><td><code>server_key_created</code></td><td>info</td><td>Un admin cre&oacute; una clave de servidor.</td><td><code>key_prefix</code>, <code>key_id</code>, <code>actor_id</code>. Nunca la clave completa</td></tr><tr><td><code>server_key_revoked</code></td><td>info</td><td>Un admin revoc&oacute; una clave de servidor.</td><td><code>key_prefix</code>, <code>key_id</code>, <code>actor_id</code></td></tr><tr><td><code>order_claim_success</code></td><td>info</td><td>Un comprador vincul&oacute; una orden de invitado a su cuenta.</td><td><code>user_id</code>, <code>order_id</code></td></tr><tr><td><code>project_key_rotated</code></td><td>info</td><td>Un admin rot&oacute; la <code>api_key</code> p&uacute;blica.</td><td><code>user_id</code>. Nunca la clave</td></tr><tr><td><code>wallet_transfer</code></td><td>info</td><td>Un admin recarg&oacute;, envi&oacute; o retir&oacute; dinero (no una repetici&oacute;n idempotente).</td><td><code>actor_id</code>, <code>operation</code>, <code>amount</code>, <code>currency</code>, <code>counterparty_id</code>. Nunca el concepto</td></tr><tr><td><code>maintenance_changed</code></td><td>info</td><td>Un admin activ&oacute; o apag&oacute; el mantenimiento.</td><td><code>user_id</code>, <code>enabled</code>. Nunca el texto</td></tr><tr><td><code>currency_changed</code></td><td>info</td><td>Un admin cambi&oacute; la moneda por defecto con <code>PUT /projects/currency</code> (la ruta <code>PATCH</code> no escribe ninguno).</td><td><code>user_id</code>, <code>from</code>, <code>to</code></td></tr><tr><td><code>role_names_changed</code></td><td>info</td><td>Los nombres de rol cambiaron de verdad, con <code>PUT /projects/role-names</code> o <code>PATCH</code> <code>settings.role_names</code>.</td><td><code>user_id</code>, <code>roles</code>, <code>languages</code>. Nunca los textos</td></tr><tr><td><code>role_names_reset</code></td><td>info</td><td><code>DELETE /projects/role-names</code> borr&oacute; nombres propios.</td><td><code>user_id</code>, <code>roles</code></td></tr><tr><td><code>data_exported</code></td><td>info</td><td>El staff descarg&oacute; un archivo de Excel (una fila por archivo).</td><td><code>user_id</code>, <code>resource</code> (<code>orders</code>, <code>wallet_entries</code> o <code>wallet_accounts</code>), <code>rows</code>. Nunca los filtros ni el contenido</td></tr></tbody></table></div>
+      <div class="callout info"><strong>Eventos agregados</strong><p>Un tipo agregado escribe una fila por tipo, IP y &aacute;mbito en cada hora, con un contador <code>hits</code> que se vuelca cada 10 aciertos o 60 segundos. Se crean como m&aacute;ximo 200 filas agregadas nuevas por hora: pasado ese tope el intento solo se cuenta en memoria y se registra en el log.</p></div>"""),
+        ("operations", """      <h2>Operaci&oacute;n y actualizaci&oacute;n</h2>
+      <h3>Migraciones</h3>
+      <p>Corren solas. En cada arranque el backend ejecuta todos los archivos de <code>migrations/*.sql</code> por orden de nombre, despu&eacute;s de crear la carpeta de la base de datos y la de uploads si faltan. No hay ning&uacute;n paso manual.</p>
+      <p>Cada script se puede ejecutar de nuevo sin riesgo: usa <code>IF NOT EXISTS</code> o lleva una o m&aacute;s l&iacute;neas <code>-- skip-if: &lt;SELECT&gt;</code>. Cuando la consulta devuelve una fila, ese bloque ya est&aacute; aplicado y se omite. Un script puede llevar varias de esas l&iacute;neas: cada una abre su propio bloque, que se ejecuta por separado, de modo que un arranque cortado a la mitad termina el script en el siguiente. Las recientes son <code>019_note_color.sql</code> (<code>notes.color</code>), <code>020_wallet_operations.sql</code> (tres columnas de <code>wallet_entries</code> y un &iacute;ndice, cuatro bloques) y <code>021_user_preferences.sql</code> (<code>users.preferences</code>). Nunca edites una migraci&oacute;n ya aplicada: un cambio de esquema es un archivo numerado nuevo.</p>
+      <h3>Actualizar un servidor</h3>
+      <ol>
+        <li>Haz primero una copia de <code>backend/data</code> (ver m&aacute;s abajo).</li>
+        <li><code>git pull</code> en el repositorio.</li>
+        <li><code>pip install -r requirements.txt</code> dentro del entorno virtual del backend (hoy suma <code>xlsxwriter</code>, que usan las exportaciones a Excel). <code>scripts/linux/deploy.sh</code> hace el pull, instala solo cuando cambiaron los requisitos o hay versiones nuevas, revierte si falla la instalaci&oacute;n o la importaci&oacute;n, y reinicia.</li>
+        <li><code>sudo systemctl restart suportum</code>: gunicorn no se recarga solo. Las migraciones corren en ese arranque.</li>
+        <li>Comprueba que <code>GET /api/v1/setup/health</code> responde <code>status: "ok"</code> y que <code>journalctl -u suportum -n 50</code> no muestra errores.</li>
+      </ol>
+      <h3>Copias de seguridad y carpetas de datos</h3>
+      <p>La base de datos y las subidas viven por defecto dentro de la carpeta del backend: <code>backend/data/suportum.db</code> y <code>backend/uploads/</code>. <code>DATABASE_URL</code> y <code>UPLOAD_DIR</code> las reemplazan. Nunca est&aacute;n en la carpeta temporal del sistema operativo. Antes de actualizar copia <code>backend/data</code> (el archivo SQLite y sus archivos <code>-wal</code> y <code>-shm</code>) y <code>backend/uploads</code>. Para una copia consistente det&eacute;n antes el servicio, o usa el comando <code>.backup</code> de <code>sqlite3</code> si la herramienta est&aacute; instalada. Guarda la copia fuera del repositorio.</p>
+      <h3>Marca por clave</h3>
+      <p><code>GET /api/v1/setup/branding?api_key=&lt;clave p&uacute;blica&gt;</code> devuelve solo la marca de ese proyecto (una clave desconocida o inactiva responde todos los campos <code>null</code>). Sin el par&aacute;metro responde el proyecto activo m&aacute;s antiguo, as&iacute; que todo widget deber&iacute;a enviarlo.</p>
+      <h3>CORS y sitios permitidos</h3>
+      <p>El servidor responde CORS reflejando el <code>Origin</code> de la petici&oacute;n con credenciales permitidas, en todas las rutas salvo <code>/api/v1/integrations/orders</code>, que nunca recibe cabeceras CORS. <code>CORS_ORIGINS</code> en <code>.env</code> est&aacute; declarada pero no se lee. Qu&eacute; sitio puede usar un proyecto lo deciden <code>enforce_domain</code> y el dominio enlazado (login, registro, verify y el handshake del socket), no CORS.</p>
+      <h3>Variables de entorno</h3>
+      <div class="table-wrap"><table><thead><tr><th>Grupo</th><th>Variables (valor por defecto)</th></tr></thead><tbody><tr><td>Obligatoria</td><td><code>SECRET_KEY</code></td></tr><tr><td>Rutas</td><td><code>DATABASE_URL</code>, <code>UPLOAD_DIR</code> (vac&iacute;as significan <code>backend/data/suportum.db</code> y <code>backend/uploads/</code>)</td></tr><tr><td>Sesiones</td><td><code>ACCESS_TOKEN_EXPIRE_MINUTES</code> (15), <code>REFRESH_TOKEN_EXPIRE_DAYS</code> (1), <code>REFRESH_TOKEN_EXPIRE_MINUTES</code> (opcional, manda sobre los d&iacute;as), <code>SESSIONS_VALID_AFTER</code> (0, apagado), <code>SOCKET_AUTH_GRACE_SECONDS</code> (30)</td></tr><tr><td>L&iacute;mites</td><td><code>LOGIN_RATE_LIMIT_MAX</code> (5), <code>LOGIN_RATE_LIMIT_WINDOW</code> (300), <code>LOGIN_IP_RATE_LIMIT_MAX</code> (30), <code>LOGIN_IP_RATE_LIMIT_WINDOW</code> (300), <code>SOCKET_MSG_RATE_MAX</code> (30), <code>SOCKET_MSG_RATE_WINDOW</code> (60), <code>REGISTER_*</code> y <code>CAPTCHA_*</code>, <code>SUPPORT_MAX_ACTIVE_CHATS</code> (3)</td></tr><tr><td>Retenci&oacute;n</td><td><code>MESSAGE_RETENTION_DAYS</code> (60), <code>ACCOUNT_CREATIONS_RETENTION_DAYS</code> (7), <code>SECURITY_EVENTS_RETENTION_DAYS</code> (180)</td></tr><tr><td>Subidas</td><td><code>MAX_IMAGE_SIZE_MB</code> (10), <code>MAX_IMAGE_DIMENSION_PX</code> (1920), <code>MAX_LOGO_SIZE_MB</code> (2), <code>MAX_LOGO_DIMENSION_PX</code> (512)</td></tr><tr><td>Red</td><td><code>TRUSTED_PROXY_CIDRS</code> (vac&iacute;a significa loopback y rangos privados)</td></tr><tr><td>Otras</td><td><code>ENVIRONMENT</code> (<code>production</code> oculta <code>/docs</code>), <code>LOG_LEVEL</code>, <code>AWS_SES_*</code> (opcionales, correos de bienvenida). <code>PORT</code> y <code>CORS_ORIGINS</code> est&aacute;n declaradas pero no se leen</td></tr></tbody></table></div>"""),
         ("errors", """      <h2>C&oacute;digos de error</h2>
       <p>Todas las respuestas de error HTTP: <code>{ "error": { "code": "CODIGO_DE_ERROR" } }</code><br>
       Errores Socket.IO: <code>{ "code": "CODIGO_DE_ERROR" }</code></p>

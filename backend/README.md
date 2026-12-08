@@ -22,8 +22,8 @@ REST API and WebSocket server for Suportum. Built with FastAPI, python-socketio,
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
-# Install dependencies (no version pins, always latest)
-pip install fastapi[standard] python-socketio aiosqlite python-jose passlib gunicorn uvicorn pillow pydantic-settings email-validator
+# Install dependencies (the list lives in requirements.txt, it includes xlsxwriter for the Excel exports)
+pip install -r requirements.txt
 
 # Copy environment file and fill in values
 Copy-Item .env.example .env
@@ -52,26 +52,22 @@ if ($pid) { Stop-Process -Id $pid -Force; Write-Host "Process $pid stopped" }
 
 ### Data Directories
 
-The backend stores data outside the project directory. The code directory contains only source code.
+By default the data lives inside the backend folder, never in the temp folder of the operating system (`/tmp` can be cleared on any reboot and would delete the production database and uploads).
 
-**Development (Windows):** data goes to `%TEMP%\suportum\` automatically. No configuration needed.
+| What | Default | Override |
+|---|---|---|
+| SQLite database (and its `-wal` and `-shm` files) | `backend/data/suportum.db` | `DATABASE_URL` |
+| Uploads (chat images and logos, one folder per project: `<project id>/chat/...` and `<project id>/branding/`) | `backend/uploads/` | `UPLOAD_DIR` |
 
-**Development (Linux/macOS):** data goes to `/tmp/suportum/` automatically. No configuration needed.
-
-**Production (VPS):** `/tmp` is cleared on reboot. Set persistent paths in `.env`:
+Both folders are created on start when they do not exist, so a server started on an empty machine works with no manual step. `data/` and `uploads/` are in `.gitignore`. To keep the data outside the repository (recommended in production) set absolute paths in `.env`:
 
 ```bash
-# Recommended paths for Oracle Cloud VPS (outside the project folder)
+# Example for the Oracle Cloud VPS
 DATABASE_URL=/home/opc/suportum-data/db/suportum.db
 UPLOAD_DIR=/home/opc/suportum-data/uploads
 ```
 
-Create the directories on first deploy:
-```bash
-mkdir -p /home/opc/suportum-data/db /home/opc/suportum-data/uploads
-```
-
-> Do not create `data/` or `uploads/` inside the project folder. Those belong in the OS temp dir (dev) or a persistent external path (production).
+> Back up `backend/data` (or the folder `DATABASE_URL` points to) before every update. See "Updating the server".
 
 ### Environment Variables
 
@@ -79,14 +75,28 @@ mkdir -p /home/opc/suportum-data/db /home/opc/suportum-data/uploads
 |---|---|
 | `PROJECT_NAME` | Display name for this instance |
 | `SECRET_KEY` | Secret for JWT signing (min 64 hex chars) |
-| `DATABASE_URL` | SQLite file path. Leave blank for OS temp default |
-| `UPLOAD_DIR` | Directory for uploaded images. Leave blank for OS temp default |
-| `CORS_ORIGINS` | Comma-separated allowed origins |
+| `DATABASE_URL` | SQLite file path. Leave blank for `backend/data/suportum.db` |
+| `UPLOAD_DIR` | Directory for uploaded images. Leave blank for `backend/uploads/` |
+| `CORS_ORIGINS` | Declared in `app/config.py` but NOT read by any code. CORS is answered by `app/core/cors.py`, which reflects the request `Origin`. Which site may use a project is decided by `enforce_domain` and the bound domain |
+| `PORT` | Declared but NOT read. The port is the one you pass to uvicorn or gunicorn (`--bind`) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Access token lifetime in minutes (default: 15) |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | Refresh token lifetime in days (default: 1) |
 | `REFRESH_TOKEN_EXPIRE_MINUTES` | Optional. If set, overrides `REFRESH_TOKEN_EXPIRE_DAYS` (refresh JWT and cookie max_age) |
 | `SESSIONS_VALID_AFTER` | Epoch seconds (default: 0 = off). Tokens issued before it are rejected with `AUTH_SESSION_REVOKED`. Set to now and restart to revoke every session |
 | `SOCKET_AUTH_GRACE_SECONDS` | Seconds an open socket with an expired token has to send `auth:refresh` before the server disconnects it (default: 30) |
+| `LOGIN_RATE_LIMIT_MAX`, `LOGIN_RATE_LIMIT_WINDOW` | Failed logins per email and project, and the window in seconds (default: 5 and 300) |
+| `LOGIN_IP_RATE_LIMIT_MAX`, `LOGIN_IP_RATE_LIMIT_WINDOW` | Login attempts per IP, and the window in seconds (default: 30 and 300) |
+| `SOCKET_MSG_RATE_MAX`, `SOCKET_MSG_RATE_WINDOW` | `message:send` per user and window in seconds (default: 30 and 60) |
+| `REGISTER_*`, `CAPTCHA_*` | Secure sign-up limits, circuit breaker and captcha. See "Secure Sign-up" below and the full list in `.env.example` |
+| `SUPPORT_MAX_ACTIVE_CHATS` | Active Support chats allowed per user (default: 3) |
+| `MAX_IMAGE_SIZE_MB`, `MAX_IMAGE_DIMENSION_PX` | Chat image size cap and longest side after compression (default: 10 and 1920) |
+| `MAX_LOGO_SIZE_MB`, `MAX_LOGO_DIMENSION_PX` | Project logo size cap and longest side (default: 2 and 512) |
+| `MESSAGE_RETENTION_DAYS` | Messages older than this are deleted with their files (default: 60) |
+| `ACCOUNT_CREATIONS_RETENTION_DAYS`, `SECURITY_EVENTS_RETENTION_DAYS` | Retention of the sign-up counters and of the security log (default: 7 and 180) |
+| `TRUSTED_PROXY_CIDRS` | Comma-separated CIDRs whose `CF-Connecting-IP` and `X-Forwarded-For` are trusted. Empty means loopback and private ranges (Nginx on the same host) |
+| `ENVIRONMENT` | `production` hides `/docs` |
+| `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `AWS_SES_*` | Optional. Without them the welcome emails are not sent and nothing fails |
 
 ### Session Control (duration and panic button)
 
@@ -146,6 +156,25 @@ gunicorn app.main:socket_app \
 > `--workers 1` is required: in-memory rate limiting and Socket.IO sessions are not shared across processes.
 > `--timeout 0` is required: WebSocket connections are long-lived.
 > Do not enable the gunicorn access log (`--access-logfile`): it records the full query string, and `GET /api/v1/orders?q=` carries emails and payment ids. The app has its own request logger that records only the path. Also set the Nginx `log_format` so it does not store query strings for `/api/v1/orders` (log `$uri` instead of `$request`, or turn `access_log` off for that location).
+
+### Updating the server
+
+Migrations are automatic: on every start the backend creates the data folders when missing and runs every `migrations/*.sql` in file name order. There is no manual step and no command. Each script is safe to run again (`IF NOT EXISTS`, or one or more `-- skip-if: <SELECT>` lines: when the SELECT returns a row that block is already applied and is skipped). The latest ones are `019_note_color.sql`, `020_wallet_operations.sql` and `021_user_preferences.sql`. Never edit an applied migration: a schema change is a new numbered file.
+
+```bash
+# VPS (bash)
+cp -a backend/data ~/suportum-backup-$(date +%F)          # 1. backup, outside the repository
+cd /home/opc/projects/suportum && git pull               # 2. code
+cd backend && source .venv/bin/activate
+pip install -r requirements.txt                          # 3. dependencies (today it adds xlsxwriter)
+sudo systemctl restart suportum                          # 4. restart: gunicorn does not reload by itself, the migrations run here
+curl -s https://chat.azanolabs.com/api/v1/setup/health   # 5. check: status ok
+journalctl -u suportum -n 50 --no-pager                  # no errors
+```
+
+`scripts/linux/deploy.sh` does steps 2 to 4 for you (pull, install only when `requirements.txt` changed or newer releases exist, rollback of packages and code when the install or the import fails, restart). For a consistent copy of the SQLite file stop the service first or use `sqlite3 <db> ".backup <file>"`; the `-wal` and `-shm` files belong to the database.
+
+Public branding: `GET /api/v1/setup/branding?api_key=<public key>` returns only that project's branding (an unknown or inactive key answers every field `null`). Without the parameter it answers the oldest active project, so every widget should send it.
 
 ---
 
@@ -381,6 +410,66 @@ Spec: `features/35-feature-excel-export.md`. Three downloads for the team (admin
 - Amounts are numbers in major units: the wallet integers (minor units) are divided by the decimals of the currency (CLP and COP have none) and `details.amount` is already in major units. Dates are real Excel dates in UTC. Bold header, frozen first row, autofilter and column widths.
 - Sheet safety: no user text becomes a formula. Every text is written with `write_string` (workbook with `strings_to_formulas`, `strings_to_numbers` and `strings_to_urls` off) and a text that starts with `=`, `+`, `-`, `@`, tab or carriage return gets a `'` in front, in case the file is exported to CSV. Tests: `tests/test_excel_export.py`.
 
+### Reference catalogs (b40)
+
+Spec: `features/40-feature-docs-refresh.md`. The full versions are served by the API itself: `/guide` (human page, EN and ES) and `/guide-ai` (JSON for tools and AI agents, keys `project_settings`, `rate_limits`, `security_events` and `operations`). The guardian test `tests/test_guide_coverage.py` fails when a route, a socket event or a security event kind of the code is missing from the guides.
+
+**Project settings.** Changed with `PATCH /api/v1/projects/me { name?, settings?, enforce_domain? }` (admin only). `settings` is merged at the top level: a key you send replaces that key whole (`home_title` and `role_names` replace their whole map) and keys you do not send keep their value. Every key with a validator is checked before anything is written: one invalid key rejects the whole PATCH with its code and nothing is saved. `null`, an empty text or only spaces removes `button_label`, `position`, `button_style`, `theme` and `home_title`.
+
+| Key | Type | Error code | Who sees it | Changed by |
+|---|---|---|---|---|
+| `theme` | closed list of ids | `THEME_INVALID` (422) | public, `GET /setup/branding` | PATCH |
+| `button_label` | text, trimmed, max 60 | `BUTTON_LABEL_INVALID` (422) | public | PATCH |
+| `position` | closed list of corners | `POSITION_INVALID` (422) | public | PATCH |
+| `button_style` | closed list of ids | `BUTTON_STYLE_INVALID` (422) | public | PATCH |
+| `home_title` | `{ es?, en? }`, 1 to 30 characters each | `HOME_TITLE_INVALID` (422) | public | PATCH |
+| `role_names` | `{ client?, agent?, admin? }`, each `{ es?, en? }` | `ROLE_NAME_INVALID`, `ROLE_NAME_DUPLICATE` (422), `VALIDATION_ERROR` (400) | any logged user | `PUT` and `DELETE /projects/role-names`, or PATCH |
+| `wallet_currency` | currency code from the closed list | `CURRENCY_NOT_SUPPORTED` (422) | any logged user | `PUT /projects/currency`, or PATCH |
+| `logo_url` | path under `/uploads/<project id>/branding/` | `LOGO_URL_INVALID` (422) | public | `POST` and `DELETE /projects/me/logo`, or PATCH `null` |
+| `language` | text, not validated | none | admin only | `POST /setup`, or PATCH |
+
+`name`, `enforce_domain`, `maintenance` and `api_key` are separate columns (`PATCH`, `PUT /projects/maintenance` and `POST /projects/me/rotate-key`). Any other key inside `settings` is stored as sent, returned by `GET /projects/me`, and never read nor sent to `/setup/branding`. When a widget prop has the same name, the value saved by the admin wins. The exact order for each option is in the package README, section "Who controls what".
+
+**Request limits.** Exceeded limits answer `429 { "error": { "code": "RATE_LIMITED" } }` (an error event `{ code: "RATE_LIMITED" }` on sockets). Buckets are in memory, per process: a restart clears them.
+
+| Limit | Applies to | Cap and window | Keyed by | `Retry-After` |
+|---|---|---|---|---|
+| `login_ip` | `POST /auth/login` | 30 attempts, 300 s | IP | no |
+| `login_account` | `POST /auth/login` | 5 failed attempts, 300 s | email and project | no |
+| `register` | `POST /auth/register` | 2 per minute and 10 per hour per IP, 30 per minute global | IP and global | 30 to 300 s, same answer for every cause |
+| `captcha_generation` | `GET /auth/captcha` | 20 challenges, 60 s | IP | 30 to 300 s |
+| `captcha_failures` | `POST /auth/register` | 10 wrong captchas, 600 s | IP | 30 to 300 s |
+| `setup` | `POST /setup` | 3 projects, 86400 s | IP | no |
+| `verify` | `GET /projects/verify` | 30, 60 s | IP | no |
+| `maintenance_status` | `GET /projects/maintenance-status` | 60, 60 s | IP | no |
+| `rotate_key` | `POST /projects/me/rotate-key` | 5, 3600 s | project | 3600 |
+| `preferences` | `PATCH /auth/me/preferences` | 30, 60 s | user | 60 |
+| `notes_write` | notes writes | 120, 60 s | user | 60 |
+| `order_claim` | `POST /orders/claim` | 5 failed per user and 20 per IP, 3600 s | user and IP | 3600 |
+| `export` | the three `/export` endpoints | 10, 60 s, shared | user | 60 |
+| `wallet_transfer` | `POST /wallet/transfer` | 60, 60 s | admin | 60 |
+| `direct_list`, `direct_open`, `direct_search`, `direct_action` | direct chats | 60, 20, 30 (10 s) and 60 per 60 s | user | no |
+| `server_key_ip_total`, `server_key_ip_failures`, `server_key` | `/integrations/orders` | 240, 20 failed and 60 per 60 s | IP, IP, server key | 60 |
+| `socket_message_send`, `socket_load_more` | `message:send`, `message:load_more` | 30, 60 s each | user | error event, no header |
+
+**Security events.** Rows of the table `security_events` (`kind`, `severity`, `project_id`, `ip`, `payload` JSON, `created_at`, `resolved_at`). There is no HTTP endpoint to read them yet: use `app.core.security_events.list_events` or SQL. Payloads never carry free text, passwords, tokens, full keys, filters or message content. Purged after `SECURITY_EVENTS_RETENTION_DAYS`; an open circuit event is never purged. Kinds marked "aggregated" write one row per kind, IP and scope per hour with a hit counter.
+
+| Kind | Severity | When |
+|---|---|---|
+| `REGISTRATION_CIRCUIT_OPEN` | critical | Accounts created in the last 60 min reached `REGISTER_GLOBAL_MAX_PER_HOUR`. Closes by itself |
+| `REGISTRATION_RATE_LIMITED`, `CAPTCHA_ABUSE` | warning, aggregated | A sign-up was blocked by the per IP limit, or an IP reached the captcha failure limit |
+| `domain_mismatch` | warning, aggregated | Login, register or the socket handshake with `enforce_domain` on from a domain that is not the project's |
+| `server_key_invalid`, `server_key_ip_denied` | warning, aggregated | A bad server key, or one used from an IP outside its allow list |
+| `order_claim_failed` | warning, aggregated | A buyer failed to claim an order. The reference and the payment id are never stored |
+| `project_domain_policy_changed` | warning | `enforce_domain` was really changed |
+| `server_key_created`, `server_key_revoked` | info | A server key was created or revoked |
+| `order_claim_success` | info | A buyer claimed an order |
+| `project_key_rotated` | info | The project `api_key` was rotated |
+| `wallet_transfer` | info | An admin top up, send or withdraw |
+| `maintenance_changed`, `currency_changed` | info | Maintenance or the default currency changed |
+| `role_names_changed`, `role_names_reset` | info | Role display names changed (also through `PATCH /projects/me`) or were reset. Never the texts |
+| `data_exported` | info | An Excel export was generated: `{ user_id, resource, rows }`, never the filters |
+
 ### Test Orders Seed Script
 
 `scripts\seed_orders.py` fills a project with 60 realistic orders (reproducible, fixed seed) for UI work. It reads the same database as the app (`DATABASE_URL`) and prints the path before acting. Seeded orders carry `"_seed": "orders-v1"` in `details`; created users are `seed_*` with `@seed.invalid` emails and cannot log in. Besides `details._seed`, every seeded order carries `idempotency_key = seed:orders-v1:NNN`, a column a chat client cannot set: `--clean` only deletes orders with both marks and `seed_*` users of role client or agent (never an admin), and a real order that merely copies `_seed` neither gets deleted nor blocks seeding. If the database is not the development default (`backend/data/suportum.db`) the script prints a warning and requires `--yes` to seed or clean. 12 of the 60 orders follow the API intake contract (`source = 'api'`, guest, `payment_id`, `external_order_id`, `customer_email`, `details.payment`, `details.items` as objects); the reference `ORD-XXXXXXXX` is derived by the backend, it is not seeded. `--clean-legacy` removes the orders of the previous script version (`source='chat'`, no `idempotency_key`, `_seed` and `details.reference` like `ORD-1xxx`, or details with only the mark) for the given project only, in one transaction, printing how many first; it can be combined with `--reset`, and seeding is refused while such orders exist.
@@ -536,8 +625,8 @@ Servidor REST y WebSocket para Suportum. Construido con FastAPI, python-socketio
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 
-# Instalar dependencias (sin fijar versiones, siempre la ultima)
-pip install fastapi[standard] python-socketio aiosqlite python-jose passlib gunicorn uvicorn pillow pydantic-settings email-validator
+# Instalar dependencias (la lista vive en requirements.txt, incluye xlsxwriter para las exportaciones a Excel)
+pip install -r requirements.txt
 
 # Copiar archivo de entorno y completar valores
 Copy-Item .env.example .env
@@ -565,25 +654,22 @@ if ($pid) { Stop-Process -Id $pid -Force; Write-Host "Proceso $pid detenido" }
 
 ### Directorios de Datos
 
-El backend guarda datos fuera del directorio del proyecto. La carpeta del proyecto contiene solo codigo.
+Por defecto los datos viven dentro de la carpeta del backend, nunca en el temp del sistema operativo (`/tmp` se puede limpiar en cualquier reinicio y borraria la base de datos y los uploads de produccion).
 
-**Desarrollo (Windows):** los datos van a `%TEMP%\suportum\` automaticamente. Sin configuracion.
+| Que | Por defecto | Se cambia con |
+|---|---|---|
+| Base SQLite (y sus archivos `-wal` y `-shm`) | `backend/data/suportum.db` | `DATABASE_URL` |
+| Uploads (imagenes de chat y logos, una carpeta por proyecto: `<project id>/chat/...` y `<project id>/branding/`) | `backend/uploads/` | `UPLOAD_DIR` |
 
-**Desarrollo (Linux/macOS):** los datos van a `/tmp/suportum/` automaticamente. Sin configuracion.
-
-**Produccion (VPS):** `/tmp` se borra al reiniciar. Definir rutas persistentes en `.env`:
+Las dos carpetas se crean al arrancar si no existen, asi que un servidor iniciado en una maquina vacia funciona sin pasos manuales. `data/` y `uploads/` estan en `.gitignore`. Para guardar los datos fuera del repositorio (recomendado en produccion) define rutas absolutas en `.env`:
 
 ```bash
+# Ejemplo para el VPS de Oracle Cloud
 DATABASE_URL=/home/opc/suportum-data/db/suportum.db
 UPLOAD_DIR=/home/opc/suportum-data/uploads
 ```
 
-Crear los directorios en el primer deploy:
-```bash
-mkdir -p /home/opc/suportum-data/db /home/opc/suportum-data/uploads
-```
-
-> No crear `data/` ni `uploads/` dentro del proyecto. Esas carpetas pertenecen al temp del OS (dev) o a una ruta persistente externa (produccion).
+> Haz copia de `backend/data` (o de la carpeta a la que apunte `DATABASE_URL`) antes de cada actualizacion. Ver "Actualizar el servidor".
 
 ### Variables de Entorno
 
@@ -591,14 +677,28 @@ mkdir -p /home/opc/suportum-data/db /home/opc/suportum-data/uploads
 |---|---|
 | `PROJECT_NAME` | Nombre de esta instancia |
 | `SECRET_KEY` | Secreto para firma JWT (minimo 64 caracteres hex) |
-| `DATABASE_URL` | Ruta del archivo SQLite. Dejar vacio para default del OS |
-| `UPLOAD_DIR` | Directorio de imagenes. Dejar vacio para default del OS |
-| `CORS_ORIGINS` | Origenes CORS permitidos, separados por comas |
+| `DATABASE_URL` | Ruta del archivo SQLite. Dejar vacio para `backend/data/suportum.db` |
+| `UPLOAD_DIR` | Directorio de imagenes. Dejar vacio para `backend/uploads/` |
+| `CORS_ORIGINS` | Declarada en `app/config.py` pero NINGUN codigo la lee. El CORS lo responde `app/core/cors.py`, que refleja el `Origin` de la peticion. Que sitio puede usar un proyecto lo deciden `enforce_domain` y el dominio vinculado |
+| `PORT` | Declarada pero NO se lee. El puerto es el que pasas a uvicorn o gunicorn (`--bind`) |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | Duracion del access token en minutos (default: 15) |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | Duracion del refresh token en dias (default: 1) |
 | `REFRESH_TOKEN_EXPIRE_MINUTES` | Opcional. Si se define, manda sobre `REFRESH_TOKEN_EXPIRE_DAYS` (JWT de refresh y max_age de la cookie) |
 | `SESSIONS_VALID_AFTER` | Epoch en segundos (default: 0 = sin corte). Los tokens emitidos antes se rechazan con `AUTH_SESSION_REVOKED`. Definirlo a ahora y reiniciar revoca todas las sesiones |
 | `SOCKET_AUTH_GRACE_SECONDS` | Segundos que un socket con token vencido tiene para mandar `auth:refresh` antes de que el servidor lo desconecte (default: 30) |
+| `LOGIN_RATE_LIMIT_MAX`, `LOGIN_RATE_LIMIT_WINDOW` | Logins fallidos por correo y proyecto, y la ventana en segundos (default: 5 y 300) |
+| `LOGIN_IP_RATE_LIMIT_MAX`, `LOGIN_IP_RATE_LIMIT_WINDOW` | Intentos de login por IP, y la ventana en segundos (default: 30 y 300) |
+| `SOCKET_MSG_RATE_MAX`, `SOCKET_MSG_RATE_WINDOW` | `message:send` por usuario y ventana en segundos (default: 30 y 60) |
+| `REGISTER_*`, `CAPTCHA_*` | Limites del registro seguro, interruptor de circuito y captcha. Ver "Registro seguro" abajo y la lista completa en `.env.example` |
+| `SUPPORT_MAX_ACTIVE_CHATS` | Chats de Soporte activos permitidos por usuario (default: 3) |
+| `MAX_IMAGE_SIZE_MB`, `MAX_IMAGE_DIMENSION_PX` | Tope de tamano de la imagen de chat y lado mayor tras comprimir (default: 10 y 1920) |
+| `MAX_LOGO_SIZE_MB`, `MAX_LOGO_DIMENSION_PX` | Tope de tamano del logo del proyecto y lado mayor (default: 2 y 512) |
+| `MESSAGE_RETENTION_DAYS` | Los mensajes mas viejos se borran con sus archivos (default: 60) |
+| `ACCOUNT_CREATIONS_RETENTION_DAYS`, `SECURITY_EVENTS_RETENTION_DAYS` | Retencion de los contadores de registro y del log de seguridad (default: 7 y 180) |
+| `TRUSTED_PROXY_CIDRS` | CIDR separados por coma cuyos `CF-Connecting-IP` y `X-Forwarded-For` se creen. Vacio significa loopback y rangos privados (Nginx en el mismo host) |
+| `ENVIRONMENT` | `production` oculta `/docs` |
+| `LOG_LEVEL` | `DEBUG`, `INFO`, `WARNING` o `ERROR` |
+| `AWS_SES_*` | Opcional. Sin ellas no se envian los correos de bienvenida y nada falla |
 
 ### Control de Sesión (duración y botón de pánico)
 
@@ -658,6 +758,25 @@ gunicorn app.main:socket_app \
 > `--workers 1` es obligatorio: el rate limiting en memoria y las sesiones de Socket.IO no se comparten entre procesos.
 > `--timeout 0` es obligatorio: las conexiones WebSocket son de larga duracion.
 > No actives el access log de gunicorn (`--access-logfile`): registra el query string completo y `GET /api/v1/orders?q=` lleva correos e ids de pago. La app tiene su propio registro de peticiones que guarda solo el path. Ajusta también el `log_format` de Nginx para no guardar query strings en `/api/v1/orders` (registrar `$uri` en lugar de `$request`, o apagar `access_log` en ese location).
+
+### Actualizar el servidor
+
+Las migraciones son automáticas: en cada arranque el backend crea las carpetas de datos si faltan y ejecuta cada `migrations/*.sql` en orden de nombre. No hay paso manual ni comando. Cada script se puede repetir sin riesgo (`IF NOT EXISTS`, o una o más líneas `-- skip-if: <SELECT>`: cuando el SELECT devuelve una fila ese bloque ya está aplicado y se omite). Las últimas son `019_note_color.sql`, `020_wallet_operations.sql` y `021_user_preferences.sql`. Nunca edites una migración ya aplicada: un cambio de esquema es un archivo nuevo con número.
+
+```bash
+# VPS (bash)
+cp -a backend/data ~/suportum-backup-$(date +%F)          # 1. copia, fuera del repositorio
+cd /home/opc/projects/suportum && git pull               # 2. código
+cd backend && source .venv/bin/activate
+pip install -r requirements.txt                          # 3. dependencias (hoy agrega xlsxwriter)
+sudo systemctl restart suportum                          # 4. reinicio: gunicorn no recarga solo, aquí corren las migraciones
+curl -s https://chat.azanolabs.com/api/v1/setup/health   # 5. comprobar: status ok
+journalctl -u suportum -n 50 --no-pager                  # sin errores
+```
+
+`scripts/linux/deploy.sh` hace los pasos 2 a 4 por ti (pull, instalación solo si cambió `requirements.txt` o hay versiones nuevas, reversión de paquetes y código si falla la instalación o el import, reinicio). Para una copia consistente del archivo SQLite detén el servicio antes o usa `sqlite3 <db> ".backup <archivo>"`; los archivos `-wal` y `-shm` pertenecen a la base.
+
+Branding público: `GET /api/v1/setup/branding?api_key=<clave pública>` devuelve solo el branding de ese proyecto (una clave desconocida o inactiva responde todos los campos `null`). Sin el parámetro responde el proyecto activo más antiguo, por eso todo widget debería enviarlo.
 
 ---
 
@@ -892,6 +1011,66 @@ Spec: `features/35-feature-excel-export.md`. Tres descargas para el equipo (admi
 - Una hoja por archivo. Órdenes: referencia (`ORD-XXXXXXXX`), título, tipo, estado, prioridad, importe y moneda (de `details`), cliente, agente, origen, estado de pago, correo del cliente, referencia externa (`external_order_id`), creada, actualizada, entrega estimada. Movimientos: fecha, tipo, operación, importe, moneda, concepto (los códigos `ORDER_PAYMENT` y `ORDER_REVERSAL` traducidos), orden (título, o la referencia). Cuentas: usuario, correo, rol y una columna de saldo por cada moneda con movimientos entre las cuentas exportadas (primero la del proyecto). Los encabezados de cliente y agente de la hoja de órdenes usan los nombres de rol.
 - Los importes son números en unidades mayores: los enteros del wallet (unidades menores) se dividen por los decimales de la moneda (CLP y COP no tienen) y `details.amount` ya está en unidades mayores. Las fechas son fechas reales de Excel en UTC. Encabezado en negrita, primera fila inmovilizada, autofiltro y anchos de columna.
 - Seguridad de la hoja: ningún texto de usuario se vuelve fórmula. Todo texto se escribe con `write_string` (libro con `strings_to_formulas`, `strings_to_numbers` y `strings_to_urls` apagados) y un texto que empieza por `=`, `+`, `-`, `@`, tabulador o retorno de carro lleva un `'` delante, por si el archivo se reexporta a CSV. Pruebas: `tests/test_excel_export.py`.
+
+### Catálogos de referencia (b40)
+
+Especificación: `features/40-feature-docs-refresh.md`. Las versiones completas las sirve la propia API: `/guide` (página para personas, EN y ES) y `/guide-ai` (JSON para herramientas y agentes de IA, claves `project_settings`, `rate_limits`, `security_events` y `operations`). La prueba guardiana `tests/test_guide_coverage.py` falla cuando una ruta, un evento de socket o un tipo de evento de seguridad del código falta en las guías.
+
+**Ajustes del proyecto.** Se cambian con `PATCH /api/v1/projects/me { name?, settings?, enforce_domain? }` (solo admin). `settings` se fusiona en el primer nivel: una clave que envías reemplaza esa clave completa (`home_title` y `role_names` reemplazan todo su mapa) y las claves que no envías conservan su valor. Cada clave con validador se revisa antes de escribir: una clave inválida rechaza todo el PATCH con su código y no se guarda nada. `null`, un texto vacío o solo espacios quita `button_label`, `position`, `button_style`, `theme` y `home_title`.
+
+| Clave | Tipo | Código de error | Quién la ve | Se cambia con |
+|---|---|---|---|---|
+| `theme` | lista cerrada de ids | `THEME_INVALID` (422) | pública, `GET /setup/branding` | PATCH |
+| `button_label` | texto, recortado, máx. 60 | `BUTTON_LABEL_INVALID` (422) | pública | PATCH |
+| `position` | lista cerrada de esquinas | `POSITION_INVALID` (422) | pública | PATCH |
+| `button_style` | lista cerrada de ids | `BUTTON_STYLE_INVALID` (422) | pública | PATCH |
+| `home_title` | `{ es?, en? }`, de 1 a 30 caracteres cada uno | `HOME_TITLE_INVALID` (422) | pública | PATCH |
+| `role_names` | `{ client?, agent?, admin? }`, cada uno `{ es?, en? }` | `ROLE_NAME_INVALID`, `ROLE_NAME_DUPLICATE` (422), `VALIDATION_ERROR` (400) | cualquier usuario con sesión | `PUT` y `DELETE /projects/role-names`, o PATCH |
+| `wallet_currency` | código de moneda de la lista cerrada | `CURRENCY_NOT_SUPPORTED` (422) | cualquier usuario con sesión | `PUT /projects/currency`, o PATCH |
+| `logo_url` | ruta bajo `/uploads/<project id>/branding/` | `LOGO_URL_INVALID` (422) | pública | `POST` y `DELETE /projects/me/logo`, o PATCH `null` |
+| `language` | texto, sin validar | ninguno | solo admin | `POST /setup`, o PATCH |
+
+`name`, `enforce_domain`, `maintenance` y `api_key` son columnas aparte (`PATCH`, `PUT /projects/maintenance` y `POST /projects/me/rotate-key`). Cualquier otra clave dentro de `settings` se guarda tal cual, la devuelve `GET /projects/me`, y nada la lee ni la envía a `/setup/branding`. Cuando una prop del widget tiene el mismo nombre, gana el valor guardado por el admin. El orden exacto de cada opción está en el README del paquete, sección "Quién controla qué".
+
+**Límites de peticiones.** Un límite superado responde `429 { "error": { "code": "RATE_LIMITED" } }` (un evento de error `{ code: "RATE_LIMITED" }` en sockets). Los contadores viven en memoria, por proceso: un reinicio los borra.
+
+| Límite | Aplica a | Tope y ventana | Clave | `Retry-After` |
+|---|---|---|---|---|
+| `login_ip` | `POST /auth/login` | 30 intentos, 300 s | IP | no |
+| `login_account` | `POST /auth/login` | 5 intentos fallidos, 300 s | correo y proyecto | no |
+| `register` | `POST /auth/register` | 2 por minuto y 10 por hora por IP, 30 por minuto global | IP y global | de 30 a 300 s, misma respuesta para toda causa |
+| `captcha_generation` | `GET /auth/captcha` | 20 desafíos, 60 s | IP | de 30 a 300 s |
+| `captcha_failures` | `POST /auth/register` | 10 captchas errados, 600 s | IP | de 30 a 300 s |
+| `setup` | `POST /setup` | 3 proyectos, 86400 s | IP | no |
+| `verify` | `GET /projects/verify` | 30, 60 s | IP | no |
+| `maintenance_status` | `GET /projects/maintenance-status` | 60, 60 s | IP | no |
+| `rotate_key` | `POST /projects/me/rotate-key` | 5, 3600 s | proyecto | 3600 |
+| `preferences` | `PATCH /auth/me/preferences` | 30, 60 s | usuario | 60 |
+| `notes_write` | escrituras de notas | 120, 60 s | usuario | 60 |
+| `order_claim` | `POST /orders/claim` | 5 fallidos por usuario y 20 por IP, 3600 s | usuario e IP | 3600 |
+| `export` | los tres endpoints `/export` | 10, 60 s, compartido | usuario | 60 |
+| `wallet_transfer` | `POST /wallet/transfer` | 60, 60 s | admin | 60 |
+| `direct_list`, `direct_open`, `direct_search`, `direct_action` | chats directos | 60, 20, 30 (10 s) y 60 por 60 s | usuario | no |
+| `server_key_ip_total`, `server_key_ip_failures`, `server_key` | `/integrations/orders` | 240, 20 fallidos y 60 por 60 s | IP, IP, clave de servidor | 60 |
+| `socket_message_send`, `socket_load_more` | `message:send`, `message:load_more` | 30, 60 s cada uno | usuario | evento de error, sin cabecera |
+
+**Eventos de seguridad.** Filas de la tabla `security_events` (`kind`, `severity`, `project_id`, `ip`, `payload` JSON, `created_at`, `resolved_at`). Todavía no hay endpoint HTTP para leerlas: usa `app.core.security_events.list_events` o SQL. Los payloads nunca llevan texto libre, contraseñas, tokens, claves completas, filtros ni contenido de mensajes. Se purgan tras `SECURITY_EVENTS_RETENTION_DAYS`; un evento de circuito abierto nunca se purga. Los tipos "agregados" escriben una fila por tipo, IP y alcance por hora con un contador de golpes.
+
+| Tipo | Severidad | Cuándo |
+|---|---|---|
+| `REGISTRATION_CIRCUIT_OPEN` | crítica | Las cuentas creadas en los últimos 60 min llegaron a `REGISTER_GLOBAL_MAX_PER_HOUR`. Se cierra solo |
+| `REGISTRATION_RATE_LIMITED`, `CAPTCHA_ABUSE` | aviso, agregado | Un registro fue bloqueado por el límite por IP, o una IP llegó al límite de fallos de captcha |
+| `domain_mismatch` | aviso, agregado | Login, registro o handshake del socket con `enforce_domain` activo desde un dominio que no es el del proyecto |
+| `server_key_invalid`, `server_key_ip_denied` | aviso, agregado | Una clave de servidor mala, o usada desde una IP fuera de su lista |
+| `order_claim_failed` | aviso, agregado | Un comprador falló al reclamar una orden. La referencia y el id de pago nunca se guardan |
+| `project_domain_policy_changed` | aviso | `enforce_domain` cambió de verdad |
+| `server_key_created`, `server_key_revoked` | info | Se creó o se revocó una clave de servidor |
+| `order_claim_success` | info | Un comprador reclamó una orden |
+| `project_key_rotated` | info | Se rotó la `api_key` del proyecto |
+| `wallet_transfer` | info | Una recarga, un envío o un retiro del admin |
+| `maintenance_changed`, `currency_changed` | info | Cambió el mantenimiento o la moneda por defecto |
+| `role_names_changed`, `role_names_reset` | info | Cambiaron los nombres de los roles (también por `PATCH /projects/me`) o se restablecieron. Nunca los textos |
+| `data_exported` | info | Se generó una exportación a Excel: `{ user_id, resource, rows }`, nunca los filtros |
 
 ### Script de Datos de Prueba de Órdenes
 

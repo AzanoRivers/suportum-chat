@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- **Documentacion al dia (b40, solo textos).** README del paquete y del frontend corregidos y ampliados, sin cambios de codigo ni de comportamiento.
+  - Corregido: la ventana abierta del chat sigue la esquina elegida en escritorio (el README decia que quedaba abajo a la derecha), la prop `persist` lista sus seis claves `suportum:*` (faltaban `sound`, `position` y `button-style`), los temas son 10 (no "oscuro y claro"), los estilos ya no se "inyectan" (viven dentro del Shadow DOM) y la tabla de props del README del frontend ahora tiene las diez props reales.
+  - Nuevo en el README del paquete (EN y ES): "Who controls what" (precedencia verificada en `src/lib` y `src/i18n`), "Network and CSP requirements" (derivado del codigo y de `dist/index.mjs`, no probado contra una CSP real), "Privacy" y "Bundle weight" (`dist/index.mjs` 1,100,307 bytes, 331,655 con gzip).
 - **Estilos del boton cerrado del chat (f47, con b38 en el backend).** El boton tiene 9 estilos: `beacon` (el de siempre, el defecto, sin cambiar un pixel: comprobado con `scripts/theme-equivalence.mjs --allow-additions`, cero diferencias en Crew Dragon y Light Clean), mas `dot`, `outline`, `pill`, `neon`, `glass`, `hex`, `radar` y `bubble`. Todos dibujan solo con tokens del tema activo, asi que un tema distinto da un boton distinto.
   - Datos y precedencia (igual que la esquina): 1) eleccion personal de este dispositivo (`suportum:button-style`, via `safeStorage`, respeta `persist={false}`, se escribe solo al elegir), 2) estilo del proyecto (`button_style` de `GET /setup/branding`, tolerante a un backend viejo), 3) `beacon`. `resolveButtonStyle` es pura: invalidos y vacios cuentan como "no hay". La prop publica del widget NO cambia.
   - Sin parpadeo: el boton espera a la marca (la misma espera maxima que la esquina y el tema) y no se ve un estilo y luego otro. Con eleccion personal sale de inmediato. Un fallo de red cae a `beacon`.
